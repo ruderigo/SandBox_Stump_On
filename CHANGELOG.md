@@ -2,7 +2,12 @@
 
 ## 1.0.0-beta.89
 - **/admin shows the Stump's interfaces** (*On the air* → *Interfaces*), the way FireFly shows its own (the CyberForest project's `proposal-interface-names` v2). Each interface is two lines: a plain label with up or down (LoRa radio, Stump chain, Local network, TCP; translated), then, small and grey, the interface exactly as this Stump's Reticulum prints it, e.g. `WiFiSerialInterface[Heltec Bridge]`: the line to quote when asking for help. Under it, in `rnstatus`'s words: Mode (only when it isn't Full), Peers (the local network), Traffic sent then received. A Stump runs its own Reticulum code, so the names are its own; nothing is renamed and no setting changes. The card's summary says how many are up.
-- Test: `admin_interfaces`.
+- **Entering over LoRa is quicker** (from a field test: FireFly Android to LaBuche at 800 m, where checking the room "took forever"):
+  - **an answer goes out at once.** What a person's message gets back waited for the send loop's next pass, up to 5 s each time; the loop is now woken for it (at most 8 such early sends between two passes, like a pass itself);
+  - **one message instead of three on landing.** The landing line (`→ #room`), the greeting and a one-line answer (`/names`, what FireFly sends on entering) go as one message when they fit a single packet: one packet and one proof on the radio, not three. An answer of several lines (`/rooms`, `/help`, the board) stays a message of its own, as clients read it;
+  - **the greeting once per person** since the Stump started, not at every return after 5 quiet minutes.
+  Nothing changes in what a client reads: the same lines, in the same order.
+- Tests: `admin_interfaces`, `mesh_landing`.
 
 ## 1.0.0-beta.88
 - **Meter 1.5: three readings made plain, and the airtime to apps apart** (from LaBuche's /meter after 14 hours):
