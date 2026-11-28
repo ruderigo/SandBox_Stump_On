@@ -1361,6 +1361,71 @@ def _strict():
         return False
 
 
+# The greeting goes once per person since this Stump started, not at every
+# return after PEER_TIMEOUT (1.0.0-beta.89). LXMF hex -> when.
+GREETED_MAX = 200
+_greeted = {}
+
+
+def _greet_once(h):
+    if h in _greeted:
+        return False
+    _greeted[h] = time.time()
+    if len(_greeted) > GREETED_MAX:
+        _greeted.pop(min(_greeted, key=_greeted.get))
+    return True
+
+
+def _answer(router, dest, head, replies):
+    """Queues what a message from a person gets back, and wakes the send
+    loop for it (it used to wait for the next pass, up to 5 s).
+
+    `head`: the landing line and the greeting, if any; `replies`: the
+    command's answer. A one-line answer rides with the head when it all
+    fits one packet. An answer of several lines (/rooms, /help, the board)
+    stays a message of its own, as clients read it; the head then goes
+    first, in one message."""
+    replies = list(replies or [])
+    out = []
+    if head and len(replies) == 1:
+        both = "\n".join(head + replies)
+        if _one_packet(router, dest, both):
+            out = [both]
+    if not out:
+        if head:
+            out.append("\n".join(head))
+        if replies:
+            out.append("\n".join(replies))
+    for text in out:
+        _send_queue.append((router, dest, text))
+    if out:
+        _answer_now()
+
+
+def _one_packet(router, dest, text):
+    """Does `text` go to `dest` as a single LXMF packet (no link)?"""
+    try:
+        from urns.lxmf import LXMessage
+        return router.packed_size(dest, text) <= LXMessage.ENCRYPTED_PACKET_MAX_CONTENT
+    except Exception:
+        return False
+
+
+# An answer goes out at once: the send loop, asleep up to 5 s between
+# passes, is woken for a short drain (1.0.0-beta.89). At most
+# SENDS_PER_PASS such sends between two passes, like a pass itself.
+_wake = [None, 0]          # the loop's Event (made in poll_loop), early sends left
+
+
+def _answer_now():
+    ev = _wake[0]
+    if ev is not None:
+        try:
+            ev.set()
+        except Exception:
+            pass
+
+
 def on_message(router, message):
     """Call this from the LXMF delivery callback in example_node.py."""
     try:
@@ -1480,14 +1545,20 @@ def on_message(router, message):
                     t = ""
                 _from_stump(dest_hash_hex, peer, text0, router, t)
             return
+        # Landing -- first time, or again after going quiet past
+        # PEER_TIMEOUT, or redirected by a tiered #lxmf -- puts this user
+        # in a room the client didn't choose; say which. With it, the
+        # greeting, once per person since this Stump started (it went out
+        # at every return after 5 quiet minutes: over LoRa, a packet and
+        # its proof each time). Both go in ONE message with a one-line
+        # answer (/names, a FireFly's on entering) when it all fits a
+        # single packet: one packet and one proof on the radio, not three
+        # (1.0.0-beta.89).
+        head = []
         if first_contact:
-            # Landing -- first time, or again after going quiet past
-            # PEER_TIMEOUT, or redirected by a tiered #lxmf -- puts this
-            # user in a room the client didn't choose; say which.
-            _send_queue.append((router, message.source_hash, rrc.moved(peer["room"])))
-        if first_contact and MESH_GREETING:
-            _send_queue.append((router, message.source_hash,
-                                MESH_GREETING[:MESH_GREETING_MAX]))
+            head.append(rrc.moved(peer["room"]))
+            if MESH_GREETING and _greet_once(dest_hash_hex):
+                head.append(MESH_GREETING[:MESH_GREETING_MAX])
 
         text = (message.content_as_string() or "").strip()
 
@@ -1496,12 +1567,11 @@ def on_message(router, message):
             # A voice note (LXMF FIELD_AUDIO). Relayed as a DM when sent as
             # "/msg <nick>" -- the RRC chat itself is text; a note on its
             # own has no recipient here.
-            replies = _voice_from_mesh(dest_hash_hex, text, audio)
-            if replies:
-                _send_queue.append((router, message.source_hash, "\n".join(replies)))
+            _answer(router, message.source_hash, head, _voice_from_mesh(dest_hash_hex, text, audio))
             return
 
         if not text:
+            _answer(router, message.source_hash, head, None)
             return
 
         replies, new_room = _handle(dest_hash_hex, peer, text)
@@ -1518,8 +1588,7 @@ def on_message(router, message):
         # command covers all of them.
         rrc.touch_user(dest_hash_hex, nick=peer["nick"], room=peer["room"])
 
-        if replies:
-            _send_queue.append((router, message.source_hash, "\n".join(replies)))
+        _answer(router, message.source_hash, head, replies)
 
     except Exception as e:
         print("[rrc_mesh] on_message error:", e)
@@ -2728,6 +2797,33 @@ async def _drain(what):
         await asyncio.sleep(SEND_GAP_S)
 
 
+async def _sleep_or_answer(asyncio, secs):
+    """The pause between two passes. An answer queued meanwhile (_answer)
+    is sent at once, then the pause goes on to its end."""
+    ev = _wake[0]
+    _wake[1] = SENDS_PER_PASS
+    end = time.ticks_add(time.ticks_ms(), int(secs * 1000))
+    while True:
+        left = time.ticks_diff(end, time.ticks_ms())
+        if left <= 0:
+            return
+        try:
+            await asyncio.wait_for(ev.wait(), left / 1000)
+        except asyncio.TimeoutError:
+            return
+        ev.clear()
+        if _wake[1] <= 0 or not _send_queue:
+            continue                    # the next pass takes what's left
+        try:
+            from urns.interfaces.wifi_serial import prime_all_bridges
+            prime_all_bridges()
+        except Exception:
+            pass
+        _budget[0] = _wake[1]
+        await _drain("the chat bridge: an answer out")
+        _wake[1] = _budget[0]
+
+
 async def poll_loop(router):
     """Drain _send_queue and push pending room messages to subscribed peers."""
     import uasyncio as asyncio
@@ -2742,8 +2838,9 @@ async def poll_loop(router):
     except Exception as e:
         print("[rrc_mesh] rooms not restored:", e)
 
+    _wake[0] = asyncio.Event()
     while True:
-        await asyncio.sleep(5)
+        await _sleep_or_answer(asyncio, 5)
         _doing("the chat bridge (mesh sends)")
         try:
             # Primed ONCE per cycle, before whatever sends this cycle is
