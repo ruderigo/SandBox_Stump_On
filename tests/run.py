@@ -74,6 +74,7 @@ TESTS = [
     ("password_cost", "assert", []),
     ("store_atomic", "assert", []),
     ("admin_lazy", "assert", []),
+    ("admin_interfaces", "assert", []),
     ("chain_proto", "assert", []),
     ("web_fuzz", "assert", PACK_PLUGINS),
     ("urns_fuzz", "assert", []),

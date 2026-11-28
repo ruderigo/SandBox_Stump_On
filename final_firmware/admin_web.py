@@ -206,6 +206,7 @@ def _render_admin_file_list_page(lang, names, pw):
         _card("radio", "\U0001f4fb", _render_admin_radio_section(lang, pw),
               _radio_peek(hw, radio_cur, lang))
         + _card("chain", "\U0001f517", _render_admin_chain_section(lang), _chain_peek(ch, lang))
+        + _card("ifaces", "\U0001f50c", _render_admin_interfaces_section(lang), _interfaces_peek(lang))
         + _card("pn", "\U0001f4ec", _render_admin_pn_section(lang, pw), ""))
     content = (
         _card("files", "\U0001f4c1", files_part, T("admin_peek_files", n=len(names)))
@@ -1834,6 +1835,75 @@ def _stamps_status(T):
     if names:
         out += "<p class='sub'><small>" + T("admin_stamps_unstamped", names=", ".join(names)) + "</small></p>"
     return out
+
+
+def _interfaces():
+    try:
+        from urns.transport import Transport
+        return list(Transport.interfaces)
+    except Exception:
+        return []
+
+
+def _interfaces_peek(lang):
+    ifs = _interfaces()
+    return i18n.t("admin_if_peek", lang, up=len([i for i in ifs if getattr(i, "online", False)]), n=len(ifs)) if ifs else ""
+
+
+def _size(n):
+    """A byte count as Reticulum's rnstatus writes it: 884 B, 10.88 KB (thousands)."""
+    if n < 1000:
+        return str(int(n)) + " B"
+    for unit in ("KB", "MB", "GB", "TB"):
+        n = n / 1000
+        if n < 1000 or unit == "TB":
+            return "%.2f %s" % (n, unit)
+
+
+_IF_MODES = {2: "Point-to-Point", 3: "Access Point", 4: "Roaming", 5: "Boundary", 6: "Gateway"}
+
+
+def _render_admin_interfaces_section(lang):
+    """This Stump's Reticulum interfaces, each as two lines, as FireFly shows its own
+    (CyberForest's proposal-interface-names v2): a plain label with up or down, then, small
+    and grey, the interface exactly as this Stump's Reticulum prints it -- never translated,
+    the line to quote to someone else. Under it, in rnstatus's words: Mode (only when it
+    isn't Full), Peers (the local network), Traffic (sent first). A Stump runs its own
+    Reticulum code, so the names are its own, not the reference rnstatus's."""
+    ifs = _interfaces()
+    if not ifs:
+        return ""
+    T = lambda k, **kw: i18n.t(k, lang, **kw)
+    esc = billboard._esc
+    rows = ""
+    for i in ifs:
+        kind = type(i).__name__
+        if kind in radio.BRIDGE_TYPES or kind in ("LoRaInterface", "E32Interface"):
+            label = T("admin_if_lora")
+        elif kind == "AutoInterface":
+            label = T("admin_if_local")
+        elif kind.startswith("Chain"):
+            label = T("admin_chain_header")
+        elif kind.startswith("TCP"):
+            label = "TCP"
+        else:
+            label = esc(kind)
+        up = bool(getattr(i, "online", False))
+        facts = []
+        mode = _IF_MODES.get(getattr(i, "mode", 1))
+        if mode:
+            facts.append("Mode: " + mode)
+        if kind == "AutoInterface":
+            facts.append("Peers: %d reachable" % len(getattr(i, "peers", None) or {}))
+        facts.append("Traffic: \u2191" + _size(getattr(i, "txb", 0) or 0)
+                     + " \u2193" + _size(getattr(i, "rxb", 0) or 0))
+        rows += ("<p class='ifr'><b>" + ("\u25cf " if up else "\u25cb ") + label + "</b> "
+                 + T("admin_if_up" if up else "admin_if_down")
+                 + "<br><small class='ifn'>" + esc(str(i)) + "</small>"
+                 + "<br><small>" + " \u00b7 ".join(facts) + "</small></p>")
+    return ("<h2 class='sub'>" + T("admin_if_title") + "</h2>"
+            "<style>.ifr{margin:8px 0}.ifn{color:var(--muted);font-family:monospace}</style>"
+            "<p class='sub'>" + T("admin_if_note") + "</p>" + rows)
 
 
 def _auto_peers(T):

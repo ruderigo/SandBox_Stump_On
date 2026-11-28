@@ -358,7 +358,7 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 #    for f in sorted(Path('final_firmware').rglob('*')) if f.is_file()]"
 EXPECTED_FILE_HASHES = {
     "_sd_web/billboard.txt": "e3b0c44298fc1c14",
-    "admin_web.py": "0370fe00aa8d7371",
+    "admin_web.py": "8af197b8d1e914e0",
     "announcer.py": "555c52b729947a67",
     "barkeep.py": "af005a0a83d1c408",
     "billboard.py": "73e95795f9430ea5",
@@ -386,7 +386,7 @@ EXPECTED_FILE_HASHES = {
     "fserv.py": "06b87b1d6fb95eb4",
     "fservbot/plugin.json": "12b3c544160411e3",
     "guard.py": "526fac7536abfe7f",
-    "i18n.py": "bc4eff9de446c5f8",
+    "i18n.py": "feedbd084daac108",
     "keepalive.py": "482058c9e1eb17fa",
     "layout.py": "48b030ed144b50fd",
     "lib/bz2_fast_xtensawin.mpy": "ac55d9eda2126432",

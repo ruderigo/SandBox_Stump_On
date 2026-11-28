@@ -1,5 +1,9 @@
 # Changelog
 
+## Next (no release number yet)
+- **/admin shows the Stump's interfaces** (*On the air* → *Interfaces*), the way FireFly shows its own (the CyberForest project's `proposal-interface-names` v2). Each interface is two lines: a plain label with up or down (LoRa radio, Stump chain, Local network, TCP; translated), then, small and grey, the interface exactly as this Stump's Reticulum prints it, e.g. `WiFiSerialInterface[Heltec Bridge]`: the line to quote when asking for help. Under it, in `rnstatus`'s words: Mode (only when it isn't Full), Peers (the local network), Traffic sent then received. A Stump runs its own Reticulum code, so the names are its own; nothing is renamed and no setting changes. The card's summary says how many are up.
+- Test: `admin_interfaces`.
+
 ## 1.0.0-beta.88
 - **Meter 1.5: three readings made plain, and the airtime to apps apart** (from LaBuche's /meter after 14 hours):
   - to apps, **how many went by radio and their bytes** ("36 packed, of them by radio 22 (1010 B)"): an app reached over the Wi-Fi or TCP (FireFly on Android has both) costs no airtime, and now isn't mixed in. By radio = the app's path comes in on the radio, or no path yet with a radio on;
