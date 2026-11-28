@@ -1,6 +1,6 @@
 # Changelog
 
-## Next (no release number yet)
+## 1.0.0-beta.89
 - **/admin shows the Stump's interfaces** (*On the air* → *Interfaces*), the way FireFly shows its own (the CyberForest project's `proposal-interface-names` v2). Each interface is two lines: a plain label with up or down (LoRa radio, Stump chain, Local network, TCP; translated), then, small and grey, the interface exactly as this Stump's Reticulum prints it, e.g. `WiFiSerialInterface[Heltec Bridge]`: the line to quote when asking for help. Under it, in `rnstatus`'s words: Mode (only when it isn't Full), Peers (the local network), Traffic sent then received. A Stump runs its own Reticulum code, so the names are its own; nothing is renamed and no setting changes. The card's summary says how many are up.
 - Test: `admin_interfaces`.
 
