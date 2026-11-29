@@ -71,6 +71,11 @@ class Destination:
             raise ValueError("Unknown destination direction")
 
         self.accept_link_requests = True
+        # What a link request to this destination must carry as a stamp, in
+        # 1/256ths, when the Stump is closed (urns/stamps.py). None: LXMF's
+        # own for an lxmf destination (3.25), else Reticulum's default (12.5).
+        self.link_cost_fp = None
+        self._app_name = app_name
         self.type = type
         self.direction = direction
         self.proof_strategy = Destination.PROVE_NONE
@@ -117,6 +122,16 @@ class Destination:
     def __str__(self):
         return "<" + self.name + ":" + self.hexhash + ">"
 
+    def link_cost(self):
+        """What a link request here must be stamped to, in 1/256ths: 0
+        (nothing asked) unless the Stump is closed."""
+        from . import stamps
+        if not stamps.CLOSED[0]:
+            return 0
+        if self.link_cost_fp is not None:
+            return max(0, min(self.link_cost_fp, stamps.LINK_COST_CAP_FP))
+        return stamps.LXMF_LINK_COST_FP if self._app_name == "lxmf" else stamps.LR_COST_FP
+
     def announce(self, app_data=None, path_response=False, attached_interface=None, tag=None, send=True):
         if self.type != Destination.SINGLE:
             raise TypeError("Only SINGLE destinations can be announced")
@@ -144,8 +159,9 @@ class Destination:
                 if isinstance(returned, bytes):
                     app_data = returned
 
-        # Its Reticulum 1.6.1 stamp, after the app data, when stamping is on
-        # and it has one (urns/dstamp.py, 1.0.0-beta.86); else as before.
+        # Its Reticulum 1.6 stamp, after the app data, once it has one
+        # (urns/dstamp.py); until then as before. With it, the cost this
+        # destination asks of link requests: none unless the Stump is closed.
         stamp = None
         try:
             from . import dstamp
@@ -153,7 +169,8 @@ class Destination:
         except Exception:
             stamp = None
         if stamp is not None:
-            app_data = (app_data or b"") + dstamp.ext(stamp)
+            app_data = (app_data or b"") + dstamp.ext(stamp, self.link_cost())
+        self._cost_announced = self.link_cost() if stamp is not None else 0
 
         signed_data = self.hash + self.identity.get_public_key() + self.name_hash + random_hash + ratchet
         if app_data is not None:

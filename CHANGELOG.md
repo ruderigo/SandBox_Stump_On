@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0-beta.91
+**Stamps, all of them.** Reticulum 1.6 puts a proof of work (a stamp) on what uses the network: announces, path requests and link requests. 1.6.1 makes them and takes traffic without; 1.6.2 is planned to refuse traffic without. A Stump made only the first, and only when asked (beta.86): from the day nodes refuse, it would not have been heard, nor found a route.
+- **The Stump makes every stamp, always.** No switch.
+  - **Announces**, as since beta.86, now on for everyone: worked out once per destination and kept. A board works on its own between everything else (how long on an S3 is still to be measured); `python3 provisioner.py --stamp-announces` does it on a computer in seconds. Until a destination has its stamp, its announce goes without.
+  - **Path requests**: each one is stamped (cost 15.8, Reticulum's) before it goes. At once on a computer; some seconds on a board, during which the request waits. A request passed on for another node goes with that node's own tag and stamp, as Reticulum does (before, the Stump asked again in its own name): no work, and the asker's stamp is good for every hop.
+  - **Link requests**: when the destination announces a cost (LXMF asks 3.25 of links to a mailbox; a NomadNet node or any other destination 12.5), the link's key is made until it is worth it. Each try is a key, so on a board without its native crypto this is slow: past 2 seconds (6 on a computer) the request goes unstamped, and the log says so.
+- **Hybrid or closed** (/admin → Stump settings → Announcing; `STAMPS` in config.py). What the Stump does with other nodes' traffic:
+  - **Hybrid** (the default): taken with or without a stamp. Reticulum 1.6.1's own behaviour; it talks to everyone.
+  - **Closed**: an announce or a path request without a stamp worth the cost is refused, and so is a link request to one of the Stump's destinations (which then announce the cost they ask: 3.25 for the mailbox and the propagation node, 12.5 for the others). What 1.6.2 is planned to do. A closed Stump no longer hears a node that doesn't stamp: Reticulum before 1.6, or a Stump before this release. /admin counts what it refused.
+- **A stamp's worth is read as Reticulum reads it.** Costs have fractions (15.8, 23.5); Reticulum compares against a table a board's 32-bit floats can't work out. `scripts/make_stamptab.py` writes it (`urns/stamptab.py`, 1.3 KB), and the reference tests check it is Reticulum's.
+- A path request now always carries the Stump's id (as every Reticulum 1.6 request does), and is 64 bytes.
+- **The "Announce stamps" box is gone** (`ANNOUNCE_STAMP` in a config.py is no longer read).
+- Not measured: any of this on a real ESP32. On this machine's MicroPython a path-request stamp takes 0.06 s; a board is perhaps 50 to 100 times slower.
+- Tests: `stamps` (firmware: each stamp made and checked, both modes, Reticulum 1.6.1's own verdicts on stamps near each cost); against Reticulum 1.6.1 (reference): the table, a stamp's worth at 3,000 random stamps, the Stump's path request under 1.6.1's own check at the real cost, 1.6.1's stamp under the Stump's, link keys both ways, the link cost on an announce both ways, a closed Stump with 1.6.1's own stamped and unstamped announces.
+
 ## 1.0.0-beta.90
 - **The door: a message from the radio reaches an app on the Stump's Wi-Fi at once.** A Stump with a radio hears the mesh, but an app on the same Wi-Fi (the Stump's own, or a home network both are on) could only reach its pages: the Stump had no Reticulum link to it. So a message sent from the park over LoRa to a FireFly at home stopped at the Stump; the sender fell back to the propagation node, and the FireFly got it at its next sync, up to half an hour later (LaBuche and an R36MAX on one home Wi-Fi, Nov 28).
   - The Stump now takes Reticulum over UDP from the apps on its Wi-Fi, on port **4243**, and relays between them and its radio. Nothing to set, on the Stump or on the router.

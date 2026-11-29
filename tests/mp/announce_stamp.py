@@ -84,13 +84,11 @@ dstamp._dir[0] = tmp
 dstamp.COST = 10
 me = Identity()
 d = Destination(me, Destination.IN, Destination.SINGLE, "nomadnetwork", "node")
-check("stamping off: no stamp, nothing listed", dstamp.want(d) is None and dstamp.status()["on"] is False)
+check("stamping is always on (1.0.0-beta.91): no stamp yet", dstamp.status()["on"] is True and dstamp.want(d) is None)
 pkt = d.announce(app_data=b"Aleph node", send=False)
-check("... and the announce as before", pkt.data.endswith(b"Aleph node"))
-dstamp.set_enabled(True)
-check("on: listed for the Provisioner (rns/stamps_wanted.json), its material with it",
+check("... so the announce goes without, as before", pkt.data.endswith(b"Aleph node"))
+check("listed for the Provisioner (rns/stamps_wanted.json), its material with it",
       dstamp._read(dstamp.WANTED_FILE).get(d.hash.hex()) == dstamp.material(d).hex())
-check("... no stamp yet: the announce still goes, as before", dstamp.want(d) is None)
 n = 0
 while not dstamp.step(50):
     n += 1
@@ -114,8 +112,6 @@ other = Destination(Identity(), Destination.IN, Destination.SINGLE, "nomadnetwor
 dstamp._stamps[other.hash.hex()] = st                  # a stamp that isn't this one's
 dstamp._wanted.pop(other.hash.hex(), None)
 check("a stamp that doesn't check (another identity's) isn't used", dstamp.want(other) is None)
-dstamp.set_enabled(False)
-check("off again: announces as before", dstamp.want(d) is None)
 s0 = dict(dstamp.stats)
 dstamp.counted(200, True); dstamp.counted(180, False)
 check("counted for /meter: announces, bytes, stamp bytes",

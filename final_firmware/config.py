@@ -73,13 +73,16 @@ REANNOUNCE_INTERVAL = 120
 # no tickets, as before 1.0.0-beta.53.
 LXMF_STAMPS = False
 
-# Announce stamps (1.0.0-beta.86, /admin -> Stump settings -> Announcing):
-# the proof of work Reticulum 1.6.1 puts on announces, so a node that
-# enforces stamps hears this Stump. Off: announces as before. A computer
-# Stump makes its stamps in the background (about a minute each); a board
-# slowly, between everything else -- or the Provisioner makes them on a
-# computer: python3 provisioner.py --stamp-announces
-ANNOUNCE_STAMP = False
+# Stamps (1.0.0-beta.91, /admin -> Stump settings -> Announcing): the proof
+# of work Reticulum 1.6 puts on announces, path requests and link requests.
+# The Stump always makes its own. What it does with other nodes':
+#   "hybrid"  takes traffic with or without a stamp (Reticulum 1.6.1's default)
+#   "closed"  refuses announces and path requests without one, and link
+#             requests to its own destinations (what 1.6.2 is planned to do)
+# Its announce stamps are made once and kept: a computer Stump in about a
+# minute each, a board slowly between everything else -- or the Provisioner
+# makes them on a computer: python3 provisioner.py --stamp-announces
+STAMPS = "hybrid"
 
 # Stump OS (1.0.0-beta.87): set by the Raspberry Pi image (pi/), not by
 # hand. ADMIN_CLAIM: with no admin password yet, the first visit to /admin

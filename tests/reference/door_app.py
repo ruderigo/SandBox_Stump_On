@@ -31,8 +31,10 @@ import RNS, LXMF
 # minute on the CI's runners. Both are switched off: this test is about the
 # door, not about stamps. In code, because 1.6.1 reads "stamp_destinations =
 # no" in the config without acting on it (it only ever switches them on).
-RNS.Transport.STAMP_DESTINATIONS = False
-RNS.Transport.STAMP_PRS = False
+# DOOR_STAMPS=on (the closed-Stump test): left as Reticulum has them, on.
+if os.environ.get("DOOR_STAMPS") != "on":
+    RNS.Transport.STAMP_DESTINATIONS = False
+    RNS.Transport.STAMP_PRS = False
 RNS.Reticulum(cfg)
 router = LXMF.LXMRouter(storagepath=os.path.join(cfg, "lxmf"))
 me = router.register_delivery_identity(RNS.Identity(), display_name=role)

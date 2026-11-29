@@ -1,5 +1,5 @@
 """The Stump's own Reticulum (urns), relaying between a stand-in for its radio and the door.
-Run by test_door.py:  python door_stump.py FOLDER   (a copy of final_firmware with pc_compat in it)"""
+Run by test_door.py:  python door_stump.py FOLDER [closed]   (a copy of final_firmware with pc_compat in it)"""
 import os, sys
 HERE = sys.argv[1]
 os.chdir(HERE)
@@ -14,6 +14,9 @@ rns = Reticulum()
 rns.config = {"enable_transport": True, "interfaces": [
     {"type": "DoorInterface", "name": "air", "enabled": True, "listen_ip": "127.0.21.1", "listen_port": 5001},
     {"type": "DoorInterface", "enabled": True, "listen_ip": "127.0.21.1", "gravity": 10}]}
+if len(sys.argv) > 2 and sys.argv[2] == "closed":
+    from urns import stamps
+    stamps.set_mode("closed")       # refuses announces and path requests without a stamp
 rns.setup_interfaces()
 print("STUMP UP", flush=True)
 asyncio.run(rns.run())
