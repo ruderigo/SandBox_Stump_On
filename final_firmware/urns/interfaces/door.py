@@ -12,14 +12,18 @@
 # seconds, and reaches it.
 #
 #   - One UDP port (PORT, 4243) on every address of the Stump.
-#   - Who is at the door: whoever sent something lately. An app is sent to
-#     at ITS address on PORT, whatever port it sent from -- so a standard
-#     Reticulum UDPInterface (listen and forward on PORT) works as it is.
-#   - An app that only listens is forgotten after KEEP_S: a message for it
-#     would then go to nobody. So an app says HELLO every 20 s or so (a
-#     datagram starting with HELLO; the Stump answers HELLO + b"ACK").
-#     FireFly does. An app that can't (Sideband with a hand-written
-#     interface) stays KEEP_S after its last packet.
+#   - Who is at the door: whoever sent something, from its first packet.
+#     An app is sent to at ITS address on PORT, whatever port it sent
+#     from -- so a standard Reticulum UDPInterface (listen and forward on
+#     PORT) works as it is, with nothing of ours.
+#   - An app stays at the door however long it is quiet: a standard
+#     Reticulum app sends nothing by itself while it only listens, and a
+#     message for it must still reach it. Only when a 17th comes does the
+#     quietest go (MAX_PEERS). A packet to an app that left costs one
+#     datagram on the Wi-Fi.
+#   - The hello (a datagram starting with HELLO; the Stump answers
+#     HELLO + b"ACK") is how an app checks the Stump is still there.
+#     FireFly says it every 20 s or so. Nobody has to.
 #   - No secret: the people on this Wi-Fi already reach the Stump's chat.
 #     The chain (chain.py) is another thing: that one links Stumps, and
 #     takes a secret.
@@ -35,8 +39,7 @@ from ..log import log, LOG_DEBUG, LOG_NOTICE
 
 PORT = 4243
 HELLO = b"STUMPDOOR1"
-KEEP_S = 600          # an app is kept this long after the last thing heard from it
-MAX_PEERS = 16        # a board's memory; the quietest goes when a 17th comes
+MAX_PEERS = 16        # a board's memory; the quietest goes when a 17th comes, and only then
 
 
 def _ip_of(addr):
@@ -51,7 +54,7 @@ def _ip_of(addr):
 
 
 class DoorInterface(UDPInterface):
-    """Every app on this Stump's Wi-Fi heard lately."""
+    """Every app on this Stump's Wi-Fi that has sent something."""
 
     def __init__(self, config):
         config.setdefault("name", "Wi-Fi door")
@@ -103,11 +106,7 @@ class DoorInterface(UDPInterface):
         sent = False
         data = self.ifac_sign(data)
         for ip in list(self.peers):
-            addr, seen = self.peers[ip]
-            if now - seen > KEEP_S:
-                log("Door: " + ip + " went quiet", LOG_NOTICE)
-                del self.peers[ip]
-                continue
+            addr = self.peers[ip][0]
             try:
                 self._socket.sendto(data, addr)
                 self._socket.settimeout(0)
@@ -123,7 +122,7 @@ class DoorInterface(UDPInterface):
         return sent
 
     def here(self):
-        """[{"ip", "heard_s"}], newest first: who is at the door now."""
+        """[{"ip", "heard_s"}], newest first: who is at the door."""
         now = time.time()
         return [{"ip": ip, "heard_s": int(now - v[1])}
-                for ip, v in sorted(self.peers.items(), key=lambda kv: -kv[1][1]) if now - v[1] <= KEEP_S]
+                for ip, v in sorted(self.peers.items(), key=lambda kv: -kv[1][1])]

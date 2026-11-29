@@ -13,7 +13,7 @@ def check(n, c, i=''):
 
 
 from urns.interfaces import door
-from urns.interfaces.door import DoorInterface, HELLO, KEEP_S, MAX_PEERS, PORT
+from urns.interfaces.door import DoorInterface, HELLO, MAX_PEERS, PORT
 from urns.transport import Transport
 
 
@@ -52,14 +52,16 @@ d.process_outgoing(b"q" * 25)
 check("a packet goes to everyone at the door", len(s.sent) == 2, s.sent)
 del s.sent[:]
 
-# Quiet: kept KEEP_S after the last thing heard, hello or packet.
-d.peers["192.168.0.50"][1] = time.time() - KEEP_S + 30
-d.peers["192.168.0.51"][1] = time.time() - KEEP_S - 5
+# Quiet: an app that only listens (a standard Reticulum app says nothing by
+# itself) stays at the door, and still gets what comes for it.
+d.peers["192.168.0.50"][1] = time.time() - 30
+d.peers["192.168.0.51"][1] = time.time() - 6 * 3600
 d.process_outgoing(b"r" * 25)
-check("an app is kept 10 minutes after the last thing heard from it, then forgotten",
-      KEEP_S == 600 and list(d.peers) == ["192.168.0.50"] and len(s.sent) == 1, (list(d.peers), len(s.sent)))
-d.accept(HELLO, B)
-check("a hello brings it back", "192.168.0.51" in d.peers)
+check("an app quiet for hours is still at the door, and is still sent to",
+      sorted(d.peers) == ["192.168.0.50", "192.168.0.51"] and len(s.sent) == 2, (list(d.peers), len(s.sent)))
+check("... listed with how long ago it was heard", d.here()[-1]["ip"] == "192.168.0.51" and d.here()[-1]["heard_s"] >= 6 * 3600, d.here())
+del s.sent[:]
+d.accept(b"\x00" * 30, B)
 check("who is at the door, newest first", [p["ip"] for p in d.here()] == ["192.168.0.51", "192.168.0.50"], d.here())
 
 # A board's memory: at most MAX_PEERS, the quietest goes.

@@ -672,18 +672,20 @@ longer waits at the propagation node for the app's next sync.
 
    The Stump answers an app at the app's address **on port 4243**,
    whatever port it sent from, so the app must listen there.
-3. **Say hello every 20 seconds or so**: a UDP datagram to the door whose
-   first bytes are `STUMPDOOR1`. The Stump answers `STUMPDOOR1ACK` where
-   the hello came from. An app is at the door from the first thing it
-   sends and is kept **10 minutes** after the last; one that only listens
-   past that is forgotten, and a message for it goes nowhere. An app that
-   can't say hello stays 10 minutes after its last Reticulum packet.
+3. **That is all a standard Reticulum app needs.** An app is at the door
+   from the first thing it sends, and stays however long it only
+   listens. A board holds 16 apps: a 17th pushes the quietest out, and
+   that one is back at its next packet.
+   **Optional, to know the Stump is still there:** a UDP datagram to the
+   door whose first bytes are `STUMPDOOR1`; the Stump answers
+   `STUMPDOOR1ACK` where it came from. FireFly does, every 20 seconds or
+   so.
 4. **Announce** once at the door, as on any new interface: the Stump
    relays it to the radio, which is how the other side finds a route.
 
 No secret and nothing to set: the people on this Wi-Fi already reach the
-Stump's chat. When the Stump goes away (no `STUMPDOOR1ACK`, or it no
-longer answers `STUMP?`), close the interface. Big transfers relayed onto
+Stump's chat. An app that follows the Stump (FireFly) closes the interface when the
+Stump goes away: no `STUMPDOOR1ACK`, or no answer to `STUMP?`. Big transfers relayed onto
 LoRa are cut off as for the chain; keep them on the Wi-Fi (HTTP).
 
 ## The greeting: apps say who they are first (since 1.0.0-beta.31)
