@@ -13,7 +13,9 @@
 #      the sender, unicast, with one JSON object (card()):
 #        {"stump": 1, "name": "macOS", "lxmf": "<32 hex>",
 #         "release": "1.0.0-beta.21", "http": ["http://192.168.0.176/"],
-#         "here": "http://192.168.0.176/"}
+#         "here": "http://192.168.0.176/", "door": 4243}
+#      "door" (1.0.0-beta.90): the UDP port where this Stump takes
+#      Reticulum from the apps on its Wi-Fi; absent when it has none.
 #      "lxmf" is the Stump's identity (its LXMF delivery address): it
 #      never changes, so an app keeps a Stump by it, and finds its current
 #      address again by asking. "http" lists every address it serves its
@@ -138,8 +140,24 @@ def card(asker_ip=None):
             if _same_net(ip, asker_ip):
                 here = urls([ip])[0]
                 break
-    return {"stump": 1, "name": node.get("name") or name, "lxmf": node.get("lxmf") or "",
-            "release": info.get("release") or "", "http": urls(ips), "here": here}
+    out = {"stump": 1, "name": node.get("name") or name, "lxmf": node.get("lxmf") or "",
+           "release": info.get("release") or "", "http": urls(ips), "here": here}
+    door = door_port()
+    if door:
+        out["door"] = door       # Reticulum over UDP for the apps on this Wi-Fi (urns/interfaces/door.py)
+    return out
+
+
+def door_port():
+    """The UDP port of this Stump's door, or 0 when it has none."""
+    try:
+        from urns.transport import Transport
+        for i in Transport.interfaces:
+            if i.__class__.__name__ == "DoorInterface" and getattr(i, "online", False):
+                return int(i.listen_port)
+    except Exception:
+        pass
+    return 0
 
 
 def answer(data, asker_ip):

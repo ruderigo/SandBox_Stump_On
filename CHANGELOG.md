@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-beta.90
+- **The door: a message from the radio reaches an app on the Stump's Wi-Fi at once.** A Stump with a radio hears the mesh, but an app on the same Wi-Fi (the Stump's own, or a home network both are on) could only reach its pages: the Stump had no Reticulum link to it. So a message sent from the park over LoRa to a FireFly at home stopped at the Stump; the sender fell back to the propagation node, and the FireFly got it at its next sync, up to half an hour later (LaBuche and an R36MAX on one home Wi-Fi, Nov 28).
+  - The Stump now takes Reticulum over UDP from the apps on its Wi-Fi, on port **4243**, and relays between them and its radio. Nothing to set, on the Stump or on the router.
+  - **An app is at the door from the first thing it sends**, and is kept 10 minutes after the last. An app says a small hello every 20 seconds or so to stay (`STUMPDOOR1`; FireFly does). A standard Reticulum app works with a plain `UDPInterface` listening and forwarding on 4243; without hellos it stays 10 minutes after its last packet.
+  - **No secret**: the people on this Wi-Fi already reach the Stump's chat. The chain between Stumps is another thing and keeps its own.
+  - **Not on a computer Stump with local discovery on**: Reticulum's AutoInterface already does this there.
+  - The Stump says it has a door in its answer to `STUMP?`: `"door": 4243`.
+  - It shows in `/admin` → *On the air* → *Interfaces* as *Wi-Fi door*. Up to 16 apps on a board.
+- Tests: `door`; with the real Reticulum and LXMF, `tests/reference/test_door.py` (a message from the radio side reaches an app at the door in seconds, and again after 90 quiet seconds).
+
 ## 1.0.0-beta.89
 - **/admin shows the Stump's interfaces** (*On the air* → *Interfaces*), the way FireFly shows its own (the CyberForest project's `proposal-interface-names` v2). Each interface is two lines: a plain label with up or down (LoRa radio, Stump chain, Local network, TCP; translated), then, small and grey, the interface exactly as this Stump's Reticulum prints it, e.g. `WiFiSerialInterface[Heltec Bridge]`: the line to quote when asking for help. Under it, in `rnstatus`'s words: Mode (only when it isn't Full), Peers (the local network), Traffic sent then received. A Stump runs its own Reticulum code, so the names are its own; nothing is renamed and no setting changes. The card's summary says how many are up.
 - **Entering over LoRa is quicker** (from a field test: FireFly Android to LaBuche at 800 m, where checking the room "took forever"):

@@ -139,6 +139,7 @@ class Reticulum:
         "AutoInterface":        "auto",        # Reticulum's local-network discovery (computers)
         "ChainUplinkInterface": "chain",       # Stump-to-Stump over Wi-Fi (chain.py)
         "ChainHubInterface":    "chain",
+        "DoorInterface":        "door",        # Reticulum for the apps on this Stump's Wi-Fi (door.py)
     }
 
     def _resolve_board(self, iface_config):

@@ -1,0 +1,84 @@
+"""The door (urns/interfaces/door.py, 1.0.0-beta.90), with the real Reticulum and LXMF.
+
+The case it is for: a phone in the park on LoRa writes to a handheld that is on the same
+Wi-Fi as a Stump with a radio. Before the door the Stump had no Reticulum link to that
+handheld, so the message waited at the propagation node for the handheld's next sync, up
+to half an hour. Now the Stump relays it at once.
+
+Three processes on this machine: the Stump's own Reticulum (urns) relaying between a
+stand-in for its radio and its door; a standard app at the door (the handheld), which
+announces once and then only listens; a standard app on the radio side (the phone).
+"""
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+QUIET_S = 90          # longer than the 75 s after which a chain link forgets a silent peer
+
+
+def _lines(path):
+    try:
+        return open(path, errors="replace").read().splitlines()
+    except OSError:
+        return []
+
+
+def _wait(path, prefix, timeout):
+    end = time.time() + timeout
+    while time.time() < end:
+        hit = [l for l in _lines(path) if l.startswith(prefix)]
+        if hit:
+            return hit
+        time.sleep(0.3)
+    return []
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="uses 127.0.21.1, a second loopback address")
+def test_a_message_from_the_radio_reaches_an_app_at_the_door_at_once_and_after_a_quiet_spell(tmp_path):
+    fw = tmp_path / "fw"
+    shutil.copytree(os.path.join(ROOT, "final_firmware"), fw)
+    shutil.copytree(os.path.join(ROOT, "pc", "pc_compat"), fw / "pc_compat")
+    shutil.copy(os.path.join(ROOT, "tests", "config.py"), fw / "config.py")
+    work = tmp_path / "apps"
+    work.mkdir()
+    procs, logs = [], {}
+
+    def start(name, *args):
+        logs[name] = str(tmp_path / (name + ".log"))
+        procs.append(subprocess.Popen([sys.executable, *args], stdout=open(logs[name], "w"),
+                                      stderr=subprocess.STDOUT, cwd=str(tmp_path)))
+
+    try:
+        start("stump", os.path.join(HERE, "door_stump.py"), str(fw))
+        assert _wait(logs["stump"], "STUMP UP", 60), _lines(logs["stump"])[-20:]
+        start("H", os.path.join(HERE, "door_app.py"), "H", str(work))
+        assert _wait(logs["H"], "H UP", 90), _lines(logs["H"])[-20:]
+        # The handheld is at the door from its announce on.
+        assert _wait(logs["stump"], "[", 1) is not None
+        end = time.time() + 60
+        while time.time() < end and not any("is at the door" in l for l in _lines(logs["stump"])):
+            time.sleep(0.3)
+        assert any("is at the door" in l for l in _lines(logs["stump"])), _lines(logs["stump"])[-20:]
+        time.sleep(3)
+
+        start("P", os.path.join(HERE, "door_app.py"), "P", str(work), str(QUIET_S))
+        assert _wait(logs["P"], "P DONE", 150 + QUIET_S), (_lines(logs["P"])[-20:], _lines(logs["stump"])[-30:])
+        phone, handheld = _lines(logs["P"]), _lines(logs["H"])
+        tail = (phone[-10:], handheld[-10:], _lines(logs["stump"])[-30:])
+
+        assert any(l.startswith("P DELIVERED right-away") for l in phone), tail
+        assert "H GOT right-away" in handheld, tail
+        # The handheld has said nothing for QUIET_S: it is still at the door.
+        assert any(l.startswith("P DELIVERED after-quiet") for l in phone), tail
+        assert "H GOT after-quiet" in handheld, tail
+        took = [float(l.split()[-1]) for l in phone if l.startswith("P DELIVERED")]
+        assert max(took) < 30, took        # seconds, not a propagation node's half hour
+    finally:
+        for p in procs:
+            p.kill()

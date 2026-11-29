@@ -710,6 +710,7 @@ STRINGS = {
     "admin_if_note": {"fr": "Par où cette Bûche communique. La ligne grise est le nom de l'interface dans Reticulum : c'est celle à citer quand on demande de l'aide.", "en": "How this Stump is connected. The grey line is the interface's name in Reticulum: the one to quote when asking for help.", "es": "Por dónde se comunica este Tronco. La línea gris es el nombre de la interfaz en Reticulum: la que hay que citar al pedir ayuda."},
     "admin_if_lora": {"fr": "Radio LoRa", "en": "LoRa radio", "es": "Radio LoRa"},
     "admin_if_local": {"fr": "Réseau local", "en": "Local network", "es": "Red local"},
+    "admin_if_door": {"fr": "Porte Wi-Fi (Reticulum pour les applis sur ce Wi-Fi)", "en": "Wi-Fi door (Reticulum for the apps on this Wi-Fi)", "es": "Puerta Wi-Fi (Reticulum para las apps en esta Wi-Fi)"},
     "admin_if_up": {"fr": "en ligne", "en": "Up", "es": "en línea"},
     "admin_if_down": {"fr": "hors ligne", "en": "Down", "es": "fuera de línea"},
     "admin_if_peek": {"fr": "{up} sur {n} en ligne", "en": "{up} of {n} up", "es": "{up} de {n} en línea"},

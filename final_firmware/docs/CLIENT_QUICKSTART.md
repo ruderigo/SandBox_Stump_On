@@ -647,6 +647,45 @@ gateway, say -- true on a Stump's own hotspot, not on a home Wi-Fi), check
 that it answers `STUMP?` or `GET /node.json`. A Wi-Fi that keeps its
 devices from seeing each other (some guest networks) blocks all of this.
 
+## The door: Reticulum over the Stump's Wi-Fi (since 1.0.0-beta.90)
+
+A Stump with a radio relays between the mesh and the apps on its Wi-Fi --
+its own hotspot, or the home network it joined. An app at the door is
+reached from the radio in seconds: a message sent to it over LoRa no
+longer waits at the propagation node for the app's next sync.
+
+1. **Is there a door?** The Stump's answer to `STUMP?` (above) has
+   `"door": 4243` when it has one. (A computer Stump with local
+   discovery on has none: Reticulum's AutoInterface does the same there.)
+2. **Open a plain Reticulum UDP interface** to the Stump: listen on the
+   door's port, forward to the Stump's address on the same port.
+
+   ```
+   [[Stump]]
+     type = UDPInterface
+     enabled = yes
+     listen_ip = 0.0.0.0
+     listen_port = 4243
+     forward_ip = <the Stump's address>
+     forward_port = 4243
+   ```
+
+   The Stump answers an app at the app's address **on port 4243**,
+   whatever port it sent from, so the app must listen there.
+3. **Say hello every 20 seconds or so**: a UDP datagram to the door whose
+   first bytes are `STUMPDOOR1`. The Stump answers `STUMPDOOR1ACK` where
+   the hello came from. An app is at the door from the first thing it
+   sends and is kept **10 minutes** after the last; one that only listens
+   past that is forgotten, and a message for it goes nowhere. An app that
+   can't say hello stays 10 minutes after its last Reticulum packet.
+4. **Announce** once at the door, as on any new interface: the Stump
+   relays it to the radio, which is how the other side finds a route.
+
+No secret and nothing to set: the people on this Wi-Fi already reach the
+Stump's chat. When the Stump goes away (no `STUMPDOOR1ACK`, or it no
+longer answers `STUMP?`), close the interface. Big transfers relayed onto
+LoRa are cut off as for the chain; keep them on the Wi-Fi (HTTP).
+
 ## The greeting: apps say who they are first (since 1.0.0-beta.31)
 
 A client that keeps no cookie -- an app, like FireFly -- must greet a
