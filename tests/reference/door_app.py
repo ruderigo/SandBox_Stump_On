@@ -3,6 +3,11 @@ Run by test_door.py:  python door_app.py ROLE DIR [QUIET_S]
   H: the handheld, at the Stump's door on the Wi-Fi. It announces once, then only listens.
   P: the phone, on the radio side. It writes to H at once, then again after QUIET_S.
 Prints "H GOT <text>" / "P DELIVERED <text> <seconds>" / "P FAILED <text>"."""
+# Reticulum 1.6.1 makes a stamp (proof of work) before a new address's first
+# announce goes out, and before each path request. These apps are new at each
+# run, so how long that took decided this test: seconds on one run, over a
+# minute on the next, and too long every time on the CI's runners. Both are
+# switched off here: this test is about the door, not about stamps.
 import os, sys, time
 role, work = sys.argv[1], sys.argv[2]
 quiet_s = float(sys.argv[3]) if len(sys.argv) > 3 else 0
@@ -15,6 +20,9 @@ open(os.path.join(cfg, "config"), "w").write(f"""[reticulum]
   share_instance = No
 [logging]
   loglevel = 2
+[stamps]
+  stamp_destinations = No
+  stamp_prs = No
 [interfaces]
   [[Stump]]
     type = UDPInterface
