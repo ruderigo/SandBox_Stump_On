@@ -51,7 +51,8 @@ def test_a_message_from_the_radio_reaches_an_app_at_the_door_at_once_and_after_a
 
     def start(name, *args):
         logs[name] = str(tmp_path / (name + ".log"))
-        procs.append(subprocess.Popen([sys.executable, *args], stdout=open(logs[name], "w"),
+        # -u: the test reads these logs while the programs run.
+        procs.append(subprocess.Popen([sys.executable, "-u", *args], stdout=open(logs[name], "w"),
                                       stderr=subprocess.STDOUT, cwd=str(tmp_path)))
 
     try:
