@@ -1884,6 +1884,8 @@ def _render_admin_interfaces_section(lang):
             label = T("admin_if_local")
         elif kind.startswith("Chain"):
             label = T("admin_chain_header")
+        elif kind == "DoorInterface":
+            label = T("admin_if_door")
         elif kind.startswith("TCP"):
             label = "TCP"
         else:

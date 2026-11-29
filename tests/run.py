@@ -62,6 +62,7 @@ TESTS = [
     ("stumpid_safe", "assert", []),
     ("mesh_still_here", "assert", []),
     ("mesh_landing", "assert", []),
+    ("door", "assert", []),
     ("path_fallback", "assert", []),
     ("announce_cache", "assert", []),
     ("announce_stamp", "assert", []),

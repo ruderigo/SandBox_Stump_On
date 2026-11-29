@@ -35,7 +35,7 @@ except ImportError:
 STUMP_VERSION = "Beta A"
 # The exact release (a git tag "v" + this, built and signed by
 # .github/workflows/release.yml, which refuses a tag that doesn't match).
-STUMP_RELEASE = "1.0.0-beta.89"
+STUMP_RELEASE = "1.0.0-beta.90"
 
 # Node-type beacon: a second destination on this node's own identity,
 # aspect "stump.node", so clients can tell a Stump from a person without
@@ -507,6 +507,19 @@ def main():
                 [{"type": "AutoInterface", "name": "Local network", "enabled": True}]
     except Exception as e:
         print("[auto] not added:", e)
+    # The door: Reticulum for the apps on this Stump's Wi-Fi, so a FireFly
+    # there is reached from the radio at once, not at its next sync with the
+    # propagation node (urns/interfaces/door.py; 1.0.0-beta.90). Not where
+    # local discovery (above) already does it. Transport on: the Stump
+    # relays between the door and the radio.
+    try:
+        if not RESCUE and not any(i.get("type") == "AutoInterface" and i.get("enabled", True)
+                                  for i in rns.config.get("interfaces", [])):
+            rns.config["interfaces"] = list(rns.config.get("interfaces", [])) + \
+                [{"type": "DoorInterface", "name": "Wi-Fi door", "enabled": True, "gravity": 10}]
+            rns.config["enable_transport"] = True
+    except Exception as e:
+        print("[door] not added:", e)
     rns.setup_interfaces()
     # Who may be in #lora-mesh follows the access mode, like every room
     # (stumpid: open, hybrid, mandatory). LORA_MESH_LOCKED = True in
