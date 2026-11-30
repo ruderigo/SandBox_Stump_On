@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-beta.91
+**Entering over LoRa: one packet.** From a field test (29 Nov): close to a minute to enter LaBuche from a phone 800 m away, while a direct message at the same distance was quick. The radio was fine; entering was doing too much. Decided with Rodrigo: straight into `#lora-mesh`, no greeting, the people list only when asked, nothing from before, everything fetched just in time.
+- **A person over LoRa lands in `#lora-mesh` and it isn't said.** The landing line (`→ #lora-mesh`) went out at every entry, a message and its proof on the radio. It is sent only when the room is another one: a tiered `#lora-mesh` sent them to `#main`, or they're put back in the room they were in.
+- **No greeting over LoRa.** People ask `/help`. The greeting text stays in /admin (the NomadNet pack shows it on its page).
+- **Nothing from before they came.** Landing, and every `/join`, replayed up to 10 lines of the room: a batch of several packets, so a link over the radio. A room's lines now start when the person arrives. DMs waiting for them still come.
+- **So an app's "I'm here" gets no answer.** A message with no text puts the person in the room: one packet and its proof. `/names` is answered when asked (an app's refresh), with the names alone.
+- For apps: nothing to change to keep working. An app that sends `/names` on entering gets the names without the landing line; one that reads `→ #room` still gets it whenever the room isn't `#lora-mesh`. To enter in one packet, send a message with no text and show `#lora-mesh` at once (docs/CLIENT_QUICKSTART.md).
+- Not measured: the time this saves on a real radio.
+- Tests: `mesh_landing` rewritten (no answer to "I'm here", nothing from before on landing or /join, the landing line only for another room, an older app's /names).
+
 ## 1.0.0-beta.90
 - **The door: a message from the radio reaches an app on the Stump's Wi-Fi at once.** A Stump with a radio hears the mesh, but an app on the same Wi-Fi (the Stump's own, or a home network both are on) could only reach its pages: the Stump had no Reticulum link to it. So a message sent from the park over LoRa to a FireFly at home stopped at the Stump; the sender fell back to the propagation node, and the FireFly got it at its next sync, up to half an hour later (LaBuche and an R36MAX on one home Wi-Fi, Nov 28).
   - The Stump now takes Reticulum over UDP from the apps on its Wi-Fi, on port **4243**, and relays between them and its radio. Nothing to set, on the Stump or on the router.
