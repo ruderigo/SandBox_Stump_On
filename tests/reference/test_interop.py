@@ -423,7 +423,7 @@ def test_a_stamp_at_the_stumps_cost_meets_reference_defaults():
         assert dstamp.COST >= RNS.Transport.DESTINATION_VALUE >= RNS.Transport.DESTINATION_COST
 
 
-# ── Every stamp, both ways (1.0.0-beta.91) ────────────────────────────
+# ── Every stamp, both ways (1.0.0-beta.92) ────────────────────────────
 # urns/stamps.py: the Stump stamps its path requests and link requests as
 # Reticulum 1.6 does, reads a stamp's worth as Reticulum does (costs have
 # fractions), and closed, checks other nodes'. Against 1.6.1's own code.

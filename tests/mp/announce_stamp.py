@@ -84,7 +84,7 @@ dstamp._dir[0] = tmp
 dstamp.COST = 10
 me = Identity()
 d = Destination(me, Destination.IN, Destination.SINGLE, "nomadnetwork", "node")
-check("stamping is always on (1.0.0-beta.91): no stamp yet", dstamp.status()["on"] is True and dstamp.want(d) is None)
+check("stamping is always on (1.0.0-beta.92): no stamp yet", dstamp.status()["on"] is True and dstamp.want(d) is None)
 pkt = d.announce(app_data=b"Aleph node", send=False)
 check("... so the announce goes without, as before", pkt.data.endswith(b"Aleph node"))
 check("listed for the Provisioner (rns/stamps_wanted.json), its material with it",

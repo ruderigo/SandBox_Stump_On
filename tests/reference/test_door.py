@@ -87,7 +87,7 @@ def test_a_message_from_the_radio_reaches_an_app_at_the_door_at_once_and_after_a
 
 @pytest.mark.skipif(sys.platform != "linux", reason="uses 127.0.21.1, a second loopback address")
 def test_a_closed_stump_relays_between_two_reticulum_apps_that_stamp(tmp_path):
-    """Stamps (1.0.0-beta.91): closed, the Stump refuses announces and
+    """Stamps (1.0.0-beta.92): closed, the Stump refuses announces and
     path requests without a stamp. Two apps on the real Reticulum, their
     stamps on as Reticulum has them (made by Reticulum, at its real
     costs): the Stump takes the handheld's announce, answers the phone's

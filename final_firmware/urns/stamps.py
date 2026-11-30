@@ -1,4 +1,4 @@
-# Stamps (1.0.0-beta.91): the proof of work Reticulum 1.6 puts on what
+# Stamps (1.0.0-beta.92): the proof of work Reticulum 1.6 puts on what
 # uses the network -- announces, path requests and link requests. The
 # Stump makes all three, always, and in one of two ways reads other
 # nodes':

@@ -1,4 +1,4 @@
-# Destination stamps (1.0.0-beta.86; always on from 1.0.0-beta.91): the
+# Destination stamps (1.0.0-beta.86; always on from 1.0.0-beta.92): the
 # proof of work Reticulum 1.6 puts on announces. The Stump's other stamps,
 # and what it does with other nodes', are in urns/stamps.py.
 #

@@ -1,4 +1,4 @@
-# Stamps (1.0.0-beta.91): the Stump makes every stamp Reticulum 1.6 makes
+# Stamps (1.0.0-beta.92): the Stump makes every stamp Reticulum 1.6 makes
 # -- announces (announce_stamp), path requests and link requests -- and,
 # closed, refuses other nodes' traffic without one. urns/stamps.py.
 import sys, time, os

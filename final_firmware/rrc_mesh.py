@@ -16,16 +16,6 @@ import rrc
 import i18n
 import plugins
 
-# Operator-set greeting, sent once to each mesh peer on first contact.
-try:
-    from config import MESH_GREETING
-except ImportError:
-    MESH_GREETING = ""
-try:
-    from config import MESH_GREETING_MAX
-except ImportError:
-    MESH_GREETING_MAX = 200
-
 MAX_MESH_PEERS = 20
 # How long a mesh peer counts as present -- in the room, reachable by
 # /msg, and still receiving room traffic over LoRa -- after their LAST
@@ -1363,24 +1353,17 @@ def _strict():
 
 # The greeting goes once per person since this Stump started, not at every
 # return after PEER_TIMEOUT (1.0.0-beta.89). LXMF hex -> when.
-GREETED_MAX = 200
-_greeted = {}
-
-
-def _greet_once(h):
-    if h in _greeted:
-        return False
-    _greeted[h] = time.time()
-    if len(_greeted) > GREETED_MAX:
-        _greeted.pop(min(_greeted, key=_greeted.get))
-    return True
+def _room_now():
+    """The id of the newest line said so far, in any room: a person whose
+    mark is set to it is sent only what's said from now on."""
+    return rrc._next_id[0] - 1
 
 
 def _answer(router, dest, head, replies):
     """Queues what a message from a person gets back, and wakes the send
     loop for it (it used to wait for the next pass, up to 5 s).
 
-    `head`: the landing line and the greeting, if any; `replies`: the
+    `head`: the landing line, when there is one; `replies`: the
     command's answer. A one-line answer rides with the head when it all
     fits one packet. An answer of several lines (/rooms, /help, the board)
     stays a message of its own, as clients read it; the head then goes
@@ -1546,19 +1529,19 @@ def on_message(router, message):
                 _from_stump(dest_hash_hex, peer, text0, router, t)
             return
         # Landing -- first time, or again after going quiet past
-        # PEER_TIMEOUT, or redirected by a tiered #lxmf -- puts this user
-        # in a room the client didn't choose; say which. With it, the
-        # greeting, once per person since this Stump started (it went out
-        # at every return after 5 quiet minutes: over LoRa, a packet and
-        # its proof each time). Both go in ONE message with a one-line
-        # answer (/names, a FireFly's on entering) when it all fits a
-        # single packet: one packet and one proof on the radio, not three
-        # (1.0.0-beta.89).
+        # PEER_TIMEOUT. Over LoRa a person lands in #lora-mesh: it isn't
+        # said, the app knows (1.0.0-beta.91; a line and its proof on the
+        # radio at every entry). Said only when it's another room: a
+        # tiered #lora-mesh sent them to #main, or they're put back where
+        # they were. No greeting either (people ask /help), and nothing
+        # from before they came: the room's lines start now. So an app's
+        # "I'm here" -- a message with no text -- gets no answer: one
+        # packet and its proof, and they're in.
         head = []
         if first_contact:
-            head.append(rrc.moved(peer["room"]))
-            if MESH_GREETING and _greet_once(dest_hash_hex):
-                head.append(MESH_GREETING[:MESH_GREETING_MAX])
+            if peer["room"] != rrc.MESH_ROOM:
+                head.append(rrc.moved(peer["room"]))
+            peer["last_sent_id"] = _room_now()
 
         text = (message.content_as_string() or "").strip()
 
@@ -1578,7 +1561,10 @@ def on_message(router, message):
 
         if new_room:
             peer["room"] = new_room
-            peer["last_sent_id"] = 0   # reset so they get recent room context
+            # Just in time (1.0.0-beta.91): the new room's lines start now.
+            # It replayed up to POLL_LIMIT lines from before, a batch of
+            # several packets over the radio at every /join.
+            peer["last_sent_id"] = _room_now()
 
         # Re-sync after the command ran: _handle() intercepts /nick,
         # /join and /part itself and only updates the peer record here,

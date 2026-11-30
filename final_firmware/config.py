@@ -73,7 +73,7 @@ REANNOUNCE_INTERVAL = 120
 # no tickets, as before 1.0.0-beta.53.
 LXMF_STAMPS = False
 
-# Stamps (1.0.0-beta.91, /admin -> Stump settings -> Announcing): the proof
+# Stamps (1.0.0-beta.92, /admin -> Stump settings -> Announcing): the proof
 # of work Reticulum 1.6 puts on announces, path requests and link requests.
 # The Stump always makes its own. What it does with other nodes':
 #   "hybrid"  takes traffic with or without a stamp (Reticulum 1.6.1's default)

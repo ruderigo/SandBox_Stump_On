@@ -45,7 +45,7 @@ class Identity:
     # the 2-byte link cost. Reference Reticulum hands applications the app
     # data without it, and so does this (1.0.0-beta.85): a 1.6.1 node's name
     # read as its name, not with 18 bytes of stamp after it. The stamp is
-    # checked (urns/stamps.py, 1.0.0-beta.91): closed, an announce without
+    # checked (urns/stamps.py, 1.0.0-beta.92): closed, an announce without
     # one worth the cost is refused; and the link cost a stamped announce
     # carries is kept, for the stamp a link request to it must carry.
     EXT_MARKER = 0xC1
