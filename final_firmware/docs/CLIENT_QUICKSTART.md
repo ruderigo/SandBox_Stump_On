@@ -1022,6 +1022,15 @@ are fixed encryption and LXMF overhead.
   (or `#main` if a tiered `#lora-mesh` redirects you), and room traffic is
   pushed to you as well.
 
+**Entering in one packet (since 1.0.0-beta.91).** Send a message with no
+text: that is "I'm here". The Stump puts you in `#lora-mesh` and answers
+nothing, so entering costs one packet and its proof; show `#lora-mesh` at
+once. It writes `→ #room` only when it put you in another room. There is
+no greeting over LoRa, and nothing said before you came is sent: a room's
+lines start when you arrive, and when you `/join`. Ask `/names` when the
+person wants the list. (A Stump before beta.91 answers "I'm here" with
+`→ #lora-mesh` and its greeting, once: harmless.)
+
 Participation lasts `MESH_PEER_TIMEOUT` (default 300 s) after you were
 last heard; DM reachability lasts `MESH_ANNOUNCE_TIMEOUT` (default 3600 s)
 after your last announce, so announce more often than that. Since
