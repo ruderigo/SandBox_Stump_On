@@ -44,10 +44,34 @@ class Identity:
     # (0xC1, never at a msgpack object boundary), flags, a 14-byte stamp and
     # the 2-byte link cost. Reference Reticulum hands applications the app
     # data without it, and so does this (1.0.0-beta.85): a 1.6.1 node's name
-    # read as its name, not with 18 bytes of stamp after it. The stamp isn't
-    # checked; stamps aren't enforced by default in 1.6.1 either.
+    # read as its name, not with 18 bytes of stamp after it. The stamp is
+    # checked (urns/stamps.py, 1.0.0-beta.92): closed, an announce without
+    # one worth the cost is refused; and the link cost a stamped announce
+    # carries is kept, for the stamp a link request to it must carry.
     EXT_MARKER = 0xC1
     EXT_LENGTH = 18
+    LINK_COSTS_MAX = 64
+    link_costs = {}          # destination hash -> the link cost it announces (1/256ths), when it asks one
+
+    @staticmethod
+    def stamp_ext(data):
+        """(stamp, link cost in 1/256ths) from the end of a stamped
+        announce (its app data is the end of the packet), or None."""
+        if data and len(data) >= Identity.EXT_LENGTH:
+            t = data[-Identity.EXT_LENGTH:]
+            if t[0] == Identity.EXT_MARKER and not (t[-1] & 0x80) and (t[-1] & 0x7F) <= 100:
+                return bytes(t[2:16]), ((t[-1] & 0x7F) << 8) | t[-2]
+        return None
+
+    @staticmethod
+    def _note_link_cost(destination_hash, fp):
+        lc = Identity.link_costs
+        if fp:
+            if destination_hash not in lc and len(lc) >= Identity.LINK_COSTS_MAX:
+                lc.pop(next(iter(lc)))
+            lc[destination_hash] = fp
+        else:
+            lc.pop(destination_hash, None)
 
     @staticmethod
     def without_stamp(app_data):
@@ -211,6 +235,21 @@ class Identity:
             if not len(packet.data) > keysize + name_hash_len + 10 + sig_len:
                 app_data = None
 
+            # Its stamp (urns/stamps.py): one SHA-256, before any signature.
+            lr_fp = 0
+            if not only_validate_signature:
+                from . import stamps
+                stamped = False
+                x = Identity.stamp_ext(app_data)
+                if x is not None and stamps.ok(destination_hash + public_key + name_hash, x[0], stamps.DEST_COST_FP):
+                    stamped = True
+                    lr_fp = x[1]
+                if stamps.CLOSED[0] and not stamped:
+                    stamps.stats["refused_announces"] += 1
+                    if sl(LOG_DEBUG):
+                        log("Announce from " + destination_hash.hex()[:8] + " without a stamp: refused", LOG_DEBUG)
+                    return False
+
             # Fast path: skip expensive Ed25519 verify (~24s on ESP32) for
             # already-known destinations whose public key matches.  The
             # signature was validated on first receipt; an attacker cannot
@@ -222,6 +261,7 @@ class Identity:
                     if sl(LOG_VERBOSE):
                         log("Announce from known dest " + destination_hash.hex()[:8] + ", skip verify", LOG_VERBOSE)
                     Identity.remember(packet.get_hash(), destination_hash, public_key, app_data)
+                    Identity._note_link_cost(destination_hash, lr_fp)
                     if ratchet:
                         Identity._remember_ratchet(destination_hash, ratchet)
                     return True
@@ -280,6 +320,7 @@ class Identity:
                             return False
 
                     Identity.remember(packet.get_hash(), destination_hash, public_key, app_data)
+                    Identity._note_link_cost(destination_hash, lr_fp)
 
                     if ratchet:
                         Identity._remember_ratchet(destination_hash, ratchet)

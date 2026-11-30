@@ -358,19 +358,19 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 #    for f in sorted(Path('final_firmware').rglob('*')) if f.is_file()]"
 EXPECTED_FILE_HASHES = {
     "_sd_web/billboard.txt": "e3b0c44298fc1c14",
-    "admin_web.py": "f719b2a764379d43",
+    "admin_web.py": "21d6369ce3a4e450",
     "announcer.py": "555c52b729947a67",
     "barkeep.py": "af005a0a83d1c408",
     "billboard.py": "73e95795f9430ea5",
     "boot_common.py": "dc95827c3989d1ca",
     "captive_portal.py": "d1820b686ce5364b",
     "chain.py": "0aaf1cffd20c1c6c",
-    "config.py": "8697816e7fa7a343",
+    "config.py": "e6c39078ea593fde",
     "conn.py": "b17cf4fb4f80fbbf",
     "discovery.py": "6e7df8133b493d46",
     "docs/ARBORIST.md": "6974376de39c17e5",
     "docs/CHAIN.md": "ef67046589363f45",
-    "docs/CLIENT_QUICKSTART.md": "0f6b36e057e54d9c",
+    "docs/CLIENT_QUICKSTART.md": "561a9516cf767e97",
     "docs/COMMANDS.md": "6e7a758629ad38f8",
     "docs/ENGINEERING_NOTES.md": "72f7d19d7c5f03a4",
     "docs/FIELD_TEST.md": "e7f7b3878fda4de3",
@@ -381,12 +381,12 @@ EXPECTED_FILE_HASHES = {
     "docs/PC.md": "63136bb4bc617291",
     "docs/PI.md": "e02f8a6a95e9408f",
     "docs/PLUGINS.md": "8085ca56b773b64a",
-    "example_node.py": "ec983f3d3f2e27a2",
+    "example_node.py": "47567524b94928fd",
     "features.py": "81e8af361c64a911",
     "fserv.py": "06b87b1d6fb95eb4",
     "fservbot/plugin.json": "12b3c544160411e3",
     "guard.py": "526fac7536abfe7f",
-    "i18n.py": "3538c4fce99151ad",
+    "i18n.py": "56ea171b11ed563b",
     "keepalive.py": "482058c9e1eb17fa",
     "layout.py": "48b030ed144b50fd",
     "lib/bz2_fast_xtensawin.mpy": "ac55d9eda2126432",
@@ -407,7 +407,7 @@ EXPECTED_FILE_HASHES = {
     "rrc.py": "a58c5cd20d889c3c",
     "rrc_mesh.py": "6cac03dc1f206d48",
     "rrc_ui.py": "bac6f49ea930a979",
-    "settings.py": "c4f8c89c4528cd44",
+    "settings.py": "6efc91da7c9d3e96",
     "store.py": "625ba090410222cf",
     "stump_tls.py": "32a9394408ae392e",
     "stumpid/plugin.json": "6b19e9911bbf4b75",
@@ -568,9 +568,9 @@ EXPECTED_FILE_HASHES = {
     "urns/crypto/sha512.py": "80ac504ccc9ac829",
     "urns/crypto/token.py": "44320e140e635436",
     "urns/crypto/x25519.py": "90154db88af8cbd3",
-    "urns/destination.py": "1e16911050ff8edd",
-    "urns/dstamp.py": "a754bf360dd2681a",
-    "urns/identity.py": "248dc870b67e352b",
+    "urns/destination.py": "6b356e95fd5c22ac",
+    "urns/dstamp.py": "f6601447cc57fc31",
+    "urns/identity.py": "594af8cdcbcebb9c",
     "urns/interfaces/__init__.py": "b3b812bd66eeac2d",
     "urns/interfaces/auto.py": "2a0430083c701c00",
     "urns/interfaces/chain.py": "391e2dcfa3d13a74",
@@ -583,14 +583,16 @@ EXPECTED_FILE_HASHES = {
     "urns/interfaces/tcp.py": "a29d90caa017764a",
     "urns/interfaces/udp.py": "3710caa38c1d33ae",
     "urns/interfaces/wifi_serial.py": "c4ddb9f873a1753b",
-    "urns/link.py": "dc0f6d8dade18812",
+    "urns/link.py": "855b290dc9f63bad",
     "urns/log.py": "4b5576693991c7a6",
     "urns/lxmf.py": "97b773cea3fcd6ce",
     "urns/mem.py": "58dc4fbef9aec87c",
     "urns/packet.py": "566baec01a0eeea0",
     "urns/resource.py": "74cbcfed93e6991c",
-    "urns/reticulum.py": "818ab493c6da681d",
-    "urns/transport.py": "bebaab6c04dfd2c0",
+    "urns/reticulum.py": "17c58bab885611b2",
+    "urns/stamps.py": "6a26a7e166907d3c",
+    "urns/stamptab.py": "dd4a02eaed6236c4",
+    "urns/transport.py": "9e5724daedabacf8",
     "urns/umsgpack.py": "b1616a439fa0e915",
     "urns/ztext.py": "edd3ba543a9e3b1b",
     "web/codec2.js": "2caf391c54505c61",
@@ -2288,7 +2290,8 @@ def save_identity(target, path=None):
 
 
 # ── Announce stamps (1.0.0-beta.86) ──────────────────────────────────
-# A Stump with "Announce stamps" on (/admin) lists the destinations it
+# A Stump (always from 1.0.0-beta.92; before, with "Announce stamps" on
+# in /admin) lists the destinations it
 # announces in rns/stamps_wanted.json, each with its stamp material; a
 # stamp is 14 bytes whose SHA-256 after that material starts with
 # STAMP_COST zero bits (urns/dstamp.py). A board finds them slowly;
@@ -2369,8 +2372,9 @@ def stamp_announces(target):
     them to it. True when it has them all."""
     is_pc, where, wanted, have = _stamps_files(target)
     if not wanted:
-        print(yellow("That Stump doesn't list what it announces yet.") + " In its /admin, Stump settings -> Announcing, tick"
-              " \"Announce stamps\", let it announce once (a few minutes), then run this again.")
+        print(yellow("That Stump doesn't list what it announces yet.") + " It needs 1.0.0-beta.92 or later (before that:"
+              " /admin, Stump settings -> Announcing, tick \"Announce stamps\"). Let it announce once (a few minutes),"
+              " then run this again.")
         return False
     todo = {}
     for h, m in wanted.items():

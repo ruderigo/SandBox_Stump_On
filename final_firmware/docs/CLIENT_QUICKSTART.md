@@ -527,6 +527,23 @@ to cost 20, a second at 8, minutes at 16), a board can't and sends the
 message without one. The Stump itself never requires stamps: send it
 messages as usual. Its announce says cost `None`.
 
+
+## Reticulum's own stamps (since 1.0.0-beta.92)
+
+Not the LXMF stamps above: these are the proof of work Reticulum 1.6
+puts on announces, path requests and link requests. An app built on
+Reticulum 1.6.1 or later makes them by itself; there is nothing to
+write.
+
+- The Stump stamps its own announces, path requests and link requests.
+- By default (*hybrid*) it takes your traffic with or without a stamp.
+- Its admin can set it *closed* (`/admin` → Stump settings →
+  Announcing): it then refuses announces and path requests without a
+  stamp, and link requests whose key isn't a stamp worth the cost its
+  announce carries (3.25 for its mailbox and its propagation node, 12.5
+  for its other destinations). An app on Reticulum before 1.6 is not
+  heard by a closed Stump.
+
 ## Packed text: more in each packet (since 1.0.0-beta.82)
 
 One LoRa packet holds 295 bytes of LXMF content, and the rest of its

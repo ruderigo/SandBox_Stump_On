@@ -716,9 +716,11 @@ def _render_admin_setup_section(lang, pw, notice=""):
            + (" checked" if s.get("LXMF_STAMPS") else "") + "> " + T("admin_setup_stamps") + "</label>"
            "<p class='sub'><small>" + T("admin_setup_stamps_note") + "</small></p>"
            + _stamps_status(T) +
-           "<label class='opt'><input type='checkbox' name='announce_stamp' value='1'"
-           + (" checked" if s.get("ANNOUNCE_STAMP") else "") + "> " + T("admin_setup_ann_stamp") + "</label>"
-           "<p class='sub'><small>" + T("admin_setup_ann_stamp_note") + "</small></p>"
+           "<label>" + T("admin_setup_rns_stamps") + "<br><select name='stamps'>"
+           "<option value='hybrid'" + ("" if s.get("STAMPS") == "closed" else " selected") + ">" + T("admin_setup_rns_stamps_hybrid") + "</option>"
+           "<option value='closed'" + (" selected" if s.get("STAMPS") == "closed" else "") + ">" + T("admin_setup_rns_stamps_closed") + "</option>"
+           "</select></label>"
+           "<p class='sub'><small>" + T("admin_setup_rns_stamps_note") + "</small></p>"
            + _ann_stamp_status(T) +
            "<p class='sub'>" + esc(when) + "</p>"
            "<button type='submit' class='plain' formaction='/admin/announce' formnovalidate>"
@@ -1798,19 +1800,20 @@ async def route(reader, writer, method, path, headers, ip, identifier, secure):
 
 
 def _ann_stamp_status(T):
-    """With announce stamps on (1.0.0-beta.86): how many of the Stump's
-    destinations have theirs, and the one being worked on."""
+    """How many of the Stump's destinations have their announce stamp, and
+    the one being worked on; closed, what it has refused."""
     try:
-        from urns import dstamp
+        from urns import dstamp, stamps
         st = dstamp.status()
     except Exception:
-        return ""
-    if not st["on"]:
         return ""
     if st["wanted"] and st["stamped"] >= st["wanted"]:
         msg = T("admin_ann_stamp_done", n=st["stamped"])
     else:
         msg = T("admin_ann_stamp_working", n=st["stamped"], total=st["wanted"], tries=st["tries"])
+    if stamps.CLOSED[0]:
+        x = stamps.stats
+        msg += "<br>" + T("admin_rns_stamps_refused", a=x["refused_announces"], p=x["refused_prs"], l=x["refused_lrs"])
     return "<p class='sub'><small>" + msg + "</small></p>"
 
 

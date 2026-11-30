@@ -1,6 +1,6 @@
-# Destination stamps (1.0.0-beta.86): the proof of work Reticulum 1.6.1
-# puts on announces. Off unless config.ANNOUNCE_STAMP (/admin -> Stump
-# settings -> Announcing).
+# Destination stamps (1.0.0-beta.86; always on from 1.0.0-beta.92): the
+# proof of work Reticulum 1.6 puts on announces. The Stump's other stamps,
+# and what it does with other nodes', are in urns/stamps.py.
 #
 # A stamp is 14 bytes such that SHA-256(destination hash + public key +
 # name hash + stamp) starts with COST zero bits (Reticulum 1.6.1's
@@ -14,9 +14,10 @@
 # the destinations the Stump announces.
 #
 # On an announce the stamp goes after the app data as 1.6.1 puts it:
-# 0xC1, flags (0), the stamp, then the link-request cost as two bytes --
-# 0 here: a Stump asks no stamp of links to it. Without a stamp yet the
-# announce goes as before. Reading other nodes' stamps: Identity.without_stamp.
+# 0xC1, flags (0), the stamp, then the link-request cost as two bytes
+# (0 unless the Stump is closed: Destination.link_cost). Without a stamp
+# yet the announce goes as before. Reading other nodes' stamps:
+# Identity.stamp_ext, Identity.without_stamp.
 
 import os
 import time
@@ -31,7 +32,7 @@ STAMP_LEN = 14
 EXT_MARKER = 0xC1
 EXT_LEN = 2 + STAMP_LEN + 2
 
-ENABLED = [False]
+ENABLED = [True]
 ON_FOUND = [None]      # called when a stamp is found (the node announces again soon)
 STAMPS_FILE = "stamps.json"
 WANTED_FILE = "stamps_wanted.json"
@@ -83,8 +84,9 @@ def material(dest):
     return dest.hash + dest.identity.get_public_key() + dest.name_hash
 
 
-def ext(stamp):
-    return bytes([EXT_MARKER, 0x00]) + stamp + b"\x00\x00"
+def ext(stamp, link_cost_fp=0):
+    # marker, flags, the stamp, then the link cost: its fraction (1/256ths), its whole part.
+    return bytes([EXT_MARKER, 0x00]) + stamp + bytes((link_cost_fp & 0xFF, (link_cost_fp >> 8) & 0x7F))
 
 
 def _path(name):

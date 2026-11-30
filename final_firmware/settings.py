@@ -28,7 +28,7 @@ WEIGHT_MAX = 99
 
 # Applied to the running Stump at once; the others need a restart.
 LIVE = ("CREDITS_ENABLED", "CREDIT_WEIGHTS", "AUTH_MODE", "FEATURES", "LIBRARIAN", "PC_STORAGE_MB",
-        "PC_KEEP_AWAKE", "REANNOUNCE_INTERVAL", "LXMF_STAMPS", "ANNOUNCE_STAMP", "DEFAULT_LANG")
+        "PC_KEEP_AWAKE", "REANNOUNCE_INTERVAL", "LXMF_STAMPS", "STAMPS", "DEFAULT_LANG")
 
 # A computer's "card": the sd/ folder, PC_STORAGE_MB in size (never more
 # than the disk has free). Uploads fill it to fserv.MAX_SD_RATIO, then the
@@ -133,10 +133,10 @@ def current():
     except ImportError:
         out["LXMF_STAMPS"] = bool(g("LXMF_STAMPS", False))
     try:
-        from urns import dstamp
-        out["ANNOUNCE_STAMP"] = bool(dstamp.ENABLED[0])
+        from urns import stamps
+        out["STAMPS"] = stamps.mode()
     except ImportError:
-        out["ANNOUNCE_STAMP"] = bool(g("ANNOUNCE_STAMP", False))
+        out["STAMPS"] = "closed" if g("STAMPS", "hybrid") == "closed" else "hybrid"
     if on_computer():
         out["LOCAL_DISCOVERY"] = bool(g("LOCAL_DISCOVERY", True))
     out.update(_storage_now())          # (no {**d} on the board's MicroPython)
@@ -243,7 +243,7 @@ def parse_form(fields):
             return None, "announce_min"
         out["REANNOUNCE_INTERVAL"] = mins * 60
         out["LXMF_STAMPS"] = bool(fields.get("lxmf_stamps"))     # (a box in the same group)
-        out["ANNOUNCE_STAMP"] = bool(fields.get("announce_stamp"))   # (and this one, 1.0.0-beta.86)
+        out["STAMPS"] = "closed" if fields.get("stamps") == "closed" else "hybrid"   # (a choice in the same group, 1.0.0-beta.91)
     if fields.get("computer") and on_computer():          # (the This computer group was on the form)
         out["PC_KEEP_AWAKE"] = bool(fields.get("keep_awake"))
         if fields.get("ld_shown"):                     # (the box was on the form)
@@ -384,12 +384,19 @@ def apply(changes):
             lxmf.STAMPS[0] = bool(changed["LXMF_STAMPS"])
         except ImportError:
             later.append("LXMF_STAMPS")
-    if "ANNOUNCE_STAMP" in changed:
+    if "STAMPS" in changed:
         try:
-            from urns import dstamp
-            dstamp.set_enabled(changed["ANNOUNCE_STAMP"])
+            from urns import stamps
+            stamps.set_mode(changed["STAMPS"])
+            # Closed, its destinations ask a stamp of link requests: said in
+            # their next announce.
+            try:
+                import announcer
+                announcer.request()
+            except Exception:
+                pass
         except ImportError:
-            later.append("ANNOUNCE_STAMP")
+            later.append("STAMPS")
     if "DEFAULT_LANG" in changed:
         import i18n
         if changed["DEFAULT_LANG"] in i18n.LANGUAGES:

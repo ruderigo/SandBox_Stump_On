@@ -122,6 +122,8 @@ class Transport:
     _path_waiters = {}            # dest_hash -> [ {on_found, on_timeout, deadline} ]
     _path_since = {}              # dest_hash -> when the wait for its path began
     _path_request_times = {}      # dest_hash -> last request sent (rate-limit)
+    _pr_stamping = {}             # (dest_hash, interface) -> since: a request waiting for its stamp
+    _pr_id = None                 # the id our path requests carry when there's no identity yet
     _path_request_dest = None     # cached OUT/PLAIN "rnstransport.path.request"
 
     transport_enabled = False
@@ -1273,26 +1275,60 @@ class Transport:
         return destination_hash in Transport.reachable_destinations
 
     @staticmethod
-    def request_path(destination_hash, on_interface=None):
+    def request_path(destination_hash, on_interface=None, tag=None, ext=None):
         """Broadcast a path request so a transport node re-announces the route.
 
-        Wire-compatible with reference RNS: a PLAIN broadcast packet addressed to
-        "rnstransport.path.request" carrying destination_hash + a random tag.
+        Wire-compatible with reference RNS 1.6: a PLAIN broadcast packet
+        addressed to "rnstransport.path.request" carrying destination hash +
+        this node's id + a tag + a stamp (urns/stamps.py). The stamp is made
+        first, a slice at a time (Transport.stamp_loop): the request goes out
+        when it's ready -- at once on a computer, some seconds on a board.
+
+        tag and ext: a request passed on for another node goes with that
+        node's own tag and stamp, as it came.
         """
-        from .destination import Destination
         from .identity import Identity
+        from . import stamps
+        if ext is not None:
+            Transport._send_path_request(destination_hash, on_interface, tag, ext)
+            return
+        tag = Identity.get_random_hash()
+        key = (destination_hash, on_interface)
+        if key in Transport._pr_stamping:
+            return                           # one is being stamped for it already
+        material = stamps.pr_material(destination_hash, tag)
+
+        def _stamped(stamp):
+            Transport._pr_stamping.pop(key, None)
+            Transport._send_path_request(destination_hash, on_interface, tag, stamps.pr_ext(stamp))
+
+        if stamps.pr_want(material, _stamped):
+            Transport._pr_stamping[key] = time.time()
+            # The asking counts from now: callers space their requests by this.
+            Transport._path_request_times[destination_hash] = time.time()
+        elif sl(LOG_DEBUG):
+            log("Path request for " + destination_hash.hex()[:8] + " not made: too many wait for a stamp", LOG_DEBUG)
+
+    @staticmethod
+    def _send_path_request(destination_hash, on_interface, tag, ext):
+        from .destination import Destination
         from .packet import Packet
         if Transport._path_request_dest is None:
             Transport._path_request_dest = Destination(
                 None, Destination.OUT, Destination.PLAIN,
                 _PATH_APP_NAME, "path", "request",
             )
-        tag = Identity.get_random_hash()
-        # Leaf form is dest(16)+tag(16); transport nodes insert their own id.
-        if Transport.transport_enabled and Transport.identity is not None:
-            data = destination_hash + Transport.identity.hash + tag
+        hlen = const.TRUNCATED_HASHLENGTH // 8
+        # From Reticulum 1.6 a path request always carries the sender's id:
+        # dest(16) + id(16) + tag(16) + stamp extension(16).
+        if Transport.identity is not None:
+            tid = Transport.identity.hash
         else:
-            data = destination_hash + tag
+            if Transport._pr_id is None:
+                import os
+                Transport._pr_id = os.urandom(hlen)
+            tid = Transport._pr_id
+        data = destination_hash + tid + tag[:hlen] + ext
         try:
             pkt = Packet(
                 Transport._path_request_dest, data, const.PKT_DATA,
@@ -1307,6 +1343,13 @@ class Transport:
                 log("Path request for " + destination_hash.hex()[:8], LOG_VERBOSE)
         except Exception as e:
             log("Path request failed: " + str(e), LOG_ERROR)
+
+    @staticmethod
+    async def stamp_loop():
+        """Makes the stamps path requests wait for (urns/stamps.py)."""
+        from . import stamps
+        import sys
+        await stamps.pr_loop(budget_ms=40 if sys.platform == "esp32" else 100)
 
     @staticmethod
     def ensure_path(destination_hash, on_found, on_timeout=None,
@@ -1374,14 +1417,22 @@ class Transport:
     def path_request_handler(data, packet):
         """Inbound callback on the rnstransport.path.request control destination.
         Parses a path request and answers it (or recursively discovers the path).
-        Wire format: dest_hash(16) [+ requester_transport_id(16)] + tag."""
+        Wire format, Reticulum 1.6: dest(16) + requester id(16) + tag(16) +
+        stamp extension(16). Before 1.6: dest + [requester id] + tag.
+        Closed (urns/stamps.py): one without a stamp worth the cost is dropped."""
         try:
+            from . import stamps
             hlen = const.TRUNCATED_HASHLENGTH // 8
             if data is None or len(data) < hlen:
                 return
             dest_hash = data[:hlen]
             requester_tid = None
-            if len(data) > 2 * hlen:
+            ext = None
+            if len(data) == 3 * hlen + 2 + stamps.STAMP_LEN:
+                requester_tid = data[hlen:2 * hlen]
+                tag = data[2 * hlen:3 * hlen]
+                ext = data[3 * hlen:]
+            elif len(data) > 2 * hlen:
                 requester_tid = data[hlen:2 * hlen]
                 tag = data[2 * hlen:]
             elif len(data) > hlen:
@@ -1397,13 +1448,18 @@ class Transport:
             Transport._pr_tags.append(unique)
             if len(Transport._pr_tags) > 32:
                 Transport._pr_tags.pop(0)
+            if stamps.CLOSED[0] and not stamps.pr_ok(dest_hash, tag, ext):
+                stamps.stats["refused_prs"] += 1
+                if sl(LOG_DEBUG):
+                    log("Path request for " + dest_hash.hex()[:8] + " without a stamp: dropped", LOG_DEBUG)
+                return
             recv_if = getattr(packet, "receiving_interface", None)
-            Transport._answer_path_request(dest_hash, recv_if, requester_tid, tag)
+            Transport._answer_path_request(dest_hash, recv_if, requester_tid, tag, ext)
         except Exception as e:
             log("path_request_handler error: " + str(e), LOG_ERROR)
 
     @staticmethod
-    def _answer_path_request(dest_hash, attached_interface, requester_tid, tag):
+    def _answer_path_request(dest_hash, attached_interface, requester_tid, tag, ext=None):
         from .destination import Destination as _Dest
         # 1) Dest is one of our own destinations -> announce it directly.
         for d in Transport.destinations:
@@ -1430,7 +1486,7 @@ class Transport:
                 return
         # 3) Unknown path -> recursively discover it (re-originate on other ifaces).
         if Transport.transport_enabled:
-            Transport._recursive_path_discovery(dest_hash, attached_interface, tag)
+            Transport._recursive_path_discovery(dest_hash, attached_interface, tag, ext)
 
     @staticmethod
     def _enqueue_path_response(dest_hash, raw, path_entry, attached_interface):
@@ -1446,21 +1502,27 @@ class Transport:
         ]
 
     @staticmethod
-    def _recursive_path_discovery(dest_hash, attached_interface, tag):
-        """We don't know the path: re-originate a path request on every other
-        interface and remember the requester so we can answer when the announce
-        arrives (serviced in _handle_announce)."""
+    def _recursive_path_discovery(dest_hash, attached_interface, tag, ext=None):
+        """We don't know the path: pass the request on, on every other
+        interface, and remember the requester so we can answer when the
+        announce arrives (serviced in _handle_announce). It goes on with the
+        tag and the stamp it came with, as reference RNS does: the stamp is
+        the asker's work, good for every hop. One that came without a stamp
+        goes on marked so (no stamp made for it here)."""
+        from . import stamps
         if dest_hash in Transport.discovery_path_requests:
             return
         Transport.discovery_path_requests[dest_hash] = {
             "requesting_interface": attached_interface,
             "timeout": time.time() + _PATH_REQUEST_TIMEOUT,
         }
+        if ext is None or len(ext) != 2 + stamps.STAMP_LEN:
+            ext = stamps.pr_ext_relayed()
         for iface in Transport.interfaces:
             if iface is attached_interface or not iface.online:
                 continue
             try:
-                Transport.request_path(dest_hash, on_interface=iface)
+                Transport.request_path(dest_hash, on_interface=iface, tag=tag, ext=ext)
             except Exception as e:
                 if sl(LOG_DEBUG):
                     log("Recursive request_path error: " + str(e), LOG_DEBUG)

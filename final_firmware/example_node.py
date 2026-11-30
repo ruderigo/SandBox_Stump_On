@@ -35,7 +35,7 @@ except ImportError:
 STUMP_VERSION = "Beta A"
 # The exact release (a git tag "v" + this, built and signed by
 # .github/workflows/release.yml, which refuses a tag that doesn't match).
-STUMP_RELEASE = "1.0.0-beta.91"
+STUMP_RELEASE = "1.0.0-beta.92"
 
 # Node-type beacon: a second destination on this node's own identity,
 # aspect "stump.node", so clients can tell a Stump from a person without
@@ -699,15 +699,18 @@ def main():
             asyncio.create_task(router.stamp_loop())
         except Exception as e:
             print("[stamps] not started:", e)
-        # Announce stamps (Reticulum 1.6.1; opt-in, /admin; 1.0.0-beta.86):
-        # the ones kept, and the maker, idle unless it's on and one's missing.
+        # Stamps (Reticulum 1.6; urns/stamps.py, 1.0.0-beta.92): hybrid or
+        # closed (/admin); the announce stamps kept, and their maker, idle
+        # unless one is missing.
         try:
             from urns import dstamp as _ds
             from urns.identity import Identity as _Id
             import config as _cfg
             import sys as _sys
             _ds.load(_Id.storagepath)
-            _ds.set_enabled(getattr(_cfg, "ANNOUNCE_STAMP", False))
+            _ds.set_enabled(True)
+            from urns import stamps as _st
+            _st.set_mode(getattr(_cfg, "STAMPS", "hybrid"))
 
             def _stamped():
                 import announcer

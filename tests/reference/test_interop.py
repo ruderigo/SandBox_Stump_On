@@ -360,7 +360,7 @@ def test_more_text_fits_one_packet_packed():
 
 # ── Announce stamps (1.0.0-beta.86) ───────────────────────────────────
 # Reticulum 1.6.1 puts a proof-of-work stamp on announces, and a node can
-# enforce it. A Stump with ANNOUNCE_STAMP on adds its own: it must pass
+# enforce it. A Stump adds its own: it must pass
 # 1.6.1's own check under enforcement, its app data reading as before.
 
 def _ref_announce(packet_raw):
@@ -377,8 +377,8 @@ def _stamped_urns_announce(app_data, cost):
     dstamp.COST, dstamp.ENABLED[0] = cost, True
     try:
         dstamp.want(d)
-        while not dstamp.step(200):
-            pass
+        while dstamp.want(d) is None:            # (the maker works on whatever is listed: until it's this one's)
+            dstamp.step(200)
         pkt = d.announce(app_data=app_data, send=False)
         pkt.pack()
         return d, pkt.raw
@@ -421,3 +421,173 @@ def test_a_stamp_at_the_stumps_cost_meets_reference_defaults():
     assert dstamp.COST == 25 and dstamp.EXT_LEN == 18
     if hasattr(RNS.Transport, "DESTINATION_VALUE"):
         assert dstamp.COST >= RNS.Transport.DESTINATION_VALUE >= RNS.Transport.DESTINATION_COST
+
+
+# ── Every stamp, both ways (1.0.0-beta.92) ────────────────────────────
+# urns/stamps.py: the Stump stamps its path requests and link requests as
+# Reticulum 1.6 does, reads a stamp's worth as Reticulum does (costs have
+# fractions), and closed, checks other nodes'. Against 1.6.1's own code.
+
+needs_stamps = pytest.mark.skipif(not hasattr(RNS.Transport, "STAMPS_ENFORCED"), reason="Reticulum before 1.6.1 has no stamps")
+
+
+@needs_stamps
+def test_the_cost_table_is_reticulums():
+    from urns.stamptab import TAB
+    from RNS import Stamps as S
+    assert [int.from_bytes(TAB[i * 5:i * 5 + 5], "big") for i in range(256)] == list(S.TAB)
+
+
+@needs_stamps
+def test_a_stamps_worth_is_read_as_reticulum_reads_it():
+    from urns import stamps
+    from RNS import Stamps as S
+    for fp in list(range(0, 40 * 256, 97)) + [832, 3200, 4045, 6016, 6400, 100 * 256]:
+        assert stamps.target(fp) == S.target_from_fp(fp), fp
+    assert (stamps.LXMF_LINK_COST_FP, stamps.LR_COST_FP, stamps.PR_COST_FP, stamps.DEST_COST_FP) == tuple(
+        S.cost_to_fp(c) for c in (LXMF.LXMRouter.DELIVERY_LINK_COST, RNS.Transport.LR_COST, RNS.Transport.PR_COST,
+                                  RNS.Transport.DESTINATION_COST))
+    assert S.cost_to_fp(RNS.Transport.PR_VALUE) == stamps.PR_COST_FP          # what ours are made to
+    m = os.urandom(40)
+    for _ in range(3000):
+        st = os.urandom(14)
+        for cost in (0.5, 3.25, 7.9, 12.5):
+            assert stamps.ok(m, st, S.cost_to_fp(cost)) == S.stamp_valid(st, cost, m)
+    assert stamps.fp_bytes(S.cost_to_fp(12.5)) == S.cost_to_bytes(12.5)
+
+
+def _urns_path_request(dest_hash):
+    """A path request as the Stump puts it on the air, at Reticulum's real cost."""
+    from urns import stamps
+    from urns.transport import Transport as UTransport
+    from urns.interfaces import Interface as UInterface
+
+    class Sink(UInterface):
+        def __init__(self):
+            super().__init__("sink")
+            self.online = True
+            self.sent = []
+
+        def process_outgoing(self, raw):
+            self.sent.append(bytes(raw))
+            return True
+
+    sink = Sink()
+    keep = (list(UTransport.interfaces), UTransport.identity)
+    UTransport.interfaces[:] = [sink]
+    UTransport.identity = UIdentity()
+    try:
+        UTransport._pr_stamping.clear()
+        UTransport.request_path(dest_hash)
+        assert not sink.sent                     # it waits for its stamp
+        while stamps.pr_pending():
+            stamps.pr_step(200)
+        assert len(sink.sent) == 1
+        return sink.sent[0], UTransport.identity.hash
+    finally:
+        UTransport.interfaces[:] = keep[0]
+        UTransport.identity = keep[1]
+
+
+@needs_stamps
+def test_the_stumps_path_request_passes_reference_stamp_enforcement():
+    dest = os.urandom(16)
+    raw, tid = _urns_path_request(dest)
+    p = _ref_announce(raw)                       # (any packet: unpacked by the reference)
+    assert p.destination_hash == RNS.Destination.hash(None, "rnstransport", "path", "request")
+    assert len(p.data) == RNS.Transport.PR_STAMPED_LENGTH
+    d, t, tag, ext = RNS.Transport.parse_path_request(p.data)
+    assert (d, t) == (dest, tid) and ext[0] == RNS.Identity.EXTPAYLOADMARKER and ext[1] == 0
+    assert RNS.Transport.validate_pr_stamp(ext[RNS.Transport.PR_EXT_HEADERLENGTH:], d, tag)      # at 15.8, the default
+    assert not RNS.Transport.validate_pr_stamp(ext[RNS.Transport.PR_EXT_HEADERLENGTH:], d, os.urandom(16))
+
+
+@needs_stamps
+def test_a_reference_path_request_stamp_passes_the_stump_closed():
+    from urns import stamps
+    dest = os.urandom(16)
+    tag, ext = RNS.Transport.stamp_path_request(dest, return_payload=True)
+    assert stamps.pr_ok(dest, tag, ext)
+    assert not stamps.pr_ok(dest, os.urandom(16), ext)
+    relayed = bytes([RNS.Identity.EXTPAYLOADMARKER, 0xFF]) + bytes(RNS.Identity.STAMPLENGTH)   # what 1.6.1 passes on for a node that doesn't stamp
+    assert relayed == stamps.pr_ext_relayed() and not stamps.pr_ok(dest, tag, relayed)
+
+
+@needs_stamps
+def test_link_request_stamps_both_ways():
+    from urns import stamps
+    from RNS import Stamps as S
+    dest, sig = os.urandom(16), os.urandom(32)
+    cost = LXMF.LXMRouter.DELIVERY_LINK_COST                                    # 3.25
+    prv, pub, found = stamps.lr_key(dest, sig, S.cost_to_fp(cost), 60000)
+    assert found
+    # Link.validate_request: stamp_valid(peer_pub_bytes, owner.get_link_cost(), owner.hash + peer_sig_pub_bytes)
+    assert S.stamp_valid(pub, cost, dest + sig)
+    key, value = S.generate_stamped_key(material=dest + sig, stamp_cost=6.5)
+    assert stamps.lr_ok(dest, sig, key[1], S.cost_to_fp(6.5))
+    assert not stamps.lr_ok(os.urandom(16), sig, key[1], 30 * 256)
+
+
+@needs_stamps
+def test_the_link_cost_on_a_closed_stumps_announce_is_read_by_the_reference():
+    from urns import stamps, dstamp
+    keep = (RNS.Transport.STAMPS_ENFORCED, RNS.Transport.DESTINATION_COST)
+    RNS.Transport.STAMPS_ENFORCED, RNS.Transport.DESTINATION_COST = True, 10
+    stamps.set_mode("closed")
+    try:
+        d, raw = _stamped_urns_announce(b"Aleph node", 12)
+        assert RNS.Identity.validate_announce(_ref_announce(raw))
+        assert RNS.Identity.recall_link_cost(d.hash) == RNS.Transport.LR_COST            # 12.5
+        stamps.set_mode("hybrid")
+        d, raw = _stamped_urns_announce(b"Aleph node", 12)
+        assert RNS.Identity.validate_announce(_ref_announce(raw))
+        assert not RNS.Identity.recall_link_cost(d.hash)                                 # nothing asked
+    finally:
+        stamps.set_mode("hybrid")
+        RNS.Transport.STAMPS_ENFORCED, RNS.Transport.DESTINATION_COST = keep
+
+
+@needs_stamps
+def test_a_closed_stump_takes_a_reference_stamped_announce_and_refuses_an_unstamped_one():
+    """The reference's own announce, stamped by the reference (a light
+    value, so the test is quick), with LXMF's link cost on it."""
+    from urns import stamps
+    from urns.packet import Packet as UPacket
+    keep = stamps.DEST_COST_FP
+    stamps.DEST_COST_FP = 9 * 256 + 128
+    stamps.set_mode("closed")
+    try:
+        def announce(stamped):
+            # As RNS.Destination.announce builds it, with the reference's own
+            # parts (an IN destination needs a running Reticulum).
+            from RNS import Stamps as S
+            ident = RNS.Identity()
+            d = RNS.Destination(ident, RNS.Destination.OUT, RNS.Destination.SINGLE, "lxmf", "delivery")
+            random_hash = RNS.Identity.get_random_hash()[0:5] + int(__import__("time").time()).to_bytes(5, "big")
+            app_data = b"Zoe"
+            if stamped:
+                stamp, value = S.generate_stamp(d.hash + ident.get_public_key() + d.name_hash, stamp_cost=10,
+                                                expand_rounds=0, size=RNS.Identity.STAMPLENGTH)
+                cb = S.cost_to_bytes(LXMF.LXMRouter.DELIVERY_LINK_COST)
+                app_data += bytes([RNS.Identity.EXTPAYLOADMARKER, 0x00]) + stamp + bytes([cb[1], cb[0]])
+            signed = d.hash + ident.get_public_key() + d.name_hash + random_hash + app_data
+            data = ident.get_public_key() + d.name_hash + random_hash + ident.sign(signed) + app_data
+            pkt = RNS.Packet(d, data, RNS.Packet.ANNOUNCE)
+            pkt.pack()
+            assert RNS.Identity.validate_announce(_ref_announce(pkt.raw))      # the reference takes its own
+            p = UPacket(None, pkt.raw)
+            assert p.unpack()
+            return d, p
+
+        d, p = announce(True)
+        assert UIdentity.validate_announce(p)
+        assert UIdentity.recall_app_data(d.hash) == b"Zoe"
+        assert UIdentity.link_costs.get(d.hash) == stamps.LXMF_LINK_COST_FP
+        d, p = announce(False)
+        assert not UIdentity.validate_announce(p)
+        stamps.set_mode("hybrid")
+        d, p = announce(False)
+        assert UIdentity.validate_announce(p)
+    finally:
+        stamps.set_mode("hybrid")
+        stamps.DEST_COST_FP = keep

@@ -1,0 +1,241 @@
+# Stamps (1.0.0-beta.92): the proof of work Reticulum 1.6 puts on what
+# uses the network -- announces, path requests and link requests. The
+# Stump makes all three, always, and in one of two ways reads other
+# nodes':
+#
+#   hybrid (the default)  makes them; takes traffic with or without.
+#                         Reticulum 1.6.1's own default.
+#   closed                makes them; refuses an announce or a path
+#                         request without one, and a link request to one
+#                         of its own destinations whose key doesn't carry
+#                         one. What Reticulum 1.6.2 is planned to do.
+#
+# config.STAMPS ("hybrid" / "closed"): /admin -> Stump settings.
+#
+# A stamp is worth a VALUE; a node asks a COST. Both are numbers with a
+# fraction (15.8, 23.5): held here as 1/256ths (FP), as Reticulum does,
+# because a board's floats are too short. One more is twice the work.
+#
+#   announce      14 bytes after the app data; SHA-256(destination hash +
+#                 public key + name hash + stamp). Made once per
+#                 destination and kept (urns/dstamp.py).
+#   path request  14 bytes after the request; SHA-256(destination hash +
+#                 tag + stamp). Made for every request, here.
+#   link request  no bytes: the link's own X25519 public key is the
+#                 stamp; SHA-256(destination hash + the link's signing
+#                 key + that public key). Made for every link to a
+#                 destination that announces a cost, here.
+#
+# A stamp passes when that SHA-256, read as a number, is at most
+# target(cost).
+
+import os
+import time
+
+STAMP_LEN = 14
+EXT_MARKER = 0xC1
+EXT_RELAYED = 0xFF       # flags of a path request passed on for a node that doesn't stamp
+
+DEST_COST_FP = 6016      # 23.5: what a closed node asks of an announce
+PR_COST_FP = 4045        # 15.8: of a path request; also what ours are made to
+LR_COST_FP = 3200        # 12.5: of a link request, unless the destination says otherwise
+LXMF_LINK_COST_FP = 832  # 3.25: what LXMF asks of links to a mailbox or a propagation node
+COST_CAP_FP = 100 * 256
+LINK_COST_CAP_FP = 40 * 256
+
+CLOSED = [False]
+stats = {"pr_made": 0, "pr_tries": 0, "pr_ms": 0, "pr_dropped": 0, "lr_made": 0, "lr_tries": 0, "lr_missed": 0,
+         "refused_announces": 0, "refused_prs": 0, "refused_lrs": 0}
+
+_tab = [None]
+
+
+def set_mode(mode):
+    CLOSED[0] = (mode == "closed")
+
+
+def mode():
+    return "closed" if CLOSED[0] else "hybrid"
+
+
+def _ms():
+    try:
+        return time.ticks_ms()
+    except AttributeError:
+        return int(time.time() * 1000)
+
+
+def _since(t0):
+    try:
+        return time.ticks_diff(time.ticks_ms(), t0)
+    except AttributeError:
+        return int(time.time() * 1000) - t0
+
+
+def _sha256(data):
+    try:
+        import uhashlib as hl
+    except ImportError:
+        import hashlib as hl
+    return hl.sha256(data).digest()
+
+
+def fp_bytes(fp):
+    return bytes(((fp >> 8) & 0xFF, fp & 0xFF))
+
+
+def fp_from_bytes(b):
+    return (b[0] << 8) | b[1]
+
+
+def fp_str(fp):
+    """12.5, 3.25, 25: for people."""
+    whole, frac = fp >> 8, fp & 0xFF
+    if not frac:
+        return str(whole)
+    s = str((frac * 100 + 128) // 256)
+    return str(whole) + "." + ("0" + s if len(s) < 2 else s).rstrip("0")
+
+
+def target(fp):
+    """The largest SHA-256 (as a number) a stamp of this cost may have."""
+    if _tab[0] is None:
+        from .stamptab import TAB
+        _tab[0] = TAB
+    fp = max(0, min(fp, COST_CAP_FP))
+    i, f = divmod(256 * 256 - fp, 256)
+    return (int.from_bytes(_tab[0][f * 5:f * 5 + 5], "big") << i) >> 33
+
+
+def target_bytes(fp):
+    t = target(fp)
+    if t >> 256:
+        return b"\xff" * 32
+    return t.to_bytes(32, "big")
+
+
+def ok(material, stamp, fp):
+    """This stamp (or key) is worth at least this cost for this material."""
+    return _sha256(material + stamp) <= target_bytes(fp)
+
+
+# ── Path requests ─────────────────────────────────────────────────────
+
+PR_QUEUE_MAX = 8
+_pr_jobs = []            # [material, callback, tries, started ms, prefix, counter, target bytes]
+
+
+def pr_material(dest_hash, tag):
+    return dest_hash + tag
+
+
+def pr_ext(stamp):
+    return bytes((EXT_MARKER, 0x00)) + stamp
+
+
+def pr_ext_relayed():
+    return bytes((EXT_MARKER, EXT_RELAYED)) + bytes(STAMP_LEN)
+
+
+def pr_ok(dest_hash, tag, ext):
+    """A path request's extension carries a stamp worth the cost."""
+    return (ext is not None and len(ext) == 2 + STAMP_LEN and ext[0] == EXT_MARKER
+            and ok(pr_material(dest_hash, tag), ext[2:], PR_COST_FP))
+
+
+def pr_pending():
+    return len(_pr_jobs)
+
+
+def pr_want(material, callback):
+    """A stamp for this path request, when it's made: callback(stamp).
+    False when too many wait already (the request isn't sent)."""
+    if len(_pr_jobs) >= PR_QUEUE_MAX:
+        stats["pr_dropped"] += 1
+        return False
+    _pr_jobs.append([material, callback, 0, _ms(), os.urandom(8), 0, target_bytes(PR_COST_FP)])
+    return True
+
+
+def pr_step(budget_ms=40):
+    """Works on the first waiting path request for about budget_ms."""
+    if not _pr_jobs:
+        return False
+    job = _pr_jobs[0]
+    try:
+        import uhashlib as hl
+    except ImportError:
+        import hashlib as hl
+    head = job[0] + job[4]
+    tb = job[6]
+    n = job[5]
+    t0 = _ms()
+    sha = hl.sha256
+    while True:
+        tail = n.to_bytes(6, "big")
+        n += 1
+        if sha(head + tail).digest() <= tb:
+            _pr_jobs.pop(0)
+            stats["pr_made"] += 1
+            stats["pr_tries"] += n
+            stats["pr_ms"] += _since(job[3])
+            try:
+                job[1](job[4] + tail)
+            except Exception as e:
+                print("[stamps] path request not sent:", e)
+            return True
+        if n & 127 == 0 and _since(t0) >= budget_ms:
+            job[5] = n
+            return False
+
+
+async def pr_loop(budget_ms=40, pause_ms=5):
+    """The path-request stamp maker: slices of work while one waits."""
+    try:
+        import uasyncio as asyncio
+    except ImportError:
+        import asyncio
+    while True:
+        if not _pr_jobs:
+            await asyncio.sleep(0.1)
+            continue
+        pr_step(budget_ms)
+        try:
+            await asyncio.sleep_ms(pause_ms)
+        except AttributeError:
+            await asyncio.sleep(pause_ms / 1000)
+
+
+# ── Link requests ─────────────────────────────────────────────────────
+
+def lr_material(dest_hash, sig_pub_bytes):
+    return dest_hash + sig_pub_bytes
+
+
+def lr_ok(dest_hash, sig_pub_bytes, pub_bytes, fp):
+    return ok(lr_material(dest_hash, sig_pub_bytes), pub_bytes, fp)
+
+
+def lr_key(dest_hash, sig_pub_bytes, fp, budget_ms):
+    """An X25519 key whose public half is a stamp of this cost for a link
+    to this destination: (private key, public bytes, found). Each try is
+    a new key, so this is slow where a key is: after budget_ms the last
+    key is returned as it is (found False) and the link request goes
+    without a stamp."""
+    from .crypto import X25519PrivateKey
+    material = lr_material(dest_hash, sig_pub_bytes)
+    tb = target_bytes(min(fp, LINK_COST_CAP_FP))
+    t0 = _ms()
+    n = 0
+    while True:
+        prv = X25519PrivateKey.generate()
+        pub = prv.public_key().public_bytes()
+        n += 1
+        if _sha256(material + pub) <= tb:
+            stats["lr_made"] += 1
+            stats["lr_tries"] += n
+            return prv, pub, True
+        if _since(t0) >= budget_ms:
+            stats["lr_missed"] += 1
+            stats["lr_tries"] += n
+            return prv, pub, False

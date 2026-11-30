@@ -10,6 +10,8 @@ from .log import log, LOG_VERBOSE, LOG_DEBUG, LOG_ERROR, LOG_NOTICE, sl
 
 # Link key sizes
 ECPUBSIZE = 64       # X25519(32) + Ed25519(32)
+LR_STAMP_BUDGET_MS = 6000         # the longest a link request's stamp is worked on (urns/stamps.py)
+LR_STAMP_BUDGET_MS_BOARD = 2000   # ... on a board, where everything else waits meanwhile
 LINK_MTU_SIZE = 3    # Signalling bytes
 MTU_BYTEMASK = 0x1FFFFF
 MODE_BYTEMASK = 0xE0
@@ -95,6 +97,22 @@ class Link:
         # Parse peer keys from link request payload
         peer_pub_bytes = packet.data[:32]
         peer_sig_pub_bytes = packet.data[32:64]
+
+        # Closed (urns/stamps.py): the peer's link key must be a stamp worth
+        # the cost this destination announced. Checked first: one SHA-256,
+        # before any key work. Not asked until an announce has carried the
+        # cost (the destination's own stamp isn't made yet): nobody could
+        # know to stamp for it.
+        from . import stamps
+        if stamps.CLOSED[0]:
+            cost = getattr(destination, "_cost_announced", 0)
+            if cost and not stamps.lr_ok(destination.hash, peer_sig_pub_bytes, peer_pub_bytes, cost):
+                stamps.stats["refused_lrs"] += 1
+                if sl(LOG_DEBUG):
+                    log("Link request without a stamp worth " + stamps.fp_str(cost) + ": refused", LOG_DEBUG)
+                self.status = Link.CLOSED
+                self.link_id = self.hash = None
+                return
 
         # Parse signalling bytes if present (RNS 0.8+)
         has_signalling = len(packet.data) > ECPUBSIZE
@@ -821,12 +839,6 @@ class OutgoingLink:
         self.establishment_timeout = (per_hop * (max(1, self.expected_hops) + 1)
                                       + _crypto_grace_s())
 
-        # Generate ephemeral X25519 keypair for ECDH
-        _gc_collect()
-        self._prv = X25519PrivateKey.generate()
-        _gc_collect()
-        self._pub_bytes = self._prv.public_key().public_bytes()
-
         # Ed25519 keypair for the link. Normally the server never verifies the
         # client's Ed25519, so we fill the request's sig-pub slot with random
         # bytes (only used in the link_id hash) and skip ~2s of keygen. But a
@@ -841,6 +853,30 @@ class OutgoingLink:
         else:
             self._sig_prv = None
             self._sig_pub_bytes = os.urandom(32)
+
+        # Ephemeral X25519 keypair for ECDH. When the destination announced a
+        # link cost (Reticulum 1.6), the public key is also the link request's
+        # stamp (urns/stamps.py): keys are made until one is worth the cost.
+        # Each is a key generation, so there's a time limit: past it the
+        # request goes with the last key, unstamped -- taken by a node that
+        # doesn't refuse them, ignored by one that does.
+        _gc_collect()
+        self.stamp_cost = Identity.link_costs.get(destination.hash, 0)
+        self.stamped = None
+        if self.stamp_cost:
+            import sys
+            from . import stamps
+            self._prv, self._pub_bytes, self.stamped = stamps.lr_key(
+                destination.hash, self._sig_pub_bytes, self.stamp_cost,
+                LR_STAMP_BUDGET_MS_BOARD if sys.platform == "esp32" else LR_STAMP_BUDGET_MS)
+            if not self.stamped:
+                log("Link request to " + destination.hexhash[:8] + ": no stamp worth "
+                    + stamps.fp_str(self.stamp_cost) + " found in time, sent without", LOG_NOTICE)
+        else:
+            self._prv = X25519PrivateKey.generate()
+            _gc_collect()
+            self._pub_bytes = self._prv.public_key().public_bytes()
+        _gc_collect()
 
         # Signalling bytes: propose the next-hop interface's HW_MTU (reference
         # RNS link MTU discovery). Transit nodes clamp the signalling to each

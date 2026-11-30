@@ -254,6 +254,7 @@ class Reticulum:
 
         tasks = [
             asyncio.create_task(Transport.job_loop()),
+            asyncio.create_task(Transport.stamp_loop()),
         ]
 
         # Start interface poll loops
