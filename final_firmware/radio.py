@@ -14,6 +14,7 @@ config at boot (before it first connects), and when changed from /admin are sent
 it's connected, or at its next connection otherwise.
 """
 
+import time
 import ujson as json
 
 SETTINGS_FILE = "/radio.json"
@@ -163,9 +164,17 @@ def hw():
     {"state": "none" | "online" | "connecting" | "error", "radios": [...]}.
     "none": this Stump has no radio of its own (nothing to show)."""
     out = []
+    now = time.time()
     for i in bridges():
         try:
-            out.append(i.status())
+            r = dict(i.status())
+            # Ages worked out here, on the Stump's own clock (1.0.0-beta.93):
+            # the page used to take its own clock minus these, and a board's
+            # counts from 2000, so it showed a billion seconds.
+            for k in ("last_rx", "since"):
+                v = r.get(k)
+                r[k + "_s"] = max(0, int(now - v)) if isinstance(v, (int, float)) and v else None
+            out.append(r)
         except Exception as e:
             out.append({"state": "error", "name": getattr(i, "name", "?"), "error": str(e)})
     states = [r.get("state") for r in out]

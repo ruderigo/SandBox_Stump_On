@@ -3,13 +3,31 @@
 One page. Read it before writing any client code, especially before
 you hit `AUTH-CHALLENGE` cold and start reverse-engineering source.
 
-**Source and released builds**: https://github.com/ruderigo/SandBox_Stump_On (earlier releases, up to 1.0.0-beta.48: https://github.com/ruderigo/LaBuche-Stump)
+**Source and every beta**: https://github.com/ruderigo/SandBox_Stump_On · **Stable releases** (betas promoted after running on real Stumps, files unchanged): https://github.com/ruderigo/LaBuche-Stump
 — this is the reference point for what's actually current. If something
 you're looking at (a forwarded zip, an older doc, a snippet someone
 pasted into chat) disagrees with what's there, the repo wins.
 
-**This page matches firmware 1.0.0-beta.21.** What changed for clients
-since 1.0.0-beta.4:
+**This page matches firmware 1.0.0-beta.92.** A section or rule added
+after 1.0.0-beta.21 says which release brought it ("since 1.0.0-beta.N");
+everything in [CHANGELOG.md](../../CHANGELOG.md). The changes a client
+most needs to know, newest first:
+
+- **Reticulum 1.6 stamps** (beta.92): a Stump stamps its announces, path
+  requests and link requests. A Stump set to *closed* refuses your
+  announces and path requests without a stamp, and link requests to it
+  whose key isn't worth the cost it announces: use Reticulum 1.6 or
+  later with its stamps on (the default). *Reticulum's own stamps*, below.
+- **Entering over LoRa in one packet** (beta.91): send a message with no
+  text; no landing line for `#lora-mesh`, no greeting, nothing from
+  before you came. *RRC over LXMF*, below.
+- **The door** (beta.90): Reticulum over UDP 4243 on a board Stump's
+  Wi-Fi; `STUMP?`'s answer has `"door": 4243`. *The door*, below.
+- **`ts` is Unix time on boards too** (beta.88). *RRC over HTTP*, below.
+- **Packed text** (beta.82): more in each packet, for apps that say they
+  read it. *Packed text*, below.
+
+What changed for clients from 1.0.0-beta.4 to 1.0.0-beta.21:
 
 - **`#lora-mesh` is shared by the Stumps.** Lines from another Stump's
   people arrive in your Stump's `#lora-mesh` as `nick@thatstump`, as in
@@ -519,7 +537,7 @@ if its user turns that on, and gives tickets to contacts marked
 trusted.
 
 The Stump does nothing about stamps unless its admin ticks *LXMF
-stamps* (`/admin` → Stump settings → Announcing, `LXMF_STAMPS`).
+stamps* (`/admin` → On the air → Stamps and announcing, `LXMF_STAMPS`).
 Then it reads each announce's stamp cost, keeps the tickets it's given
 (across restarts, until they expire) and stamps its replies with them;
 without a ticket, a computer Stump makes the stamp by proof of work (up
@@ -537,8 +555,8 @@ write.
 
 - The Stump stamps its own announces, path requests and link requests.
 - By default (*hybrid*) it takes your traffic with or without a stamp.
-- Its admin can set it *closed* (`/admin` → Stump settings →
-  Announcing): it then refuses announces and path requests without a
+- Its admin can set it *closed* (`/admin` → On the air →
+  Stamps and announcing): it then refuses announces and path requests without a
   stamp, and link requests whose key isn't a stamp worth the cost its
   announce carries (3.25 for its mailbox and its propagation node, 12.5
   for its other destinations). An app on Reticulum before 1.6 is not
@@ -816,6 +834,11 @@ is the highest message `id` you already have.
 }
 ```
 
+- `ts`: when the Stump took the line, in Unix time (seconds since 1970)
+  on every Stump (since 1.0.0-beta.88; a board's were 30 years early
+  before). A board that hasn't learned the time from the network yet
+  reads early 2000: treat any `ts` before 2020 as "time unknown", not
+  as a date to sort by.
 - `kind`: `msg`, `system` (room activity, written as symbols — see
   *Room activity and DMs are symbols* below; `nick` is `"*"`),
   `action` (`/me`), or `dm`.
@@ -837,7 +860,10 @@ is the highest message `id` you already have.
   French); the nick itself is unchanged.
 - `hw`: `{"state": "none"|"online"|"connecting"|"error", "title"}` — the
   node's radio, for a status light (`title`: the port, board and RNode
-  firmware, or the problem, one line per radio). Details: `GET /hw.json`,
+  firmware, or the problem, one line per radio). Details: `GET /hw.json`
+  (each radio's `last_rx_s` and `since_s`: seconds since its last packet
+  and since it connected, worked out on the Stump; use those, not
+  `last_rx`/`since`, which are on the Stump's own clock; since 1.0.0-beta.93),
   which also has `"lora": {"state", "down_s"}` (since 1.0.0-beta.38): the
   radio here **or along the chain** -- `up`, `connecting` (lost for less
   than 2 minutes: its own reconnect), `down` (longer: `down_s` seconds),

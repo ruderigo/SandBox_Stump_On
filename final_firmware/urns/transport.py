@@ -1222,6 +1222,12 @@ class Transport:
         for r in Transport.receipts:
             if r.sent_at is not None:
                 r.sent_at = _sh(r.sent_at)
+        for i in Transport.interfaces:
+            hw = getattr(i, "hw", None)   # a radio's "since" and "last_rx" (/hw.json, 1.0.0-beta.93)
+            if isinstance(hw, dict):
+                for k in ("since", "last_rx"):
+                    if hw.get(k):
+                        hw[k] = _sh(hw[k])
         for l in Transport.pending_links + Transport.active_links:
             for attr in ("last_outbound", "last_inbound", "last_proof_time",
                          "request_time", "activated_at"):

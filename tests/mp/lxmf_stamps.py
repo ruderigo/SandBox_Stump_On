@@ -1,6 +1,6 @@
 # LXMF stamps on the board's MicroPython (1.0.0-beta.53, opt-in): a stamp
 # made in slices, a ticket's stamp, tickets kept and reloaded, and the
-# switch in /admin -> Stump settings -> Announcing (off by default).
+# switch in /admin -> On the air -> Stamps and announcing (off by default).
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
 import config

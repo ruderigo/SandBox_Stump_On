@@ -54,9 +54,16 @@ while not os.path.exists(h_file):
 h = bytes.fromhex(open(h_file).read())
 
 
+# With stamps on, Reticulum 1.6.1 makes every stamp in one worker, one job
+# at a time: the path request's stamp (cost 15.8, quick) can wait behind
+# this app's own first announce stamp (cost 25: seconds to minutes on a
+# busy machine). So the route can take that long to ask for.
+PATH_WAIT = 300 if os.environ.get("DOOR_STAMPS") == "on" else 40
+
+
 def send(text):
     t0 = time.time()
-    while not RNS.Transport.has_path(h) and time.time() - t0 < 40:
+    while not RNS.Transport.has_path(h) and time.time() - t0 < PATH_WAIT:
         RNS.Transport.request_path(h)
         time.sleep(2)
     ident = RNS.Identity.recall(h)
@@ -69,7 +76,8 @@ def send(text):
     m.register_delivery_callback(lambda x: state.setdefault("ok", time.time()))
     m.register_failed_callback(lambda x: state.setdefault("failed", True))
     router.handle_outbound(m)
-    while not state and time.time() - t0 < 90:
+    t1 = time.time()
+    while not state and time.time() - t1 < 90:
         time.sleep(0.1)
     if "ok" in state:
         print("P DELIVERED", text, "%.1f" % (state["ok"] - t0), flush=True)

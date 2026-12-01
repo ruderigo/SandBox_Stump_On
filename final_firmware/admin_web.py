@@ -205,6 +205,7 @@ def _render_admin_file_list_page(lang, names, pw):
     on_air = (
         _card("radio", "\U0001f4fb", _render_admin_radio_section(lang, pw),
               _radio_peek(hw, radio_cur, lang))
+        + _card("stamps", "\U0001f9fe", _render_admin_stamps_section(lang, pw), _stamps_peek(lang))
         + _card("chain", "\U0001f517", _render_admin_chain_section(lang), _chain_peek(ch, lang))
         + _card("ifaces", "\U0001f50c", _render_admin_interfaces_section(lang), _interfaces_peek(lang))
         + _card("pn", "\U0001f4ec", _render_admin_pn_section(lang, pw), ""))
@@ -298,6 +299,7 @@ def _admin_tiles(lang, hw, cur, ch, nfiles):
     if ch.get("enabled"):
         tiles.append(("chain", "\U0001f517", T("admin_peek_root" if ch["role"] == "root" else "admin_peek_member"),
                       T("admin_peek_below", n=len(ch.get("below") or []))))
+    tiles.append(("stamps", "\U0001f9fe", T("admin_st_mode_" + _stamps_mode()), _stamps_tile_small(T)))
     try:
         rrc._prune_users()
         people = len(rrc._users)
@@ -699,33 +701,6 @@ def _render_admin_setup_section(lang, pw, notice=""):
               + esc(i18n.LANGUAGE_NAMES.get(s["DEFAULT_LANG"], s["DEFAULT_LANG"])) + "</span></summary>"
               + "".join(radio_row("default_lang", l, s["DEFAULT_LANG"] == l, esc(i18n.LANGUAGE_NAMES[l])) for l in i18n.LANGUAGES)
               + "<p class='sub'><small>" + T("admin_setup_lang_note") + "</small></p></details>")
-    # Announcing: the timer (minutes here, seconds in config.py), and
-    # "Announce now" (a button of this form sent to /admin/announce).
-    import announcer
-    st = announcer.status()
-    every_min = max(1, s["REANNOUNCE_INTERVAL"] // 60)
-    when = (T("admin_announce_pending") if st["pending"] else
-            T("admin_announce_never") if st["ago"] is None else
-            T("admin_announce_ago", ago=_ago(st["ago"], lang), next=_ago(st["next_in"], lang)))
-    ann = ("<details class='inner'><summary>" + T("admin_setup_announce") + " <span class='pk'>"
-           + T("admin_announce_every", n=every_min) + "</span></summary>"
-           "<label>" + T("admin_setup_announce_min") + "<br><input name='announce_min' type='number' min='1' max='1440' value='"
-           + str(every_min) + "'></label>"
-           "<p class='sub'><small>" + T("admin_setup_announce_note") + "</small></p>"
-           "<label class='opt'><input type='checkbox' name='lxmf_stamps' value='1'"
-           + (" checked" if s.get("LXMF_STAMPS") else "") + "> " + T("admin_setup_stamps") + "</label>"
-           "<p class='sub'><small>" + T("admin_setup_stamps_note") + "</small></p>"
-           + _stamps_status(T) +
-           "<label>" + T("admin_setup_rns_stamps") + "<br><select name='stamps'>"
-           "<option value='hybrid'" + ("" if s.get("STAMPS") == "closed" else " selected") + ">" + T("admin_setup_rns_stamps_hybrid") + "</option>"
-           "<option value='closed'" + (" selected" if s.get("STAMPS") == "closed" else "") + ">" + T("admin_setup_rns_stamps_closed") + "</option>"
-           "</select></label>"
-           "<p class='sub'><small>" + T("admin_setup_rns_stamps_note") + "</small></p>"
-           + _ann_stamp_status(T) +
-           "<p class='sub'>" + esc(when) + "</p>"
-           "<button type='submit' class='plain' formaction='/admin/announce' formnovalidate>"
-           + T("admin_announce_now") + "</button>"
-           "</details>")
     w = s["CREDIT_WEIGHTS"]
     files = ("<details class='inner'><summary>" + T("admin_setup_files") + " <span class='pk'>"
              + T("admin_setup_" + eco).split(" — ")[0] + "</span></summary>"
@@ -786,7 +761,7 @@ def _render_admin_setup_section(lang, pw, notice=""):
             + "<p class='sub'>" + T("admin_setup_intro") + "</p>"
             "<form method='POST' action='/admin/setup' class='post-form setup' autocomplete='off'>"
             "<input type='hidden' name='admin_pass' value='" + esc(pw) + "'>"
-            + names + ann + files + store + comp + access + feats
+            + names + files + store + comp + access + feats
             + "<button type='submit'>" + T("admin_setup_save") + "</button></form>"
             "<script>(function(){var w=document.getElementById('setupw');function f(){"
             "var c=document.querySelector(\"input[name=economy]:checked\");var on=c&&c.value==='custom';"
@@ -1219,7 +1194,8 @@ async def _r_post_admin_setup(reader, writer, method, path, headers, ip, identif
         import uasyncio as asyncio
         asyncio.create_task(_restart_soon())
     else:
-        changes, bad = stump_settings.parse_form(fields)
+        changes, bad = (stump_settings.parse_air_form(fields) if path.startswith("/admin/air")
+                        else stump_settings.parse_form(fields))
         later = []
         if bad:
             label = {"node_name": "admin_setup_node", "bot_name": "admin_setup_bot", "default_lang": "admin_setup_lang",
@@ -1242,7 +1218,8 @@ async def _r_post_admin_setup(reader, writer, method, path, headers, ip, identif
                   "MESH_GREETING": "admin_setup_names", "FEATURES": "admin_setup_features",
                   "CREDIT_WEIGHTS": "admin_setup_files", "AUTH_MODE": "admin_setup_access",
                   "PC_STORAGE_MB": "admin_setup_storage", "PC_KEEP_AWAKE": "admin_setup_computer",
-                  "REANNOUNCE_INTERVAL": "admin_setup_announce"}
+                  "REANNOUNCE_INTERVAL": "admin_setup_announce", "LXMF_STAMPS": "admin_setup_stamps",
+                  "STAMPS": "admin_setup_rns_stamps"}
         what = ", ".join(i18n.t(labels.get(k, k), lang).split(" (")[0] for k in later)
         notice = "<p class='sub'><b>" + billboard._esc(msg or i18n.t("admin_setup_later", lang, what=what)) + "</b></p>"
         names = fserv._list_files() if fserv.sd_ok else []
@@ -1760,7 +1737,8 @@ async def route(reader, writer, method, path, headers, ip, identifier, secure):
         await _r_post_admin_propagation(reader, writer, method, path, headers, ip, identifier, secure)
     elif method == "POST" and path.startswith("/admin/profiles"):
         await _r_post_admin_profiles(reader, writer, method, path, headers, ip, identifier, secure)
-    elif method == "POST" and (path.startswith("/admin/setup") or path.startswith("/admin/restart")):
+    elif method == "POST" and (path.startswith("/admin/setup") or path.startswith("/admin/restart")
+                               or path.startswith("/admin/air")):
         await _r_post_admin_setup(reader, writer, method, path, headers, ip, identifier, secure)
     elif method == "POST" and path.startswith("/admin/poweroff"):
         await _r_post_admin_poweroff(reader, writer, method, path, headers, ip, identifier, secure)
@@ -1799,45 +1777,127 @@ async def route(reader, writer, method, path, headers, ip, identifier, secure):
     return True
 
 
-def _ann_stamp_status(T):
-    """How many of the Stump's destinations have their announce stamp, and
-    the one being worked on; closed, what it has refused."""
+def _stamps_mode():
     try:
-        from urns import dstamp, stamps
+        from urns import stamps
+        return stamps.mode()
+    except Exception:
+        return "hybrid"
+
+
+def _stamps_tile_small(T):
+    try:
+        from urns import dstamp
         st = dstamp.status()
     except Exception:
-        return ""
-    if st["wanted"] and st["stamped"] >= st["wanted"]:
-        msg = T("admin_ann_stamp_done", n=st["stamped"])
-    else:
-        msg = T("admin_ann_stamp_working", n=st["stamped"], total=st["wanted"], tries=st["tries"])
-    if stamps.CLOSED[0]:
-        x = stamps.stats
-        msg += "<br>" + T("admin_rns_stamps_refused", a=x["refused_announces"], p=x["refused_prs"], l=x["refused_lrs"])
-    return "<p class='sub'><small>" + msg + "</small></p>"
+        return T("admin_tile_stamps")
+    return T("admin_tile_stamps") + " · " + str(st["stamped"]) + "/" + str(st["wanted"])
 
 
-def _stamps_status(T):
-    """With stamps on: what this Stump did about them (made, tickets kept,
-    contacts asking more than it can make)."""
+def _stamps_peek(lang):
+    T = lambda k, **kw: i18n.t(k, lang, **kw)
+    return T("admin_st_mode_" + _stamps_mode()) + " · " + _stamps_tile_small(T)
+
+
+def _dur(ms, lang):
+    return _ago(max(1, int(ms // 1000)), lang)
+
+
+def _stamps_telemetry(T, lang):
+    """What the stamps did since the Stump started, in words (1.0.0-beta.93):
+    the announce stamps, those of path and link requests, what a closed
+    Stump refused, and the LXMF message stamps when they're on."""
     try:
-        from urns import lxmf
-        if not lxmf.STAMPS[0]:
-            return ""
-        r = lxmf.ROUTER[0]
-        if r is None:
-            return ""
+        from urns import dstamp, stamps
+        st, x = dstamp.status(), stamps.stats
     except Exception:
         return ""
-    import billboard
-    names = []
-    for h in list(r.unstamped)[:5]:
-        p = r.peers.get(h) or {}
-        names.append(billboard._esc(p.get("name") or ("<" + h.hex()[:8] + ">")))
-    out = "<p class='sub'><small>" + T("admin_stamps_status", made=r.stamps_made, tickets=len(r.tickets)) + "</small></p>"
-    if names:
-        out += "<p class='sub'><small>" + T("admin_stamps_unstamped", names=", ".join(names)) + "</small></p>"
-    return out
+    rows = []
+    if st["wanted"] and st["stamped"] >= st["wanted"]:
+        ann = T("admin_st_ann_done", n=st["wanted"])
+    elif not st["wanted"]:
+        ann = T("admin_st_ann_none")
+    else:
+        share = st["tries"] * 100 // max(1, st["expected"])
+        ann = T("admin_st_ann_working", n=st["stamped"], total=st["wanted"], pct=share, spent=_dur(st["ms"], lang))
+        if st["ms"] > 2000 and st["tries"] and st["tries"] < st["expected"]:
+            left_ms = (st["expected"] - st["tries"]) * st["ms"] // st["tries"]
+            ann += " " + T("admin_st_ann_left", left=_dur(left_ms, lang))
+        elif st["tries"] >= st["expected"]:
+            ann += " " + T("admin_st_ann_luck")
+    rows.append((T("admin_st_ann"), ann))
+    if x["pr_made"]:
+        pr = T("admin_st_pr", n=x["pr_made"], avg="%.1f" % (x["pr_ms"] / 1000 / x["pr_made"]))
+    else:
+        pr = T("admin_st_none_yet")
+    if x["pr_dropped"]:
+        pr += " " + T("admin_st_pr_dropped", n=x["pr_dropped"])
+    rows.append((T("admin_st_pr_h"), pr))
+    lr = T("admin_st_lr", n=x["lr_made"]) if x["lr_made"] else T("admin_st_none_yet")
+    if x["lr_missed"]:
+        lr += " " + T("admin_st_lr_missed", n=x["lr_missed"])
+    rows.append((T("admin_st_lr_h"), lr))
+    if stamps.CLOSED[0]:
+        rows.append((T("admin_st_refused_h"), T("admin_rns_stamps_refused", a=x["refused_announces"],
+                                                 p=x["refused_prs"], l=x["refused_lrs"])))
+    try:
+        from urns import lxmf
+        r = lxmf.ROUTER[0] if lxmf.STAMPS[0] else None
+    except Exception:
+        r = None
+    if r is not None:
+        if r.stamps_made or r.tickets:
+            lx = T("admin_stamps_status", made=r.stamps_made, tickets=len(r.tickets))
+        else:
+            lx = T("admin_st_lxmf_idle")
+        import billboard
+        names = [billboard._esc((r.peers.get(h) or {}).get("name") or ("<" + h.hex()[:8] + ">"))
+                 for h in list(r.unstamped)[:5]]
+        if names:
+            lx += "<br>" + T("admin_stamps_unstamped", names=", ".join(names))
+        rows.append((T("admin_st_lxmf_h"), lx))
+    return ("<style>.stt{border-collapse:collapse;margin:8px 0 14px;font-size:.9rem}"
+            ".stt caption{text-align:left;font-weight:bold;padding:4px 0}"
+            ".stt th{text-align:left;color:var(--muted);font-weight:normal;padding:3px 12px 3px 0;vertical-align:top;white-space:nowrap}"
+            ".stt td{padding:3px 0}</style>"
+            "<table class='stt'><caption>" + T("admin_st_since") + "</caption>"
+            + "".join("<tr><th>" + k + "</th><td>" + v + "</td></tr>" for k, v in rows) + "</table>")
+
+
+def _render_admin_stamps_section(lang, pw):
+    """Stamps and announcing, one card under On the air (1.0.0-beta.93; it
+    was folded inside Stump settings): hybrid or closed first, then how
+    often to announce, LXMF stamps, and what the stamps did."""
+    T = lambda k, **kw: i18n.t(k, lang, **kw)
+    S = stump_settings
+    s = S.current()
+    esc = billboard._esc
+    import announcer
+    st = announcer.status()
+    every_min = max(1, s["REANNOUNCE_INTERVAL"] // 60)
+    when = (T("admin_announce_pending") if st["pending"] else
+            T("admin_announce_never") if st["ago"] is None else
+            T("admin_announce_ago", ago=_ago(st["ago"], lang), next=_ago(st["next_in"], lang)))
+    closed = s.get("STAMPS") == "closed"
+    mode = "".join("<label class='opt'><input type='radio' name='stamps' value='" + m + "'"
+                   + (" checked" if (m == "closed") == closed else "") + "> <span><b>" + T("admin_st_mode_" + m) + "</b><br><small>"
+                   + T("admin_st_mode_" + m + "_note") + "</small></span></label>" for m in ("hybrid", "closed"))
+    return ("<h2 class='sub'>" + T("admin_st_header") + "</h2>"
+            "<form method='POST' action='/admin/air' class='post-form' autocomplete='off'>"
+            "<input type='hidden' name='admin_pass' value='" + esc(pw) + "'>"
+            "<p class='sub'><b>" + T("admin_setup_rns_stamps") + "</b></p>" + mode
+            + "<p class='sub'><small>" + T("admin_setup_rns_stamps_note") + "</small></p>"
+            + _stamps_telemetry(T, lang)
+            + "<p class='sub'><b>" + T("admin_setup_announce") + "</b> — " + esc(when) + "</p>"
+            "<label>" + T("admin_setup_announce_min") + "<br><input name='announce_min' type='number' min='1' max='1440' value='"
+            + str(every_min) + "'></label>"
+            "<p class='sub'><small>" + T("admin_setup_announce_note") + "</small></p>"
+            "<label class='opt'><input type='checkbox' name='lxmf_stamps' value='1'"
+            + (" checked" if s.get("LXMF_STAMPS") else "") + "> " + T("admin_setup_stamps") + "</label>"
+            "<p class='sub'><small>" + T("admin_setup_stamps_note") + "</small></p>"
+            "<button type='submit'>" + T("admin_setup_save") + "</button> "
+            "<button type='submit' class='plain' formaction='/admin/announce' formnovalidate>"
+            + T("admin_announce_now") + "</button></form>")
 
 
 def _interfaces():

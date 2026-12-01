@@ -29,6 +29,23 @@ def _lines(path):
         return []
 
 
+def _stop(procs):
+    """Each program and everything it started: Reticulum forks its stamp
+    workers, and one left over keeps the app's port (4243, 5001) taken,
+    so the next app at that port can't open its interface."""
+    import signal
+    for p in procs:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except Exception:
+            p.kill()
+    for p in procs:
+        try:
+            p.wait(5)
+        except Exception:
+            pass
+
+
 def _wait(path, prefix, timeout):
     end = time.time() + timeout
     while time.time() < end:
@@ -53,7 +70,7 @@ def test_a_message_from_the_radio_reaches_an_app_at_the_door_at_once_and_after_a
         logs[name] = str(tmp_path / (name + ".log"))
         # -u: the test reads these logs while the programs run.
         procs.append(subprocess.Popen([sys.executable, "-u", *args], stdout=open(logs[name], "w"),
-                                      stderr=subprocess.STDOUT, cwd=str(tmp_path)))
+                                      stderr=subprocess.STDOUT, cwd=str(tmp_path), start_new_session=True))
 
     try:
         start("stump", os.path.join(HERE, "door_stump.py"), str(fw))
@@ -81,8 +98,7 @@ def test_a_message_from_the_radio_reaches_an_app_at_the_door_at_once_and_after_a
         took = [float(l.split()[-1]) for l in phone if l.startswith("P DELIVERED")]
         assert max(took) < 30, took        # seconds, not a propagation node's half hour
     finally:
-        for p in procs:
-            p.kill()
+        _stop(procs)
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="uses 127.0.21.1, a second loopback address")
@@ -107,7 +123,7 @@ def test_a_closed_stump_relays_between_two_reticulum_apps_that_stamp(tmp_path):
     def start(name, *args):
         logs[name] = str(tmp_path / (name + ".log"))
         procs.append(subprocess.Popen([sys.executable, "-u", *args], stdout=open(logs[name], "w"),
-                                      stderr=subprocess.STDOUT, cwd=str(tmp_path), env=env))
+                                      stderr=subprocess.STDOUT, cwd=str(tmp_path), env=env, start_new_session=True))
 
     def heard():
         return [l for l in _lines(logs["stump"]) if "Valid announce from" in l]
@@ -124,11 +140,12 @@ def test_a_closed_stump_relays_between_two_reticulum_apps_that_stamp(tmp_path):
         assert heard(), (_lines(logs["stump"])[-20:], _lines(logs["H"])[-10:])
         time.sleep(2)
         start("P", os.path.join(HERE, "door_app.py"), "P", str(work), "0")
-        assert _wait(logs["P"], "P DONE", 200), (_lines(logs["P"])[-20:], _lines(logs["stump"])[-30:])
+        # (up to 300 s for the route: the phone's path-request stamp may wait
+        # behind its own first announce stamp, in Reticulum's one stamp worker)
+        assert _wait(logs["P"], "P DONE", 420), (_lines(logs["P"])[-20:], _lines(logs["stump"])[-30:])
         phone, handheld = _lines(logs["P"]), _lines(logs["H"])
         tail = (phone[-10:], handheld[-10:], _lines(logs["stump"])[-30:])
         assert any(l.startswith("P DELIVERED right-away") for l in phone), tail
         assert "H GOT right-away" in handheld, tail
     finally:
-        for p in procs:
-            p.kill()
+        _stop(procs)

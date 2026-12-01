@@ -38,7 +38,7 @@ COSTS_MAX = 128             # stamp costs kept (one per announced contact)
 # The oldest go first. A board keeps fewer, like urns/const.py's tables.
 PEERS_MAX = 160 if sys.platform == "esp32" else 768
 DELIVERED_MAX = 256 if sys.platform == "esp32" else 4096
-# Off unless the admin turns it on (/admin -> Stump settings -> Announcing,
+# Off unless the admin turns it on (/admin -> On the air -> Stamps and announcing,
 # config.LXMF_STAMPS): off, no ticket is kept or used, no stamp made,
 # exactly as before 1.0.0-beta.53.
 STAMPS = [False]

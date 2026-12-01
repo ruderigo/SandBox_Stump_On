@@ -1492,7 +1492,8 @@ _HW_LIVE_SCRIPT = """<script>(function(){
 var L=HW_LABELS, box=document.getElementById('hwlive');
 function row(k,v){ return v===null||v===undefined||v===''?'':'<tr><th>'+k+'</th><td>'+v+'</td></tr>'; }
 function esc(t){ return String(t).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';';}); }
-function ago(t){ if(!t) return null; var s=Math.max(0,Math.round(Date.now()/1000-t)); return s+' s'; }
+function ago(s){ if(s===null||s===undefined) return null; if(s<60) return s+' s'; var m=Math.floor(s/60);
+  if(m<60) return m+' min'; var h=Math.floor(m/60); if(h<24) return h+' h '+(m%60)+' min'; return Math.floor(h/24)+' d '+(h%24)+' h'; }
 function draw(h){
   if(!h.radios.length){ box.innerHTML='<p class="sub">'+esc(L.none)+'</p>'; return; }
   box.innerHTML=h.radios.map(function(r){
@@ -1510,8 +1511,8 @@ function draw(h){
       +row(L.battery, r.battery!==null? r.battery+' %':null)
       +row(L.temp, r.temp!==null? r.temp+' °C':null)
       +row(L.counts, r.rx!==null||r.tx!==null? (r.rx||0)+' / '+(r.tx||0):null)
-      +row(L.last, ago(r.last_rx))
-      +row(L.since, ago(r.since))
+      +row(L.last, ago(r.last_rx_s))
+      +row(L.since, ago(r.since_s))
       +'</table>';
   }).join('');
 }

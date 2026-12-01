@@ -1657,3 +1657,87 @@ sender is refused when the node isn't open.
   removed. `MPY_CROSS=... python3 tests/run.py` runs the tests on a
   compiled copy; a test that reads a module's source opens it from the
   repository, not from its copy.
+
+## Reticulum 1.6, and what the field taught (November 2026)
+
+### The door: why UDP, and not TCP or AutoInterface
+
+*1.0.0-beta.90.* The case it serves: a phone in the park on LoRa → the
+Stump's radio → the home Wi-Fi → a FireFly at home, at once. Before it, a
+board Stump had no Reticulum link to the apps on its Wi-Fi (only its
+pages), so the message waited at the propagation node until the app's
+next fetch: up to 30 minutes.
+
+- **Upstream needs no code for this** on a device that runs the real
+  Reticulum (a computer, a Pi): transport on, a radio, and AutoInterface
+  or a TCP server on the Wi-Fi. A computer Stump does exactly that.
+- **AutoInterface on a board isn't possible**: it needs IPv6, and the
+  ESP32 port of MicroPython has IPv4 sockets only.
+- **A TCP server on a board is possible but costly**: one connection per
+  app, out of about 12, shared with the web pages (which may hold 10).
+- **UDP is closest to Reticulum's own style**: loose packets, no session,
+  as on LoRa and in AutoInterface, and smaller on the wire. The other
+  side is a standard `UDPInterface`.
+- **An app stays at the door however long it's quiet**, because a
+  standard Reticulum app sends nothing by itself while idle: the first
+  version forgot an app after 10 quiet minutes, which would have cut such
+  an app off. A board holds 16; a 17th pushes the quietest out.
+- **The hello (`STUMPDOOR1`) is optional**: it's how FireFly checks the
+  Stump is still there, not a key.
+- **No secret**: whoever is on the Wi-Fi already reaches the chat. The
+  chain's hub stays closed on a home Wi-Fi (it needs the chain secret),
+  so the door is its own interface.
+- **Neither choice changes a byte on LoRa**, where packet size counts. A
+  TCP listener can be added beside the door if people ask.
+- **Open:** no per-app rate limit; anyone on the Wi-Fi can send through
+  the radio, within the announce cap and the cut-off for big transfers
+  onto LoRa. Not yet measured on a real board (memory, timing).
+
+### Entering over LoRa: one packet
+
+*1.0.0-beta.89 and 91.* A field test (29 Nov 2026): close to a minute to
+enter LaBuche from a phone 800 m away, while a direct message at the same
+distance was quick. The radio was fine; entering did too much: the app
+sent `/names` and waited, the Stump answered with a landing line, a
+greeting and the names, then pushed up to 10 old lines (several packets,
+so a link over the radio).
+
+Decided with Rodrigo: straight into `#lora-mesh`; no greeting (people ask
+`/help`); the people list only when asked; nothing from before; fetched
+just in time. So a message with no text means "I'm here" and gets no
+answer: one packet and its proof. The identity check costs nothing more:
+every LXMF message is signed, and a Stump takes that as proof (since
+beta.71). Still to review against "just in time": the billboard, DMs and
+files over LoRa, and using quiet time for small updates.
+
+### Stamps: every kind, no off switch, hybrid by default
+
+*1.0.0-beta.86 and 92.* Reticulum 1.6 stamps announces, path requests and
+link requests; 1.6.2 is planned to refuse traffic without. A Stump that
+makes no stamps is the one that ends up unheard, so it makes all three,
+always (upstream has no working off switch either: 1.6.1 reads
+`stamp_destinations = no` and never switches stamps off).
+
+- **Hybrid or closed, per Stump**, as Reticulum does it; sharing it across
+  a chain can come later. An "open" mode with no stamps was dropped.
+- **Costs have fractions** (15.8, 23.5), and Reticulum compares a stamp's
+  worth against a table a board's 32-bit floats can't work out, so
+  `scripts/make_stamptab.py` writes it (`urns/stamptab.py`) and the
+  reference tests check it is Reticulum's.
+- **A path request passed on for another node keeps that node's tag and
+  stamp**: no work for the Stump, and good for every hop.
+- **Link requests on a board are the slow part**: each try is a new key;
+  cost 3.25 takes about 10 keys, 12.5 about 5,800. Past 2 seconds the
+  request goes unstamped and the log says so.
+- **Not measured yet:** any of this on an ESP32. A path-request stamp
+  takes 0.06 s on this machine's MicroPython; a board is perhaps 50 to
+  100 times slower.
+
+### Message times on a board
+
+*1.0.0-beta.88.* MicroPython on a board counts time from 2000, not 1970.
+The rest of the firmware adds the 946,684,800 s; room lines and DMs
+didn't, so apps dated a DM 1996. `rrc.unix_now()` stamps them now, and the
+two things that compare against those times (a DM's lifetime, how far
+back `#lora-mesh` catches another Stump up) use the same clock: changing
+the stamp alone would have broken them.

@@ -27,7 +27,7 @@ an ESP32-S3 CAM (MicroPython) or on a computer (the same code on Python).
 
 ## Who might attack, and from where
 
-1. **A visitor on the Stump's Wi-Fi** (the captive portal is open by design): the web routes, the chat, uploads, `/admin`'s login, the chain port (UDP 4242), discovery (UDP 4244).
+1. **A visitor on the Stump's Wi-Fi** (the captive portal is open by design): the web routes, the chat, uploads, `/admin`'s login, the chain port (UDP 4242), the door (UDP 4243, since beta.90: Reticulum from the apps on the Wi-Fi, relayed onto the radio), discovery (UDP 4244).
 2. **Someone with a radio** in LoRa range: any Reticulum packet, announce or LXMF message they like, as many as the air takes.
 3. **A device on the chain's Wi-Fi without the chain secret**: hellos, spoofed UDP from another Stump's address.
 4. **A Stump of the chain** (knows the secret): an insider.
@@ -42,11 +42,13 @@ an ESP32-S3 CAM (MicroPython) or on a computer (the same code on Python).
 - Passwords: guessed slowly. 5 wrong for an address or a profile lock it (30 s, doubling to 15 min); `/admin` locks for everyone after 20 wrong (never for the computer the Stump runs on); all checks together are budgeted (10 every 10 s); profile hashes give everyone else a turn while they're computed; passwords and tags are compared in constant time. Test: `password_cost`, `hardening`.
 - Sessions: `/admin` and profile sessions are random 128-bit tokens in `HttpOnly; SameSite` cookies; a visitor ID is 80 random bits and must look like one; made-up ones get nothing. `/admin`'s forms carry the session token, so another site can't post them. Test: `admin_session_layout`, `web_fuzz`.
 - Apps prove who they are (`/hello`: the Stump signs, the app signs, a nonce once): no replay, no taking another's name. Test: `identity_matrix`.
+- The door (UDP 4243): what isn't its hello goes to the same Reticulum parsers as the radio's (see `urns_fuzz` below); a board keeps at most 16 apps there (a 17th pushes the quietest out), and what it relays onto LoRa is held to the announce cap and the cut-off for big transfers. Test: `door`, `tests/reference/test_door.py`.
 - `/admin` and the voice recorder over HTTPS when a certificate is installed (`docs/HTTPS_SETUP.md`); the chat stays on HTTP.
 
 **The radio side** (attacker 2)
 - Every LXMF message's signature is checked; a forged or unverifiable one is never "verified", and with an access mode other than open, refused. Test: `hardening`.
 - The parsers take junk: mutated and random packets through Transport, mutated LXMF messages and msgpack (bombs included: 4-billion-element arrays, nesting refused past 32), without an exception escaping, a slow call, or memory growing past the tables' caps. Test: `urns_fuzz`.
+- Reticulum 1.6 stamps (beta.92): the Stump stamps its own traffic; set to *closed*, it refuses announces and path requests without a stamp worth the cost, and link requests to its own destinations without a key worth theirs, so a flood costs the sender work. *Hybrid*, the default, takes them as Reticulum 1.6.1 does. Test: `stamps`, `tests/reference/` against Reticulum 1.6.1.
 - A Stump's beacon must name its own LXMF address; one naming someone else's is ignored (it would have made a person look like a Stump). Test: `chain_proto`.
 - Limits per sender on chat lines, voice notes and commands; at most 48 KB of relayed file data per link every 10 minutes onto LoRa.
 
@@ -67,6 +69,7 @@ an ESP32-S3 CAM (MicroPython) or on a computer (the same code on Python).
 - **Plugins are trusted code.** MicroPython has no sandbox; install only packs you trust.
 - **Holding the board is game over, by design.** No flash encryption, secure boot or eFuses, and no passphrase at start: they're irreversible on an ESP32-S3, they'd lock out the Provisioner and Arborist (the way a broken Stump is repaired), and a Stump has to start by itself when it's plugged in. Hardening that needs any of these is out of scope.
 - **What the Stump keeps, it keeps in the clear.** Room lines and DMs are in its memory, profiles and the identity table on its storage; the propagation node stores messages as they arrived (encrypted for their recipients). Holding the board is holding all of it, the admin password included (`config.py`).
+- **The door has no secret and no rate limit per app.** Anyone on the Stump's Wi-Fi can send Reticulum traffic out through its radio, within the announce cap and the transfer cut-off; they could already reach its chat. Not yet measured on a real board.
 - **Denial of service by radio.** Nobody can stop someone filling the air; the Stump keeps its tables capped and its own airtime limited.
 - **Mixed releases.** A chain with Stumps before 1.0.0-beta.37 doesn't share profiles with newer ones when it has a secret, and their answers to hellos aren't signed (`/admin` says so).
 
@@ -78,7 +81,8 @@ Please try, and tell us what you find:
 - getting a file outside the shared folders, or writing one;
 - holding the Stump (connections, uploads, password checks) so others can't use it;
 - joining a chain without its secret, or making a Stump believe something about the chain;
-- from a radio: malformed packets, announce floods, forged beacons and LXMF messages;
+- from a radio: malformed packets, announce floods, forged beacons and LXMF messages; against a Stump set to *closed*, traffic with stamps that aren't worth their cost;
+- the door (UDP 4243) from a laptop on the Wi-Fi: junk, many apps at once, filling the radio's airtime through it;
 - Arborist (`Arborist-<release>.html`, `final_firmware/docs/ARBORIST.md`): what it writes, and whether a page or a board can make it write something else.
 
 Reports: to the person running the project, with the release (`/node.json` → `release`), what you sent and what came back.
