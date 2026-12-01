@@ -53,6 +53,52 @@ PACKED_TEXT = [True]
 PACKS_MAX = 128             # peers remembered as reading packed text
 
 
+# ── The gate, for messages (1.0.0-beta.94) ───────────────────────────
+# Closed, a message is taken only from a sender whose signature checks out
+# against a key from a stamped announce (Identity.stamped): one this node
+# can't check (no announce heard), or whose announce came without a stamp
+# (heard while hybrid, or before beta.94), stops here -- before the proof,
+# before rrc, the packs or the BarKeep bot -- however it came (a packet of
+# its own, over a link, a resource). It used to reach rrc_mesh, which took
+# it as chat whenever the Wi-Fi access mode was open. The Stump asks for
+# that sender's announce (a path request), at most once a minute each, so
+# a node that stamps is heard from its next message. Hybrid: as before
+# (rrc_mesh decides, by the access mode).
+ASK_EVERY = 60
+ASKED_MAX = 64
+_asked = {}                 # source hash -> when its announce was last asked for
+
+
+def _ask_announce(h):
+    now = time.time()
+    if now - _asked.get(h, -ASK_EVERY) < ASK_EVERY:
+        return
+    _asked[h] = now
+    if len(_asked) > ASKED_MAX:
+        _asked.pop(min(_asked, key=_asked.get))
+    try:
+        from .transport import Transport
+        Transport.request_path(h)
+    except Exception as e:
+        log("LXMF: couldn't ask for " + h.hex()[:8] + "'s announce: " + str(e), LOG_DEBUG)
+
+
+def gate_ok(message):
+    """False when a closed Stump doesn't take this message (refused,
+    counted, its sender's announce asked for)."""
+    from . import stamps
+    if not stamps.CLOSED[0]:
+        return True
+    from .identity import Identity
+    src = message.source_hash
+    if message.signature_validated and Identity.stamped(src):
+        return True
+    stamps.refuse("message", src, getattr(message, "receiving_interface", None))
+    log("LXMF message from " + src.hex()[:8] + " refused: closed, and its sender isn't known from a stamped announce", LOG_NOTICE)
+    _ask_announce(bytes(src))
+    return False
+
+
 def reads_packed(app_data):
     """True when an LXMF announce says its sender reads packed text:
     [name, cost, functions, tag, {"z": version}]."""
@@ -1108,6 +1154,9 @@ class LXMRouter:
                 # Forged or corrupted: someone else's address on it.
                 log("LXMF message dropped: its signature doesn't match its sender", LOG_WARNING)
                 return
+
+        if not gate_ok(message):
+            return
 
         if message.hash in self.delivered_ids:
             if packet is None:

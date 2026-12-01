@@ -52,6 +52,12 @@ class Identity:
     EXT_LENGTH = 18
     LINK_COSTS_MAX = 64
     link_costs = {}          # destination hash -> the link cost it announces (1/256ths), when it asks one
+    # Whether a destination's last announce carried a stamp worth the cost
+    # (1.0.0-beta.94): the fifth field of its known_destinations entry,
+    # kept on flash with it. Closed, the gate takes a message or a
+    # broadcast only from a sender known this way (Identity.stamped): a key
+    # heard while the Stump was hybrid, or from a file written before
+    # beta.94, isn't enough until that node announces again with a stamp.
 
     @staticmethod
     def stamp_ext(data):
@@ -82,7 +88,7 @@ class Identity:
         return app_data
 
     @staticmethod
-    def remember(packet_hash, destination_hash, public_key, app_data=None):
+    def remember(packet_hash, destination_hash, public_key, app_data=None, stamped=False):
         app_data = Identity.without_stamp(app_data)
         if len(public_key) != Identity.KEYSIZE // 8:
             raise TypeError("Invalid public key size: " + str(len(public_key)))
@@ -105,7 +111,20 @@ class Identity:
             if oldest is not None:
                 del kd[oldest]
                 log("known_destinations at cap, evicted oldest", LOG_DEBUG)
-        kd[destination_hash] = [time.time(), packet_hash, public_key, app_data]
+        kd[destination_hash] = [time.time(), packet_hash, public_key, app_data, bool(stamped)]
+
+    @staticmethod
+    def stamped(destination_hash):
+        """Its last announce heard carried a stamp worth the cost (or it's
+        one of this Stump's own destinations)."""
+        e = Identity.known_destinations.get(destination_hash)
+        if e is not None:
+            return len(e) > 4 and bool(e[4])
+        from . import transport
+        for dest in transport.Transport.destinations:
+            if destination_hash == dest.hash:
+                return True
+        return False
 
     @staticmethod
     def recall(target_hash, from_identity_hash=False):
@@ -237,15 +256,15 @@ class Identity:
 
             # Its stamp (urns/stamps.py): one SHA-256, before any signature.
             lr_fp = 0
+            stamped = False
             if not only_validate_signature:
                 from . import stamps
-                stamped = False
                 x = Identity.stamp_ext(app_data)
                 if x is not None and stamps.ok(destination_hash + public_key + name_hash, x[0], stamps.DEST_COST_FP):
                     stamped = True
                     lr_fp = x[1]
                 if stamps.CLOSED[0] and not stamped:
-                    stamps.stats["refused_announces"] += 1
+                    stamps.refuse("announce", destination_hash, getattr(packet, "receiving_interface", None))
                     if sl(LOG_DEBUG):
                         log("Announce from " + destination_hash.hex()[:8] + " without a stamp: refused", LOG_DEBUG)
                     return False
@@ -260,7 +279,7 @@ class Identity:
                 if cached[2] == public_key:
                     if sl(LOG_VERBOSE):
                         log("Announce from known dest " + destination_hash.hex()[:8] + ", skip verify", LOG_VERBOSE)
-                    Identity.remember(packet.get_hash(), destination_hash, public_key, app_data)
+                    Identity.remember(packet.get_hash(), destination_hash, public_key, app_data, stamped)
                     Identity._note_link_cost(destination_hash, lr_fp)
                     if ratchet:
                         Identity._remember_ratchet(destination_hash, ratchet)
@@ -319,7 +338,7 @@ class Identity:
                             log("Announce public key mismatch - possible hash collision", LOG_ERROR)
                             return False
 
-                    Identity.remember(packet.get_hash(), destination_hash, public_key, app_data)
+                    Identity.remember(packet.get_hash(), destination_hash, public_key, app_data, stamped)
                     Identity._note_link_cost(destination_hash, lr_fp)
 
                     if ratchet:
@@ -352,6 +371,7 @@ class Identity:
                     entry[1].hex() if entry[1] else None,  # packet hash
                     entry[2].hex() if entry[2] else None,  # public key
                     entry[3].hex() if isinstance(entry[3], bytes) else None,  # app data
+                    1 if len(entry) > 4 and entry[4] else 0,  # its announce was stamped (beta.94)
                 ]
             with open(Identity.storagepath + "/known_destinations.json", "w") as f:
                 json.dump(data, f)
@@ -375,6 +395,7 @@ class Identity:
                     bytes.fromhex(entry[1]) if entry[1] else None,
                     bytes.fromhex(entry[2]) if entry[2] else None,
                     bytes.fromhex(entry[3]) if entry[3] else None,
+                    bool(entry[4]) if len(entry) > 4 else False,
                 ]
             # Trim a file written before the cap existed (or by a bigger
             # board) down to this board's cap, oldest first.

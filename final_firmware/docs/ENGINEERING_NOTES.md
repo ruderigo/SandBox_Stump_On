@@ -1733,6 +1733,40 @@ always (upstream has no working off switch either: 1.6.1 reads
   takes 0.06 s on this machine's MicroPython; a board is perhaps 50 to
   100 times slower.
 
+### The gate: one checkpoint, the same at every way in
+
+*1.0.0-beta.94.* On the bench, a closed beta.92 S3 still let a beta.90
+Wrover in, two ways: its Bavard pack linked into the S3's (link costs
+were asked only once the destination's own stamp existed), and its chat
+lines showed (rrc_mesh took unverifiable senders whenever the Wi-Fi
+access mode was open). Rodrigo's rule: no app bypasses; the Stump guards
+its own process, and nobody inherits a privilege.
+
+- **Where the checks sit.** In the Reticulum core, not in the apps: the
+  announce check in `Identity.validate_announce`, path requests in
+  `Transport.path_request_handler`, links in `Link.__init__`, messages
+  in `LXMRouter._take_in` (`lxmf.gate_ok`), broadcasts in
+  `rrc_mesh._lb_in`. Packs only ever get links and messages through
+  those, so they get nothing that skipped the gate. One more path went
+  around the router: the propagation node handing a message for this
+  Stump straight to the chat. It calls `gate_ok` too.
+- **"Known" means known from a stamped announce.** A key is only as good
+  as the announce it came in, so `known_destinations` keeps a fifth field:
+  whether that last announce was stamped. Otherwise a key heard while the
+  Stump was hybrid would carry over into closed. Each check is one SHA-256,
+  or one table lookup.
+- **The chain isn't trusted for stamps.** Its secret proves the hellos;
+  after that, a packet is taken by its sender's IP address, which anyone
+  on the Stump's Wi-Fi can copy (THREAT_MODEL.md already said so). Making
+  the chain a stamp-free door would have reopened the leak through it.
+  Stumps since beta.92 stamp everything, so the chain costs them nothing.
+- **Per door, the same demand.** The design had the chain asking nothing;
+  reading `chain.py` changed that, decided with Rodrigo on 1 Dec. With
+  every door asking the same, there's no per-interface table to keep.
+- **Hybrid is left alone.** The access mode still decides whether an
+  unverifiable sender is taken as chat; tightening hybrid is a separate
+  decision.
+
 ### Message times on a board
 
 *1.0.0-beta.88.* MicroPython on a board counts time from 2000, not 1970.
