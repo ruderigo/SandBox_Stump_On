@@ -124,7 +124,9 @@ def test_a_closed_stump_relays_between_two_reticulum_apps_that_stamp(tmp_path):
         assert heard(), (_lines(logs["stump"])[-20:], _lines(logs["H"])[-10:])
         time.sleep(2)
         start("P", os.path.join(HERE, "door_app.py"), "P", str(work), "0")
-        assert _wait(logs["P"], "P DONE", 200), (_lines(logs["P"])[-20:], _lines(logs["stump"])[-30:])
+        # (up to 300 s for the route: the phone's path-request stamp may wait
+        # behind its own first announce stamp, in Reticulum's one stamp worker)
+        assert _wait(logs["P"], "P DONE", 420), (_lines(logs["P"])[-20:], _lines(logs["stump"])[-30:])
         phone, handheld = _lines(logs["P"]), _lines(logs["H"])
         tail = (phone[-10:], handheld[-10:], _lines(logs["stump"])[-30:])
         assert any(l.startswith("P DELIVERED right-away") for l in phone), tail
