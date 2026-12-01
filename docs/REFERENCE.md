@@ -922,6 +922,25 @@ Stump before beta.92. Not the LXMF stamps of `LXMF_STAMPS`, which are
 about messages (CLIENT_QUICKSTART.md, *Stamps*). Not yet measured on a
 real ESP32.
 
+**The gate (since beta.94).** Closed asks the same at every way in: LoRa,
+the chain (its secret is checked on hellos only, so it isn't trusted for
+stamps), the apps' door, AutoInterface and TCP. On top of the three
+stamps above:
+
+- a link request pays its destination's cost from the start, even before
+  that destination's own announce stamp is made;
+- a message, or another Stump's `#lora-mesh` broadcast, is taken only from
+  a sender whose signature checks out against a key from a **stamped**
+  announce. Anything else stops in the LXMF router, before the delivery
+  proof and before rrc, the packs and the BarKeep bot. The Stump then asks
+  for that sender's announce, at most once a minute each. Keys heard while
+  hybrid, or read from a `known_destinations.json` older than beta.94,
+  don't count until their next stamped announce.
+
+`/admin` lists the last refusals: what, from or to whom, by which way in.
+Hybrid is unchanged: an unverifiable message is taken as chat only when
+the Wi-Fi access mode is open.
+
 ## Plugins and packs
 
 A plugin is a folder with an `install.py`; the node loads every one at

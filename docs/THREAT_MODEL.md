@@ -46,9 +46,10 @@ an ESP32-S3 CAM (MicroPython) or on a computer (the same code on Python).
 - `/admin` and the voice recorder over HTTPS when a certificate is installed (`docs/HTTPS_SETUP.md`); the chat stays on HTTP.
 
 **The radio side** (attacker 2)
-- Every LXMF message's signature is checked; a forged or unverifiable one is never "verified", and with an access mode other than open, refused. Test: `hardening`.
+- Every LXMF message's signature is checked; a forged or unverifiable one is never "verified", and with an access mode other than open, refused. Closed (beta.94), any message whose sender isn't known from a stamped announce is refused in the LXMF router, before anything inside sees it, however it came (a packet, a link, a resource, the propagation node). Test: `hardening`, `gate`.
 - The parsers take junk: mutated and random packets through Transport, mutated LXMF messages and msgpack (bombs included: 4-billion-element arrays, nesting refused past 32), without an exception escaping, a slow call, or memory growing past the tables' caps. Test: `urns_fuzz`.
 - Reticulum 1.6 stamps (beta.92): the Stump stamps its own traffic; set to *closed*, it refuses announces and path requests without a stamp worth the cost, and link requests to its own destinations without a key worth theirs, so a flood costs the sender work. *Hybrid*, the default, takes them as Reticulum 1.6.1 does. Test: `stamps`, `tests/reference/` against Reticulum 1.6.1.
+- The gate (beta.94): closed asks the same at every way in (LoRa, the chain, the apps' door, AutoInterface, TCP); a link pays its destination's cost even before that destination's own stamp is made; packs have no way around it (their links and messages go through the same checks); what it refuses is named in `/admin`. Test: `gate`.
 - A Stump's beacon must name its own LXMF address; one naming someone else's is ignored (it would have made a person look like a Stump). Test: `chain_proto`.
 - Limits per sender on chat lines, voice notes and commands; at most 48 KB of relayed file data per link every 10 minutes onto LoRa.
 
@@ -64,7 +65,7 @@ an ESP32-S3 CAM (MicroPython) or on a computer (the same code on Python).
 
 - **HTTP is readable on the Wi-Fi.** Without HTTPS, anyone on the Stump's Wi-Fi can read chat polls and cookies, and take over a visitor's or a profile's session with a copied cookie. `/admin` asks for HTTPS when a certificate is installed; the rest stays on HTTP by design (the CAM's handshakes).
 - **Clients known by their address.** With `APP_HELLO = False`, an app without cookies is known by its IP address, which another device on the Wi-Fi can take.
-- **Chain packets aren't signed one by one.** Membership is (the hellos); each Reticulum packet carries its own end-to-end protection (signatures, encryption), but a device spoofing a chain Stump's address can still inject ordinary Reticulum traffic -- what any radio user can send anyway. Reticulum's per-packet access codes (IFAC) would close it at about a hundredfold slowdown on a CAM.
+- **Chain packets aren't signed one by one.** Membership is (the hellos); each Reticulum packet carries its own end-to-end protection (signatures, encryption), but a device spoofing a chain Stump's address can still inject ordinary Reticulum traffic -- what any radio user can send anyway. Since beta.94 that traffic meets the same gate as the radio's when the Stump is closed: the chain is not trusted for stamps. Reticulum's per-packet access codes (IFAC) would close it at about a hundredfold slowdown on a CAM.
 - **An insider is trusted.** A Stump with the chain secret can push profiles (a nick, a password hash) to the others.
 - **Plugins are trusted code.** MicroPython has no sandbox; install only packs you trust.
 - **Holding the board is game over, by design.** No flash encryption, secure boot or eFuses, and no passphrase at start: they're irreversible on an ESP32-S3, they'd lock out the Provisioner and Arborist (the way a broken Stump is repaired), and a Stump has to start by itself when it's plugged in. Hardening that needs any of these is out of scope.
