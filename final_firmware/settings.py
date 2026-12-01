@@ -251,6 +251,20 @@ def parse_form(fields):
     return out, None
 
 
+
+def parse_air_form(fields):
+    """/admin -> On the air -> Stamps and announcing (1.0.0-beta.93): the
+    announce timer, LXMF stamps, hybrid or closed. (changes, None), or
+    (None, the field that isn't acceptable)."""
+    try:
+        mins = int(str(fields.get("announce_min", "")).strip())
+    except ValueError:
+        return None, "announce_min"
+    if mins < 1 or mins > 1440:
+        return None, "announce_min"
+    return {"REANNOUNCE_INTERVAL": mins * 60, "LXMF_STAMPS": bool(fields.get("lxmf_stamps")),
+            "STAMPS": "closed" if fields.get("stamps") == "closed" else "hybrid"}, None
+
 # -- writing config.py ------------------------------------------------------
 
 def _value_end(lines, i):

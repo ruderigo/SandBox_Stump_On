@@ -9,7 +9,7 @@ are measurements that inform a decision rather than pass or fail.
 Tick a box when it passes on the bench (with the date and release). A
 check that fails: note what you saw, and bring the log.
 
-Last sorted: 2026-11-03, for 1.0.0-beta.51.
+Last sorted: 2026-11-30, for 1.0.0-beta.92 (section 3e added).
 
 ## 1. Quick wins (one device, minutes)
 
@@ -117,8 +117,8 @@ wrong (the replies are chat-room lines: `<nick> text`, `[DM] ...`).
 - [ ] **Stamps, off** (the default): in Sideband, Settings → *Require
       stamps*, cost 8. Expected: the Stump's replies no longer arrive
       (Sideband drops them); `/admin` shows nothing new.
-- [ ] **Stamps, on, a computer Stump**: `/admin` → Stump settings →
-      Announcing → *LXMF stamps*. Expected: replies arrive again,
+- [ ] **Stamps, on, a computer Stump**: `/admin` → On the air →
+      Stamps and announcing → *LXMF stamps*. Expected: replies arrive again,
       a second or two late; `stump.log` says `stamp made ... (cost 8`;
       `/admin`: *Stamps made: 1* and more.
 - [ ] **Stamps, on, a CAM**: the same. Expected: replies don't arrive,
@@ -177,6 +177,39 @@ wrong (the replies are chat-room lines: `<nick> text`, `[DM] ...`).
 - [ ] **With the Heltec** (*A Heltec for a CAM*): `#lora-mesh` both ways.
 - [ ] **An hour with three phones**: free memory in `/admin` at the start
       and the end, any restart in `stump.log`.
+
+## 3e. Reticulum 1.6 and the field (beta.87 to beta.92)
+
+- [ ] **Stump OS on a real Raspberry Pi** (beta.87; `final_firmware/docs/PI.md`):
+      write the card, start the Pi. Expected: the Wi-Fi `Stump-XXXX`
+      within a few minutes, the page opens by itself, `/admin` asks to
+      choose the password; `/admin` → *Stump OS* → update says "up to
+      date"; shutdown turns the green light off.
+- [ ] **The door** (beta.90): LaBuche and the handheld (FireFly 0.9.17)
+      on the same home Wi-Fi, the Mac's Stump off, the handheld's own
+      radio unplugged. `/admin` → *On the air* → *Interfaces* shows *Wi-Fi
+      door*. From the phone on LoRa, a DM to the handheld. Expected: in
+      seconds (done on 29 Nov 2026); again after the handheld sat idle
+      **15 minutes**; LaBuche off, the handheld's row goes within about
+      two minutes, and comes back when LaBuche is on.
+- [ ] **Entering over LoRa, beta.90 against beta.91, timed**: the phone
+      800 m away, enter `#lora-mesh` on a Stump on beta.90, then on one on
+      beta.91. Note the seconds until the room shows and a first line goes
+      through. Not done yet: on 30 Nov 2026 the WROVER and the S3 were both
+      on beta.91 (with Bavard, read from FireFly on the handheld and on
+      Android: a pass, not timed, no beta.90 to compare). Close to a minute
+      before beta.89.
+- [ ] **Stamps on a board** (beta.92), readings on LaBuche after the update:
+      how long until `/admin` → On the air → Stamps and announcing says every
+      announce stamp is ready; whether a first message to someone new feels
+      slower (the path request waits for its stamp); any `no stamp worth
+      ... found in time, sent without` in the log.
+- [ ] **A closed Stump** (beta.92): LaBuche set to *closed*, FireFly
+      Android and the handheld (both on Reticulum 1.6.1). Expected: both
+      still reach it; a Stump on beta.91 or older no longer does.
+- [ ] **Free memory and sockets** on LaBuche with the door and a few apps
+      at it, with and without HTTPS (`/admin` → System): decides whether
+      a TCP listener could sit beside the door.
 
 ## 4. Measurements (they inform a decision, not pass or fail)
 

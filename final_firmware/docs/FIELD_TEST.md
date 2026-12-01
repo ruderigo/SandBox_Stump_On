@@ -1,5 +1,10 @@
 # Field test — Stump 1.0.0-beta.21 (Beta A)
 
+> Written for the beta.21 field test, and kept as the end-to-end checklist
+> of a Stump on site. What later releases still need on real hardware is
+> in [docs/BENCH.md](../../docs/BENCH.md) (beta.87 to beta.92: section 3e).
+> Download the release you're testing, not necessarily beta.21.
+
 What's new since the last field test, in the order you'd check it on
 site, and what to send back. Items marked **(hardware)** are things the
 lab tests could not settle — they need the real board, radio and phones.
@@ -99,8 +104,9 @@ lab tests could not settle — they need the real board, radio and phones.
 
 - [ ] Room movements read `✓ name` / `✗ name`; DMs read
       `[DM] <author>: text`.
-- [ ] FireFly's first message lands it in `#lora-mesh`, and it receives
-      `→ #lora-mesh` first.
+- [ ] FireFly's first message lands it in `#lora-mesh`, with no
+      `→ #lora-mesh` line and no greeting (since beta.91: one packet to
+      enter); `/names` lists the room when asked.
 - [ ] Make a room `minted` (in chat: `/admin <password> room vip minted`),
       then from an unverified FireFly: `/join vip` and `#vip hello` are
       both refused with `⊘ #vip minted — …`.

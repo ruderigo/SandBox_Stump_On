@@ -7,10 +7,10 @@ build-provenance attestation.
 
 ```
 sha256sum -c SHA256SUMS                       # the files are what was published
-gh attestation verify Stump-1.0.0-beta.21.zip --repo ruderigo/SandBox_Stump_On
+gh attestation verify Stump-1.0.0-beta.92.zip --repo ruderigo/SandBox_Stump_On   # or --repo ruderigo/LaBuche-Stump
 ```
 
-The second proves the file was built by this repository's release
+The second proves the file was built by that repository's release
 workflow from the tagged commit (Sigstore, no key to manage: GitHub's
 identity signs it). On macOS `sha256sum` is `shasum -a 256`.
 
@@ -54,6 +54,29 @@ The **Release** workflow refuses a tag that doesn't match
 `STUMP_RELEASE` or has no changelog section, runs the whole test suite,
 builds the files, signs, attests and publishes. A version with a `-`
 (`-beta.2`) is published as a pre-release.
+
+## Stable releases: promoting a beta to LaBuche-Stump
+
+[LaBuche-Stump](https://github.com/ruderigo/LaBuche-Stump) holds the stable
+releases. A beta goes there once it has run on real Stumps; its files go
+unchanged, so a stable release is byte for byte the beta it came from.
+
+1. Pick the sandbox tag, e.g. `v1.0.0-beta.88` (commit `3c8e0c4`).
+2. On LaBuche-Stump's `main`, one commit whose files are exactly that
+   commit's: message `Stump 1.0.0-beta.88`, saying "Promoted from
+   SandBox_Stump_On" and naming the sandbox commit. LaBuche-Stump's history
+   is its own (one commit per stable release); it shares no commit with
+   the sandbox's, so a clone of one can't `git pull` the other.
+3. Tag that commit with the same tag, and push the tag **alone**. GitHub
+   starts no workflow for any tag when more than three are pushed in one
+   `git push`: in November 2026 a batch push left betas 53 to 87 without
+   releases.
+4. LaBuche-Stump's Release workflow (the same as the sandbox's) checks,
+   builds, signs with the same release identity and publishes, Stump OS
+   and its Imager catalogue included.
+
+The README is the same file in both repositories, so it never says "this
+repository": it names both.
 
 ## The release identity (optional, once)
 

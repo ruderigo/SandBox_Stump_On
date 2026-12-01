@@ -41,15 +41,10 @@ SSID_INCLUDE_IP = False
 # which is the identity mesh peers see.
 BOT_NAME = 'Concierge'
 
-# Sent once to each mesh peer the first time they message this node.
-# Blank disables it entirely.
-#
-# Once per peer, not once per message, on purpose: every LXMF send costs
-# real airtime and roughly seven seconds of crypto on the S3, so an
-# auto-reply on every inbound message would answer a three-word question
-# with a paragraph and do it again for the next three words. A greeting
-# on first contact says who this node is and what it offers; after that
-# the conversation is the point.
+# The bot's greeting: who this Stump is and what it offers. Since
+# 1.0.0-beta.91 nothing sends it over the mesh (people over LoRa ask
+# /help; every message costs airtime): the NomadNet pack shows it on its
+# page, and /admin edits it. Blank: none.
 MESH_GREETING = 'Bonjour Hi! I am Concierge, a bot, taking care of The Stump. https://LaBuche-Stump.web.app'
 MESH_GREETING_MAX = 200
 
@@ -66,14 +61,14 @@ MESH_GREETING_MAX = 200
 # destination, not this node's main identity.
 REANNOUNCE_INTERVAL = 120
 
-# LXMF stamps (opt-in, /admin -> Stump settings -> Announcing). A
+# LXMF stamps (opt-in, /admin -> On the air -> Stamps and announcing). A
 # Sideband user can require a stamp on every message they receive; with
 # this on, the Stump keeps and uses the tickets it's given, and a computer
 # Stump makes the stamp by proof of work (a board can't). Off: no stamps,
 # no tickets, as before 1.0.0-beta.53.
 LXMF_STAMPS = False
 
-# Stamps (1.0.0-beta.92, /admin -> Stump settings -> Announcing): the proof
+# Stamps (1.0.0-beta.92, /admin -> On the air -> Stamps and announcing): the proof
 # of work Reticulum 1.6 puts on announces, path requests and link requests.
 # The Stump always makes its own. What it does with other nodes':
 #   "hybrid"  takes traffic with or without a stamp (Reticulum 1.6.1's default)

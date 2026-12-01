@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.0-beta.93
+**/admin: stamps where you see them, the radio's times right; and the documentation brought up to date.** From Rodrigo's look at /admin on 30 Nov: the stamps' numbers said little, the radio showed ages of hundreds of millions of seconds, and hybrid or closed hid three folds deep.
+- **Stamps and announcing, a card of its own** under *On the air*, right after the radio, with a tile at the top (*Hybrid · stamps 2/2*). Hybrid or closed comes first, as a plain choice with what each does, then the announce timer, *Announce now* and LXMF stamps; it saves on its own (`/admin/air`). It was inside *Stump settings → Announcing*, which no longer exists.
+- **What the stamps did, in words, since the Stump started:** the announce stamps (all kept, or "1 of 2 stamped; the next: 25% of the usual work, 1 min spent (about 3 min more at this pace)", where it showed a raw count of tries), the path requests stamped and how long each took on average, the link requests stamped and those sent without, what a closed Stump refused, and LXMF stamps only when they're on ("nobody has asked this Stump for one yet" instead of two zeros).
+- **The radio's "last packet" and "connected for" were wrong on a board** (`/admin` → Radio, live): the page took the phone's clock minus the board's, which counts from 2000, and showed about 946,684,800 s. `/hw.json` now gives the ages, worked out on the Stump (`last_rx_s`, `since_s`), the page shows them as "4 s", "2 min", "3 h 5 min", and they stay right when the board learns the time (its clock jumps 30 years; the radio's times are shifted with Reticulum's).
+- Tests: `admin_stamps` (the card and its tile, saved alone, closed and its refusals, the telemetry in words, the radio's ages across the clock jump; checked to fail without the clock fix), `address_announce` updated.
+
+**The documentation** (no change to what a Stump does):
+- **README: two repositories, the same files.** SandBox_Stump_On is where Stump is developed and every beta released; LaBuche-Stump holds the stable releases, betas promoted after running on real Stumps, files unchanged. It said LaBuche-Stump "no longer changes". The README is the same file in both, so it names both and never says "this repository". It also gains Stump OS, the door and stamps, and what was tested on hardware since beta.87.
+- **docs/RELEASE.md: promoting a beta to stable**, and why a tag is pushed alone (GitHub starts no workflow for any tag when more than three go in one push).
+- **docs/REFERENCE.md**: Stump OS, the apps on the Stump's Wi-Fi (the door and local discovery), Reticulum 1.6 stamps; `STAMPS` and `LXMF_STAMPS` in the configuration.
+- **CLIENT_QUICKSTART.md**: matches beta.92, with the changes a client most needs, newest first; `ts` is Unix time on every Stump (beta.88), and before 2020 means "time unknown".
+- **COMMANDS.md, FIELD_TEST.md**: entering over LoRa says nothing for `#lora-mesh` (beta.91).
+- **ENGINEERING_NOTES.md**: why the door is UDP, why entering over LoRa is one packet, why stamps have no off switch, message times on a board.
+- **THREAT_MODEL.md**: the door (UDP 4243, no secret, no per-app limit) and closed stamps. **BENCH.md**: section 3e, what beta.87 to beta.92 need on real hardware. **ROADMAP.md**: section 7. **PC.md, PI.md**: the door on a computer without local discovery; the stable and beta Stump OS lists.
+- `config.py`: the greeting's comment said it was sent to each mesh peer; nothing has sent it over the mesh since beta.91 (the NomadNet pack shows it).
+
 ## 1.0.0-beta.92
 **Stamps, all of them.** Reticulum 1.6 puts a proof of work (a stamp) on what uses the network: announces, path requests and link requests. 1.6.1 makes them and takes traffic without; 1.6.2 is planned to refuse traffic without. A Stump made only the first, and only when asked (beta.86): from the day nodes refuse, it would not have been heard, nor found a route.
 - **The Stump makes every stamp, always.** No switch.

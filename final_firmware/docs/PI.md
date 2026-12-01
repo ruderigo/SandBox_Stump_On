@@ -14,8 +14,10 @@ one), a micro-SD card of 8 GB or more, and a computer to write the card.
 
 1. Install **Raspberry Pi Imager** (free, Windows, macOS, Linux) from
    raspberrypi.com/software.
-2. Download `stump-os-<version>.img.xz` from the latest release on the
-   project's GitHub page.
+2. Download `stump-os-<version>.img.xz` from the latest release:
+   [LaBuche-Stump](https://github.com/ruderigo/LaBuche-Stump/releases)
+   (stable) or [SandBox_Stump_On](https://github.com/ruderigo/SandBox_Stump_On/releases)
+   (the newest beta).
 3. In Imager: **Choose OS** → scroll down → **Use custom** → pick the file
    you downloaded. **Choose Storage** → your card. **Next**.
 4. If Imager offers to apply settings (user name, Wi-Fi), say **No**:
@@ -23,9 +25,12 @@ one), a micro-SD card of 8 GB or more, and a computer to write the card.
 5. **Write**, and wait until Imager says it's done.
 
 **Even easier, once:** in Imager's settings (*App options*), set a custom
-content repository to Stump OS's list:
-`https://github.com/ruderigo/SandBox_Stump_On/releases/download/stump-os/os_list.json`.
-Stump OS then shows up in **Choose OS** by name, always the latest one.
+content repository to one of Stump OS's lists. Stump OS then shows up in
+**Choose OS** by name, always the latest one:
+- the stable one:
+  `https://github.com/ruderigo/LaBuche-Stump/releases/download/stump-os/os_list.json`
+- the newest beta:
+  `https://github.com/ruderigo/SandBox_Stump_On/releases/download/stump-os/os_list.json`
 
 ## 2. Start it
 
@@ -58,7 +63,8 @@ asks for a new password again. Nothing else changes.
 In `/admin` → **Stump OS (Raspberry Pi)** → **Check for an update and install
 it**. The Pi needs the internet for this: an Ethernet cable to your router.
 
-The Stump downloads the newest release, checks its signature, installs it
+The Stump downloads the newest release from SandBox_Stump_On (the newest
+beta, even on a card written from a stable release), checks its signature, installs it
 and restarts by itself, in a minute or two. **Its settings, identity, rooms
 and files are kept.** Come back to `/admin`: the card says how it went. If
 anything doesn't check, nothing changes.

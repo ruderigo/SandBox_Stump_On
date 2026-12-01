@@ -24,6 +24,9 @@ The detail behind the [README](../README.md): how a Stump works, every part of i
 - [Internationalization](#internationalization)
 - [Chained Stumps](#chained-stumps)
 - [Stump on a computer](#stump-on-a-computer)
+- [Stump OS: a Stump on a Raspberry Pi](#stump-os-a-stump-on-a-raspberry-pi)
+- [Apps on the Stump's Wi-Fi: the door and local discovery](#apps-on-the-stumps-wi-fi-the-door-and-local-discovery)
+- [Reticulum 1.6 stamps](#reticulum-16-stamps)
 - [Plugins and packs](#plugins-and-packs)
 - [Configuration](#configuration)
 - [Conventions for contributors](#conventions-for-contributors)
@@ -859,6 +862,66 @@ Visitors' Wi-Fi, the Heltec, chaining and the limits are in
 Bluetooth expect, in
 [`ENGINEERING_NOTES.md`](../final_firmware/docs/ENGINEERING_NOTES.md#the-heltec-on-a-computer-and-the-rooms-between-stumps).
 
+## Stump OS: a Stump on a Raspberry Pi
+
+Since 1.0.0-beta.87, every release carries `stump-os-<version>.img.xz`:
+Raspberry Pi OS Lite (64-bit) with a computer Stump installed and set up,
+built by the Raspberry Pi Foundation's pi-gen (`pi/`). Written with
+Raspberry Pi Imager, the Pi starts as an open hotspot `Stump-XXXX` at
+`10.42.0.1`; the first visit to `/admin` chooses the admin password
+(`ADMIN_CLAIM`); `/admin` → *Stump OS* updates it in place from the newest
+signed release and shuts the Pi down (`STUMP_OS`). No login, no SSH.
+For testers: [`docs/PI.md`](../final_firmware/docs/PI.md); for
+maintainers: [`pi/README.md`](../pi/README.md).
+
+## Apps on the Stump's Wi-Fi: the door and local discovery
+
+A Stump with a radio relays between the mesh and the Reticulum apps on its
+Wi-Fi (its own hotspot, or the home network it joined), so a message sent
+over LoRa to a FireFly at home arrives at once instead of waiting at a
+propagation node.
+
+- **A computer Stump** uses Reticulum's own local discovery
+  (AutoInterface): apps on the same network find it with no setup.
+- **A board Stump** can't (AutoInterface needs IPv6; the ESP32's
+  MicroPython sockets are IPv4 only). Since 1.0.0-beta.90 it has **the
+  door**: Reticulum over UDP, port **4243**, no secret (whoever is on the
+  Wi-Fi already reaches the chat). A standard app needs only a
+  `UDPInterface` listening and forwarding on 4243; an app stays at the
+  door however long it's quiet, and a board holds 16. Separate from the
+  chain (UDP 4242, with its secret).
+- **Finding a Stump:** every Stump answers `STUMP?` on UDP 4244 with its
+  name, release and addresses, and `"door": 4243` when it has one.
+- **Seeing it:** `/admin` → *On the air* → *Interfaces* (since
+  1.0.0-beta.89) lists each interface on two lines: a plain label with up
+  or down, then the interface as this Stump's Reticulum names it.
+
+For client authors: [CLIENT_QUICKSTART.md, *The door*](../final_firmware/docs/CLIENT_QUICKSTART.md#the-door-reticulum-over-the-stumps-wi-fi-since-100-beta90).
+Why the door and not a TCP server:
+[ENGINEERING_NOTES.md](../final_firmware/docs/ENGINEERING_NOTES.md#the-door-why-udp-and-not-tcp-or-autointerface).
+
+## Reticulum 1.6 stamps
+
+Reticulum 1.6 puts a proof of work (a stamp) on announces, path requests
+and link requests; 1.6.1 makes them and takes traffic without, 1.6.2 is
+planned to refuse traffic without. Since 1.0.0-beta.92 the Stump makes
+all three, always:
+
+| Stamp | When | Cost |
+|---|---|---|
+| Announce | Once per destination, then kept. A board works on it between everything else; `python3 provisioner.py --stamp-announces` makes them on a computer in seconds | 25 |
+| Path request | Every request; it waits for its stamp (some seconds on a board) | 15.8 |
+| Link request | To a destination that announces a cost; the link's key is the stamp. Past 2 s on a board (6 on a computer) it goes unstamped, and the log says so | 3.25 for an LXMF mailbox; 12.5 otherwise |
+
+What it does with other nodes' traffic is `STAMPS` (`/admin` → On the air
+→ Stamps and announcing): **hybrid** (the default) takes it with or without
+a stamp; **closed** refuses announces and path requests without one, and
+link requests to its own destinations whose key isn't worth the cost they
+then announce. A closed Stump doesn't hear Reticulum before 1.6, nor a
+Stump before beta.92. Not the LXMF stamps of `LXMF_STAMPS`, which are
+about messages (CLIENT_QUICKSTART.md, *Stamps*). Not yet measured on a
+real ESP32.
+
 ## Plugins and packs
 
 A plugin is a folder with an `install.py`; the node loads every one at
@@ -939,7 +1002,7 @@ SSID_NAME = None                    # None = "LaBuche-Stump.web.app"; or a custo
 SSID_INCLUDE_IP = False             # only meaningful with a custom SSID_NAME -- see below
 
 BOT_NAME  = "BarKeep"
-MESH_GREETING = ""                  # sent once per mesh peer, blank = off
+MESH_GREETING = ""                  # the bot's greeting: shown by the NomadNet pack; not sent over the mesh since beta.91
 
 REANNOUNCE_INTERVAL = 120           # seconds between this node's own mesh announces (60-86400; /admin sets it, live, and has "Announce now")
 STUMP_ANNOUNCE_INTERVAL = 1800      # seconds between stump.node beacon announces (see Architecture)
@@ -947,6 +1010,8 @@ THEME = "amber"                     # site theme: amber, phosphor, oled or paper
 FEATURES = ["chat", "billboard", "files", "about"]   # features offered (set by the provisioner)
 PROPAGATION_NODE = False            # LXMF propagation node: store-and-forward (provisioner / /admin)
 PROPAGATION_STAMP_COST = 16         # stamp cost the node asks of uploads (upstream default; accepts 3 below)
+STAMPS = "hybrid"                   # Reticulum 1.6 stamps on others' traffic: "hybrid" (take it with or without) or "closed" (refuse without)
+LXMF_STAMPS = False                 # stamp messages to people who require it (Sideband)
 ANNOUNCE_RATE_MAX = 6               # max rebroadcasts/source/window when relaying for others
 ANNOUNCE_RATE_WINDOW = 60
 

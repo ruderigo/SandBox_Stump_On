@@ -41,7 +41,7 @@ _dir = [None]          # the rns/ folder
 _stamps = {}           # dest hex -> stamp bytes (checked)
 _wanted = {}           # dest hex -> stamp material (bytes), the destinations announced
 _wanted_saved = [0]    # how many were in the saved list
-_job = {"dest": None, "tries": 0, "since": None}
+_job = {"dest": None, "tries": 0, "ms": 0}   # the one being worked on: tries, and the time spent on it
 stats = {"announces": 0, "bytes": 0, "stamp_bytes": 0, "found": 0}
 
 
@@ -197,7 +197,7 @@ def status():
     """For /admin and /meter: on?, stamped, wanted, the one being worked
     on and its tries so far."""
     return {"on": ENABLED[0], "stamped": sum(1 for h in _wanted if h in _stamps), "wanted": len(_wanted),
-            "working": _job["dest"], "tries": _job["tries"]}
+            "working": _job["dest"], "tries": _job["tries"], "ms": _job["ms"], "expected": 1 << COST}
 
 
 def step(budget_ms=40):
@@ -211,7 +211,7 @@ def step(budget_ms=40):
         return False
     h = _job["dest"] if _job["dest"] in todo else todo[0]
     if _job["dest"] != h:
-        _job["dest"], _job["tries"] = h, 0
+        _job["dest"], _job["tries"], _job["ms"] = h, 0, 0
     m = _wanted[h]
     try:
         import uhashlib as hl
@@ -234,12 +234,14 @@ def step(budget_ms=40):
         if ok and (not rest or d[full] < limit):
             _stamps[h] = s
             _job["tries"] += n
+            _job["ms"] += _since(t0)
             stats["found"] += 1
             _job["dest"] = None
             _save()
             return True
         if n & 255 == 0 and _since(t0) >= budget_ms:
             _job["tries"] += n
+            _job["ms"] += _since(t0)
             return False
 
 

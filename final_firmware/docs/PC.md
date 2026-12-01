@@ -338,4 +338,8 @@ Wi-Fi or network finds the Stump, and the Stump finds them, with nothing
 to configure (IPv6 link-local, ports 29716-29717 and 42671). It's on by
 default; `/admin` → This computer → *Find Reticulum apps on the local
 network* switches it off at the next start, and says how many it has
-found. A CAM can't: its MicroPython has no IPv6.
+found. A board can't (its MicroPython has no IPv6): it has the door
+instead, Reticulum over UDP 4243 (since 1.0.0-beta.90). A computer Stump
+with this switched off gets the door too. Both relay between the apps on
+the network and the Stump's radio, so a message sent over LoRa reaches
+them at once. `/admin` → *On the air* → *Interfaces* shows which.

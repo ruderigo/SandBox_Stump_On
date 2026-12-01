@@ -229,3 +229,27 @@ auditors are graded) stays out of the repository.
 - [ ] 12. The HTTPS bench (bench/tls_probe.py, with the Android suite):
       handshake time and free memory on a CAM, a wrong clock, mismatched
       keys, /rrc/rec voice over HTTPS
+
+## 7. Reticulum 1.6 and the field (late November 2026)
+
+- [x] Stump OS: a Raspberry Pi image, open hotspot, admin claimed on first
+      visit, signed in-place update (beta.87)
+- [x] Reticulum 1.6.1: path requests heard again, announce stamps (beta.85,
+      beta.86)
+- [x] Meter 1.5, and message times in Unix time on boards (beta.88)
+- [x] /admin shows the Stump's interfaces, two lines each (beta.89;
+      CyberForest `proposal-interface-names`)
+- [x] Entering over LoRa: one message on landing (beta.89), then one
+      packet, no greeting, nothing from before (beta.91)
+- [x] The door: Reticulum over UDP 4243 for the apps on a board's Wi-Fi
+      (beta.90)
+- [x] Stamps, all of them; hybrid or closed (beta.92)
+- [ ] On the bench: Stump OS on a real Pi, the door after 15 idle minutes,
+      the LoRa entry timed, stamps on a board (BENCH.md, 3e)
+- [ ] Billboard, DMs and files over LoRa reviewed against "just in time"
+- [ ] Quiet time used for small updates (counts and markers only, stopped
+      the moment the person acts)
+- [ ] The door or a TCP listener beside it: after LaBuche's memory and
+      socket readings
+- [ ] A per-app limit at the door
+- [ ] HTTPS for the Wi-Fi chat: on hold ("is it really necessary?")

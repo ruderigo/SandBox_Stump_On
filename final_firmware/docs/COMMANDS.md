@@ -5,7 +5,7 @@ directly from the running code — not paraphrased. Where a reply is
 shown, that is what the field will actually see, verified against the
 source on the date this document was written.
 
-**Source and released builds**: https://github.com/ruderigo/SandBox_Stump_On (earlier releases, up to 1.0.0-beta.48: https://github.com/ruderigo/LaBuche-Stump)
+**Source and every beta**: https://github.com/ruderigo/SandBox_Stump_On · **Stable releases** (betas promoted after running on real Stumps, files unchanged): https://github.com/ruderigo/LaBuche-Stump
 
 **Structure**: identity and access control first, since that's what
 needs the most thorough testing right now — the rest of the chat
@@ -410,9 +410,13 @@ in `rrc.py` exactly like `#main`, not created by any command, not
 dependent on `stumpid` being installed or active at all.
 
 **A mesh/LoRa peer's first message lands them in `#lora-mesh` by default,**
-and the node tells them so: its first reply is `→ #lora-mesh` (or `→ #main`
-when redirected, below). The same happens after they go quiet past
-`MESH_PEER_TIMEOUT` and write again.
+and since 1.0.0-beta.91 the node doesn't say so: the app knows, and the
+line would cost a packet and its proof on the radio at every entry. It
+says `→ #main` (or the room they were in) only when it puts them in
+another room (redirected, below). A message with no text is "I'm here":
+it lands them and gets no answer. No greeting, and nothing said before
+they came. The same happens after they go quiet past `MESH_PEER_TIMEOUT`
+and write again.
 A web visitor can `/join lora-mesh` and `/join main` freely, with zero setup
 and zero auth friction under global `open` mode — this is core
 chat-bridge behavior, not an identity-plugin feature. Auth is layered
@@ -468,7 +472,7 @@ stays on its Stump.
 
 **Test matrix:**
 - [ ] Fresh, unconfigured node: `/rooms` shows both `#main` and `#lora-mesh`, with zero admin action taken
-- [ ] A mesh peer's first message lands them in `#lora-mesh`, and the first thing they receive is `→ #lora-mesh`
+- [ ] A mesh peer's first message lands them in `#lora-mesh` with no reply about it (beta.91); a message with no text gets no answer at all
 - [ ] A web user joins `#lora-mesh` and posts; the message survives and is visible via `/rooms`/polling
 - [ ] `/admin <pw> room lora-mesh minted`, then a new (unverified) mesh peer arrives → redirected to `#main`, receives `→ #main`, and a system message explains why
 - [ ] An unverified mesh peer sends `/join vip` (a `minted` room) → `⊘ #vip minted — …`, stays put

@@ -95,6 +95,7 @@ TESTS = [
     ("simple_pack", "assert", SIMPLE),
     ("meter_pack", "assert", METER),
     ("unix_ts", "assert", []),
+    ("admin_stamps", "assert", []),
     ("marcopolo_pack", "assert", MARCOPOLO),
     ("mods_room", "assert", []),
     ("default_lang", "assert", []),

@@ -91,9 +91,9 @@ rrc.NODE = {"name": "LaBuche", "lxmf": ADDR}
 
 # ── announcing: the timer and "Announce now" ────────────────────────
 s, ct, b = admin_page()
-check("/admin: the Announcing group, every 2 min, the button",
-      "Announcing" in b and "every 2 min" in b and "name='announce_min'" in b and "value='2'" in b
-      and "formaction='/admin/announce'" in b, b[-2000:] if "Announcing" not in b else "")
+check("/admin: announcing in On the air's Stamps and announcing card (beta.93), 2 min, the button",
+      "id='c-stamps'" in b and "Announcing" in b and "name='announce_min'" in b and "value='2'" in b
+      and "formaction='/admin/announce'" in b and "action='/admin/air'" in b, b[-2000:] if "Announcing" not in b else "")
 form = {"node_name": "LaBuche", "bot_name": "BarKeep", "greeting": "", "economy": "free", "auth_mode": "open",
         "f_chat": "1", "f_billboard": "1", "f_files": "1", "f_about": "1", "librarian": "1"}
 ch, bad = settings.parse_form(dict(form, announce_min="5"))

@@ -1351,8 +1351,6 @@ def _strict():
         return False
 
 
-# The greeting goes once per person since this Stump started, not at every
-# return after PEER_TIMEOUT (1.0.0-beta.89). LXMF hex -> when.
 def _room_now():
     """The id of the newest line said so far, in any room: a person whose
     mark is set to it is sent only what's said from now on."""
