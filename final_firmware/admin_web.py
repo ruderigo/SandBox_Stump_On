@@ -1803,6 +1803,48 @@ def _dur(ms, lang):
     return _ago(max(1, int(ms // 1000)), lang)
 
 
+def _refused_who(h):
+    """Who a refusal names, for people: a name heard in an announce, one of
+    this Stump's own destinations (a link to it), or the address."""
+    import billboard
+    if not h:
+        return "?"
+    b = bytes.fromhex(h)
+    try:
+        from urns import lxmf
+        r = lxmf.ROUTER[0]
+        n = r is not None and (r.peers.get(b) or {}).get("name")
+        if n:
+            return billboard._esc(n) + " &lt;" + h[:8] + "&gt;"
+    except Exception:
+        pass
+    try:
+        from urns.transport import Transport
+        for d in Transport.destinations:
+            if d.hash == b:
+                name = d.name
+                if d.identity is not None and name.endswith("." + d.identity.hexhash):
+                    name = name[:-len(d.identity.hexhash) - 1]
+                return billboard._esc(name) + " &lt;" + h[:8] + "&gt;"
+    except Exception:
+        pass
+    return "&lt;" + h[:8] + "&gt;"
+
+
+def _refused_lines(T, lang, refs):
+    """The gate's last refusals (1.0.0-beta.94): what, who, which way in,
+    how long ago -- one a line."""
+    import billboard
+    out = []
+    for r in refs:
+        line = T("admin_st_rf_" + r["what"], who=_refused_who(r["who"]))
+        if r["way"]:
+            line += " · " + T("admin_st_rf_way", way=billboard._esc(r["way"]))
+        line += " · " + T("admin_st_rf_ago", t=_ago(r["age_s"], lang))
+        out.append(line)
+    return "<br>".join(out)
+
+
 def _stamps_telemetry(T, lang):
     """What the stamps did since the Stump started, in words (1.0.0-beta.93):
     the announce stamps, those of path and link requests, what a closed
@@ -1839,7 +1881,11 @@ def _stamps_telemetry(T, lang):
     rows.append((T("admin_st_lr_h"), lr))
     if stamps.CLOSED[0]:
         rows.append((T("admin_st_refused_h"), T("admin_rns_stamps_refused", a=x["refused_announces"],
-                                                 p=x["refused_prs"], l=x["refused_lrs"])))
+                                                 p=x["refused_prs"], l=x["refused_lrs"])
+                     + " " + T("admin_st_refused_more", m=x["refused_msgs"], b=x["refused_lbs"])))
+        last = _refused_lines(T, lang, stamps.refusals()[:6])
+        if last:
+            rows.append((T("admin_st_refused_last_h"), last))
     try:
         from urns import lxmf
         r = lxmf.ROUTER[0] if lxmf.STAMPS[0] else None

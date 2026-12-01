@@ -1415,7 +1415,9 @@ def on_message(router, message):
         # so no key to check the signature with) could be anyone using
         # that address. An open node takes it, as LXMF clients do; a node
         # in hybrid or mandatory mode doesn't. (Forged signatures never
-        # get here: urns/lxmf.py drops them.)
+        # get here: urns/lxmf.py drops them. Nor, on a closed Stump, any
+        # message whose sender isn't known from a stamped announce: the
+        # gate, urns/lxmf.py gate_ok, 1.0.0-beta.94.)
         if not getattr(message, "signature_validated", True) and _strict():
             print("[rrc_mesh] ignored a message from %s: its sender can't be verified yet "
                   "(no announce heard), and this node isn't open" % dest_hash_hex[:8])
@@ -2650,6 +2652,12 @@ def _lb_in(data, packet):
             return
         ident = Identity.recall(src)
         if ident is None or not ident.validate(sig, _lb_signed(src, boot, seq, text, tag)):
+            return
+        # The gate (1.0.0-beta.94): closed, only a Stump known from a
+        # stamped announce, as for a message (urns/lxmf.py gate_ok).
+        from urns import stamps
+        if stamps.CLOSED[0] and not Identity.stamped(src):
+            stamps.refuse("broadcast", src, getattr(packet, "receiving_interface", None))
             return
         if tag == b"lb2":
             from urns import ztext, lxmf

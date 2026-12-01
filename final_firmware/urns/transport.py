@@ -1455,7 +1455,7 @@ class Transport:
             if len(Transport._pr_tags) > 32:
                 Transport._pr_tags.pop(0)
             if stamps.CLOSED[0] and not stamps.pr_ok(dest_hash, tag, ext):
-                stamps.stats["refused_prs"] += 1
+                stamps.refuse("path", dest_hash, getattr(packet, "receiving_interface", None))
                 if sl(LOG_DEBUG):
                     log("Path request for " + dest_hash.hex()[:8] + " without a stamp: dropped", LOG_DEBUG)
                 return

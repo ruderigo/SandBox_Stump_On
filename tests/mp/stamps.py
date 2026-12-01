@@ -299,8 +299,12 @@ lk = Link(mb, link_request(mb, pub, sig))
 check("... one with a stamped key is taken", found and lk.status != Link.CLOSED, lk.status)
 fresh = Destination(Identity(), Destination.IN, Destination.SINGLE, "nomadnetwork", "node")
 Link._recent_creations = []
-lk = Link(fresh, link_request(fresh, os.urandom(32), sig))
-check("... a destination that hasn't announced a cost yet (no stamp of its own) asks none", lk.status != Link.CLOSED)
+k2 = os.urandom(32)
+while stamps.lr_ok(fresh.hash, sig, k2, fresh.link_cost()):
+    k2 = os.urandom(32)
+lk = Link(fresh, link_request(fresh, k2, sig))
+check("... a destination without its own stamp yet asks its cost all the same (1.0.0-beta.94: it used to ask none, "
+      "and took any link until its stamp was made)", lk.status == Link.CLOSED)
 stamps.set_mode("hybrid")
 Link._recent_creations = []
 lk = Link(mb, link_request(mb, anykey, sig))

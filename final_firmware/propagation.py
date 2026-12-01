@@ -427,6 +427,11 @@ def _deliver_here(lxm, destination, to_mailbox):
     if message.unverified_reason == LXMessage.SIGNATURE_INVALID:
         print("[propagation] dropped a message whose signature doesn't match its sender")
         return
+    # The same gate as a message heard live (1.0.0-beta.94): this path went
+    # straight to the chat, around the router's checks.
+    from urns.lxmf import gate_ok
+    if not gate_ok(message):
+        return
     stats["local"] += 1
     if to_mailbox:
         _mailbox_inbox.append({"text": message.content_as_string() or "",

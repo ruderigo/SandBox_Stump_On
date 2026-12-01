@@ -9,6 +9,9 @@
 #                         request without one, and a link request to one
 #                         of its own destinations whose key doesn't carry
 #                         one. What Reticulum 1.6.2 is planned to do.
+#                         And since 1.0.0-beta.94 (the gate): a message
+#                         or a #lora-mesh broadcast whose sender isn't
+#                         known from a stamped announce.
 #
 # config.STAMPS ("hybrid" / "closed"): /admin -> Stump settings.
 #
@@ -45,7 +48,7 @@ LINK_COST_CAP_FP = 40 * 256
 
 CLOSED = [False]
 stats = {"pr_made": 0, "pr_tries": 0, "pr_ms": 0, "pr_dropped": 0, "lr_made": 0, "lr_tries": 0, "lr_missed": 0,
-         "refused_announces": 0, "refused_prs": 0, "refused_lrs": 0}
+         "refused_announces": 0, "refused_prs": 0, "refused_lrs": 0, "refused_msgs": 0, "refused_lbs": 0}
 
 _tab = [None]
 
@@ -56,6 +59,39 @@ def set_mode(mode):
 
 def mode():
     return "closed" if CLOSED[0] else "hybrid"
+
+
+# ── The gate's refusals (1.0.0-beta.94) ───────────────────────────────
+# Closed, every way in asks the same: LoRa, the chain, the apps' door,
+# AutoInterface, TCP. (The chain secret is checked on hellos only; after
+# that a packet is taken by its sender's address, which anyone on the
+# Wi-Fi can copy: so the chain is a door like the others.) What's refused
+# never reaches anything inside -- rrc, the packs, the BarKeep bot -- and
+# the last few are kept for /admin: what, from or to whom, by which way.
+REFUSED_KEEP = 12
+_STAT = {"announce": "refused_announces", "path": "refused_prs", "link": "refused_lrs",
+         "message": "refused_msgs", "broadcast": "refused_lbs"}
+_refused = []            # [when, what, who (16 bytes or None), way in]
+
+
+def refuse(what, who=None, iface=None):
+    """Counts a refusal and keeps it for /admin. `what`: announce, path,
+    link, message or broadcast; `who`: the destination it was from (or,
+    for a link, to); `iface`: the interface it came in on."""
+    k = _STAT.get(what)
+    if k:
+        stats[k] += 1
+    name = getattr(iface, "name", None) if iface is not None else None
+    _refused.append([time.time(), what, bytes(who) if who else None, name])
+    if len(_refused) > REFUSED_KEEP:
+        _refused.pop(0)
+
+
+def refusals():
+    """[{"what", "who" (hex or None), "way", "age_s"}], newest first."""
+    now = time.time()
+    return [{"what": r[1], "who": r[2].hex() if r[2] else None, "way": r[3], "age_s": max(0, int(now - r[0]))}
+            for r in reversed(_refused)]
 
 
 def _ms():

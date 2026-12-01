@@ -99,15 +99,19 @@ class Link:
         peer_sig_pub_bytes = packet.data[32:64]
 
         # Closed (urns/stamps.py): the peer's link key must be a stamp worth
-        # the cost this destination announced. Checked first: one SHA-256,
-        # before any key work. Not asked until an announce has carried the
-        # cost (the destination's own stamp isn't made yet): nobody could
-        # know to stamp for it.
+        # the cost of this destination. Checked first: one SHA-256, before
+        # any key work. Always asked (1.0.0-beta.94): it used to wait until
+        # an announce had carried the cost, so until the destination's own
+        # stamp was made (hours on a board) a closed Stump took any link --
+        # a pack on an older Stump linked straight in.
         from . import stamps
         if stamps.CLOSED[0]:
-            cost = getattr(destination, "_cost_announced", 0)
+            try:
+                cost = destination.link_cost()
+            except Exception:
+                cost = stamps.LR_COST_FP
             if cost and not stamps.lr_ok(destination.hash, peer_sig_pub_bytes, peer_pub_bytes, cost):
-                stamps.stats["refused_lrs"] += 1
+                stamps.refuse("link", destination.hash, getattr(packet, "receiving_interface", None))
                 if sl(LOG_DEBUG):
                     log("Link request without a stamp worth " + stamps.fp_str(cost) + ": refused", LOG_DEBUG)
                 self.status = Link.CLOSED
