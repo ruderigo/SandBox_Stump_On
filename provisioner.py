@@ -369,7 +369,7 @@ EXPECTED_FILE_HASHES = {
     "discovery.py": "6e7df8133b493d46",
     "docs/ARBORIST.md": "e74851e28c49612f",
     "docs/CHAIN.md": "ef67046589363f45",
-    "docs/CLIENT_QUICKSTART.md": "f69520762350ed45",
+    "docs/CLIENT_QUICKSTART.md": "f9dae9c76eab383b",
     "docs/COMMANDS.md": "db4e97f67afc3f96",
     "docs/ENGINEERING_NOTES.md": "fd0a74b25e799a26",
     "docs/FIELD_TEST.md": "95d0055658fa025f",
@@ -377,10 +377,10 @@ EXPECTED_FILE_HASHES = {
     "docs/HOME_BRANDING.md": "e1a1a9cf854dcdce",
     "docs/HTTPS_SETUP.md": "12cbbf2de7c38810",
     "docs/PACKS.md": "5a3e3957321a93a7",
-    "docs/PC.md": "4b3a452f5d632933",
+    "docs/PC.md": "6eeab0ec0b625de8",
     "docs/PI.md": "9e9711862e13f9d7",
     "docs/PLUGINS.md": "8085ca56b773b64a",
-    "example_node.py": "ba96d0d6782b861f",
+    "example_node.py": "d72597bc008e10b8",
     "features.py": "81e8af361c64a911",
     "fserv.py": "06b87b1d6fb95eb4",
     "fservbot/plugin.json": "12b3c544160411e3",
@@ -404,7 +404,7 @@ EXPECTED_FILE_HASHES = {
     "radio.py": "58d21d11c83e1807",
     "rooms.py": "7b0188b528a9084d",
     "rrc.py": "a58c5cd20d889c3c",
-    "rrc_mesh.py": "e29525170b6f6bd2",
+    "rrc_mesh.py": "40a1fd7ea5c01210",
     "rrc_ui.py": "bac6f49ea930a979",
     "settings.py": "32438f0730040da7",
     "store.py": "625ba090410222cf",
@@ -569,7 +569,7 @@ EXPECTED_FILE_HASHES = {
     "urns/crypto/x25519.py": "90154db88af8cbd3",
     "urns/destination.py": "7e588b4c0205dab9",
     "urns/dstamp.py": "d5b0389493f8535a",
-    "urns/identity.py": "0d9f256d0ecb266c",
+    "urns/identity.py": "90014369b3b9b150",
     "urns/interfaces/__init__.py": "b3b812bd66eeac2d",
     "urns/interfaces/auto.py": "2a0430083c701c00",
     "urns/interfaces/chain.py": "391e2dcfa3d13a74",
@@ -8739,7 +8739,7 @@ def setup_pc(folder=None, reconfigure=False):
         print("  " + run_cmd)
         r.note("Start it", run_cmd)
     # Its announce stamps, on every core here, right after it starts
-    # (1.0.0.b.96): Reticulum 1.6.2 doesn't hear a Stump until its
+    # (1.0.0-beta.96): Reticulum 1.6.2 doesn't hear a Stump until its
     # announces are stamped, and a computer Stump alone takes minutes.
     stamps_cmd = "python3 provisioner.py --stamp-announces %s" % folder
     if started:

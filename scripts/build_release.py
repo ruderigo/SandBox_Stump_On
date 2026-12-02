@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds a Stump release's files, reproducibly.
 
-    python3 scripts/build_release.py 1.0.0.b.96 dist/
+    python3 scripts/build_release.py 1.0.0-beta.96 dist/
 
 Writes to dist/:
 

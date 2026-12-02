@@ -23,7 +23,7 @@ _before = P.manifest_candidates(_fw2)
 check('manifest drops hidden files and folders', P.manifest_candidates(_fw2) == _before,
       sorted(set(P.manifest_candidates(_fw2)) - set(_before)))
 check('api', P.firmware_plugin_api(fw) == 4)
-check('the firmware zip is named with its release', re.match(r'^Stump-1\.0\.0\.b\.\d+\.zip$', P.firmware_zip_name(fw)) is not None
+check('the firmware zip is named with its release', re.match(r'^Stump-1\.0\.0-beta\.\d+\.zip$', P.firmware_zip_name(fw)) is not None
       and P._is_old_firmware_zip('Stump_Beta_A.zip', P.firmware_zip_name(fw)) and not P._is_old_firmware_zip(P.firmware_zip_name(fw), P.firmware_zip_name(fw)), P.firmware_zip_name(fw))
 check('core manifest current', P._check_local_files_current(fw.resolve()) == [], P._check_local_files_current(fw.resolve()))
 for n in ('fservbot', 'stumpid'):

@@ -1,15 +1,15 @@
 # Changelog
 
-## 1.0.0.b.96
-**A new shape for release numbers: `1.0.0.b.96`, tag `v1.0.0.b.96`.** Asked by Rodrigo (2 Dec 2026). Releases before it keep their names (`1.0.0-beta.94`, tag `v1.0.0-beta.94`).
+## 1.0.0-beta.96
+**Two names for a release: `1.0.0-beta.96` here, `1.0.0.b.96` on LaBuche-Stump.** Asked by Rodrigo (2 Dec 2026): in the sandbox a beta keeps its `-beta`; promoted to stable it reads `1.0.0.b.96`, the `b` naming the beta build that made it to stable. The Release workflow refuses the other repository's name. LaBuche-Stump's older releases were renamed by hand (b.1 to b.88).
 - **What reads a release takes both shapes,** so Stumps, apps and tools of either side keep understanding each other:
   - the Stump OS updater (`pi/stump_update.py`), which picks the newest release;
   - the chain's check of a beacon's release (`rrc_mesh._says_chain`);
   - FireFly Android from 0.7.1, and the handheld Provisioner (their own pull requests).
 - **A Stump OS updater from before this release can't read the new shape:** a Pi set up from beta.87 to beta.95 stops seeing new releases. It needs one update by hand. (No Pi runs Stump OS yet, as far as the bench goes.)
-- **FireFly Android before 0.7.1** can't read the new shape either: with a Stump on 1.0.0.b.96 it shows "Verify me" over LoRa again. Updating the app fixes it.
+- **FireFly Android before 0.7.1** can't read the new shape either: with a stable Stump (1.0.0.b.N) it shows "Verify me" over LoRa again. Updating the app fixes it.
 - An older Stump hearing a new one reads it right (it takes a release it can't number as 1.0.0 or later).
-- The release workflow publishes a beta as a pre-release here (it looked for a `-`), and **always a full release on LaBuche-Stump**: there the `b` names the beta build that made it to stable (Rodrigo). Until now LaBuche's releases came out as pre-releases, by the same rule.
+- The release workflow publishes a beta as a pre-release here, and **always a full release on LaBuche-Stump**: there the `b` names the beta build that made it to stable (Rodrigo). Until now LaBuche's releases came out as pre-releases, by the same rule.
 - Docs: `docs/RELEASE.md` (making a release, the format), `docs/CLIENT_QUICKSTART.md` (read both shapes).
 
 **Reticulum 1.6.2 is out (2 Dec) and refuses announces without a stamp.** A Stump is heard by it only once its announces are stamped. Beta.95 made a new board's stamps on the computer; now a computer Stump's too.
