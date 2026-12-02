@@ -1011,6 +1011,14 @@ class LXMRouter:
         def on_established(link):
             deliver_on(link, owns_link=True)
 
+        # Closed, no link to a node not known from a stamped announce
+        # (1.0.0-beta.95): its key may be one remembered from hybrid.
+        from . import stamps
+        if not stamps.call_ok(message.destination_hash):
+            message.state = LXMessage.FAILED
+            log("LXMF DIRECT to " + message.destination_hash.hex()[:8] + " not sent: closed, and it isn't known from a stamped announce", LOG_NOTICE)
+            return
+
         def on_closed(link):
             if message.state < LXMessage.SENT:
                 if self._retry_direct(message, destination):

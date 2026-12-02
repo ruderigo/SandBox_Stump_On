@@ -310,6 +310,34 @@ Link._recent_creations = []
 lk = Link(mb, link_request(mb, anykey, sig))
 check("hybrid: any link request is taken", lk.status != Link.CLOSED)
 
+# Every destination it announces, listed from the start (1.0.0-beta.95):
+# a pack's door is listed before its first announce, so a flasher can make
+# all the stamps right after the first start.
+import json
+door = Destination(Identity(), Destination.IN, Destination.SINGLE, "bavard", "bot")   # never announced
+out = Destination(Identity(), Destination.OUT, Destination.SINGLE, "lxmf", "delivery")
+check("(the door hasn't announced: not listed yet)", door.hash.hex() not in dstamp._wanted)
+added = dstamp.want_all()
+check("want_all: a destination that hasn't announced yet is listed", door.hash.hex() in dstamp._wanted and added >= 1, added)
+check("... with its stamp material", dstamp._wanted[door.hash.hex()] == dstamp.material(door))
+check("... an outgoing one (another node's) and a plain one aren't",
+      out.hash.hex() not in dstamp._wanted and not any(d.hash.hex() in dstamp._wanted for d in Transport.destinations
+                                                       if d.type == Destination.PLAIN))
+with open(tmp + "/" + dstamp.WANTED_FILE) as f:
+    check("... and the list on flash has it, for Arborist and the Provisioner", door.hash.hex() in json.load(f))
+check("want_all again: nothing new, nothing written", dstamp.want_all() == 0)
+held = dstamp._dir[0]
+dstamp._dir[0] = None
+d2 = Destination(Identity(), Destination.IN, Destination.SINGLE, "tavern", "room")
+dstamp.want_all()
+dstamp._dir[0] = held
+d3 = Destination(Identity(), Destination.IN, Destination.SINGLE, "simple", "door")
+dstamp.want_all()
+with open(tmp + "/" + dstamp.WANTED_FILE) as f:
+    listed = json.load(f)
+check("one listed before the folder was known is still written once it is",
+      d2.hash.hex() in listed and d3.hash.hex() in listed, sorted(listed))
+
 for f in (dstamp.STAMPS_FILE, dstamp.WANTED_FILE):
     try:
         os.remove(tmp + "/" + f)

@@ -237,6 +237,17 @@ The same as the Provisioner:
 - *Settings* checks that the `config.py` it saves over is the one it
   read (another board, or a change since: read again)
 - `machine.reset()`
+- **its announce stamps** (since 1.0.0-beta.95): a new Stump is let start
+  once (it makes its identity, and within seconds says
+  `[stamps] N destination(s) to announce` and lists them in
+  `rns/stamps_wanted.json`), then stopped; each missing stamp is found on
+  the computer, one Web Worker per core (plain JavaScript SHA-256, the
+  material's first 64 bytes hashed once: about 2.6 million tries a
+  second per core, so seconds for a 25-bit stamp where a board takes
+  hours), checked, written to `rns/stamps.json`, and the Stump restarted
+  to be listened to as before. An update makes the ones still missing
+  from the list the board already has. Any trouble, or no list within a
+  minute: said in the log, and the Stump makes them itself as before.
 
 The **radio settings** are CAM-side (the RNode ships host-controlled): the
 form writes them with the firmware's own `radio.save()` to `/radio.json`,

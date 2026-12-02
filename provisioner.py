@@ -358,7 +358,7 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 #    for f in sorted(Path('final_firmware').rglob('*')) if f.is_file()]"
 EXPECTED_FILE_HASHES = {
     "_sd_web/billboard.txt": "e3b0c44298fc1c14",
-    "admin_web.py": "47d512817fb64d3a",
+    "admin_web.py": "5d8cf1893b1d0dbf",
     "announcer.py": "555c52b729947a67",
     "barkeep.py": "5be2f5d5c85e3c16",
     "billboard.py": "73e95795f9430ea5",
@@ -368,7 +368,7 @@ EXPECTED_FILE_HASHES = {
     "config.py": "2365bf3900004700",
     "conn.py": "b17cf4fb4f80fbbf",
     "discovery.py": "6e7df8133b493d46",
-    "docs/ARBORIST.md": "6974376de39c17e5",
+    "docs/ARBORIST.md": "e74851e28c49612f",
     "docs/CHAIN.md": "ef67046589363f45",
     "docs/CLIENT_QUICKSTART.md": "84663063b311dca6",
     "docs/COMMANDS.md": "db4e97f67afc3f96",
@@ -381,12 +381,12 @@ EXPECTED_FILE_HASHES = {
     "docs/PC.md": "f69ee3ab060f9745",
     "docs/PI.md": "960da8e607cc358a",
     "docs/PLUGINS.md": "8085ca56b773b64a",
-    "example_node.py": "dee2e7e0c2a9b00c",
+    "example_node.py": "ca6cdebe4b67e7c5",
     "features.py": "81e8af361c64a911",
     "fserv.py": "06b87b1d6fb95eb4",
     "fservbot/plugin.json": "12b3c544160411e3",
     "guard.py": "526fac7536abfe7f",
-    "i18n.py": "78aca89ec255440e",
+    "i18n.py": "76c9e57f7d61072a",
     "keepalive.py": "482058c9e1eb17fa",
     "layout.py": "48b030ed144b50fd",
     "lib/bz2_fast_xtensawin.mpy": "ac55d9eda2126432",
@@ -398,7 +398,7 @@ EXPECTED_FILE_HASHES = {
     "node_common.py": "6a9a79f350b98871",
     "peripherals/__init__.py": "d2bdac4de6de79de",
     "peripherals/adc_reader.py": "50a393bfa61641d4",
-    "plugins.py": "4530dcbf0b187179",
+    "plugins.py": "4dd203e79ad1e1ea",
     "profiles.py": "b11d21c24fe0659d",
     "propagation.py": "31e4ef1610f3a74a",
     "qr.py": "7f8550209d5f6abd",
@@ -568,8 +568,8 @@ EXPECTED_FILE_HASHES = {
     "urns/crypto/sha512.py": "80ac504ccc9ac829",
     "urns/crypto/token.py": "44320e140e635436",
     "urns/crypto/x25519.py": "90154db88af8cbd3",
-    "urns/destination.py": "6b356e95fd5c22ac",
-    "urns/dstamp.py": "f9605c29c7058fde",
+    "urns/destination.py": "7e588b4c0205dab9",
+    "urns/dstamp.py": "d5b0389493f8535a",
     "urns/identity.py": "16a79e48ca793546",
     "urns/interfaces/__init__.py": "b3b812bd66eeac2d",
     "urns/interfaces/auto.py": "2a0430083c701c00",
@@ -583,14 +583,14 @@ EXPECTED_FILE_HASHES = {
     "urns/interfaces/tcp.py": "a29d90caa017764a",
     "urns/interfaces/udp.py": "3710caa38c1d33ae",
     "urns/interfaces/wifi_serial.py": "c4ddb9f873a1753b",
-    "urns/link.py": "87d323b113947a8d",
+    "urns/link.py": "3fdf293f46f848c8",
     "urns/log.py": "4b5576693991c7a6",
-    "urns/lxmf.py": "3120eafb884a4d45",
+    "urns/lxmf.py": "1a5c151b64640dd9",
     "urns/mem.py": "58dc4fbef9aec87c",
     "urns/packet.py": "566baec01a0eeea0",
     "urns/resource.py": "74cbcfed93e6991c",
     "urns/reticulum.py": "17c58bab885611b2",
-    "urns/stamps.py": "0246ada354ed5888",
+    "urns/stamps.py": "dde5a66bd078c629",
     "urns/stamptab.py": "dd4a02eaed6236c4",
     "urns/transport.py": "8dff8f57388bf19f",
     "urns/umsgpack.py": "b1616a439fa0e915",
@@ -2409,6 +2409,33 @@ def stamp_announces(target):
             return False
     print(green("Done.") + " The Stump takes them within a minute and announces stamped.")
     return True
+
+
+def stamp_new_board(port, waits=(20, 25, 30), sleep=None):
+    """A new board Stump's announce stamps, made here right after it has
+    started once (1.0.0-beta.95): it lists what it announces within seconds
+    of starting (urns/dstamp.py want_all); reading that list stops it, so
+    each try that finds none restarts it and waits again. Then the stamps
+    worked out on every core (stamp_announces) and the board restarted with
+    them. -> (listed, ok), or None when it never listed (it makes them
+    itself, slowly)."""
+    sleep = sleep or time.sleep
+    wanted = {}
+    for i, w in enumerate((0,) + tuple(waits)):
+        if w:
+            print("It hasn't listed what it announces yet: restarting it, then %d s..." % w)
+            run(["mpremote", "connect", str(port), "reset"], timeout=15)
+            sleep(w)
+        _, _, wanted, _ = _stamps_files(port)
+        if wanted:
+            break
+    if not wanted:
+        print(yellow("It didn't list what it announces: it makes its announce stamps itself (slowly), or run later:")
+              + " python3 provisioner.py --stamp-announces %s" % port)
+        return None
+    ok = stamp_announces(port)
+    run(["mpremote", "connect", str(port), "reset"], timeout=15)
+    return len(wanted), ok
 
 
 def _wrap(text, width):
@@ -6975,6 +7002,15 @@ def _cam_after_board(r, port, app_dir):
         else:
             print("No address yet: that's normal right after an upload. Power-cycle the")
             print("board, wait a few seconds, then: python3 provisioner.py --get-ip %s" % port)
+        # Its announce stamps, made here on every core (1.0.0-beta.95): a
+        # board takes hours; Stumps set to closed hear it only once stamped.
+        if flashed or not flash:
+            banner("Its announce stamps")
+            st = stamp_new_board(port)
+            if st:
+                r.note("Announce stamps", "%d, made here" % st[0] if st[1] else red("not all made: --stamp-announces %s" % port))
+            else:
+                r.note("Announce stamps", "made by the board itself (slowly)")
         chain = profile.get("chain") or {}
         if chain.get("enabled"):
             r.note("Chain", "first Stump" if not chain.get("uplink_ssid") else

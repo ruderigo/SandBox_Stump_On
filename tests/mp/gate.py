@@ -135,6 +135,82 @@ Link._recent_creations = []
 lk = Link(pack, link_request(pack, anykey, sig, AIR))
 check("hybrid: any link, as before", lk.status != Link.CLOSED)
 
+# ── 1b. A change of the Stump's security leaves no rights behind ──────
+# (1.0.0-beta.95.) On the bench, 2 Dec: the Bavard duet linked while the
+# S3 was hybrid kept going for hours after it was set to closed -- the gate
+# only looked at new links. Now going closed closes every link that
+# wouldn't pass it, and while closed the Stump calls no node it knows only
+# from hybrid.
+from urns.link import OutgoingLink
+hybrid_link = lk                                      # came in unstamped while hybrid
+check("(a link that came in while hybrid remembers it wasn't stamped)", lk.stamp_ok is False)
+Link._recent_creations = []
+good_link = Link(pack, link_request(pack, pub, sig, AIR))
+check("(... and one whose key was stamped for the closed cost remembers that)", good_link.stamp_ok is True)
+for l in (hybrid_link, good_link):
+    l.status = Link.ACTIVE
+    if l not in Transport.active_links:
+        Transport.active_links.append(l)
+old_peer, old_d = node("bavard", "bot")               # its announce heard while hybrid, unstamped
+stamps.set_mode("hybrid")
+Identity.validate_announce(announce_of(old_d, stamped=False))
+new_peer, new_d = node("bavard", "bot")
+Identity.validate_announce(announce_of(new_d))
+
+
+def outgoing(to):
+    o = object.__new__(OutgoingLink)
+    o.status, o.link_id, o.pending_requests = OutgoingLink.PENDING, os.urandom(16), {}
+    o.destination = Destination(to.identity, Destination.OUT, Destination.SINGLE, "bavard", "bot")
+    o._channel, o.incoming_resources, o.outgoing_resources = None, [], []
+    o.closed = []
+    o.closed_callback = lambda link: o.closed.append(1)
+    Transport.pending_links.append(o)
+    return o
+
+
+call_old, call_new = outgoing(old_d), outgoing(new_d)
+told = []
+hybrid_link.send = lambda data, context=0: told.append((bytes(data), context))   # (this harness has no AES)
+stamps.set_mode("closed")
+check("going closed: the link that came in unstamped while hybrid is closed (the duet that went on)",
+      hybrid_link.status == Link.CLOSED, hybrid_link.status)
+check("... the other side told (a link close sent on it)", told == [(hybrid_link.link_id, const.CTX_LINKCLOSE)], told)
+check("... one that came in stamped for the cost stays open", good_link.status == Link.ACTIVE, good_link.status)
+check("... a call this Stump made to a node known only from hybrid is closed (its pack told)",
+      call_old.status == OutgoingLink.CLOSED and call_old.closed == [1])
+check("... one to a node known from a stamped announce stays", call_new.status != OutgoingLink.CLOSED)
+check("... each closed one named for /admin", [x["what"] for x in stamps.refusals()[:2]] == ["link closed", "link closed"],
+      stamps.refusals()[:3])
+check("... and counted", stamps.stats["closed_links"] == 2, stamps.stats["closed_links"])
+n0 = stamps.stats["refused_calls"]
+check("closed: calling a node known only from hybrid isn't allowed", not stamps.call_ok(old_d.hash)
+      and stamps.stats["refused_calls"] == n0 + 1 and stamps.refusals()[0]["what"] == "call")
+check("... one known from a stamped announce is", stamps.call_ok(new_d.hash))
+stamps.set_mode("hybrid")
+check("hybrid: any call", stamps.call_ok(old_d.hash))
+stamps.set_mode("hybrid")
+n0 = stamps.stats["closed_links"]
+stamps.set_mode("hybrid")
+check("set to hybrid again (no change of security upward): nothing closed", stamps.stats["closed_links"] == n0)
+# A pack's call (Api.connect) to a node known only from hybrid, closed: refused, the pack told.
+import plugins
+plugins._net[0] = me
+stamps.set_mode("closed")
+calls = []
+_ep = Transport.ensure_path
+Transport.ensure_path = lambda h, go, on_timeout=None: go()
+rem = plugins.Remote("bavard", old_d.hash.hex(), "bavard", ("bot",), False)
+rem.on_close(lambda: calls.append("closed"))
+rem.request("/hello", b"", lambda resp: calls.append(resp))
+check("closed: a pack's call to a node known only from hybrid isn't made; its request fails and it's told",
+      rem.link is None and None in calls and "closed" in calls, (rem.link, calls))
+Transport.ensure_path = _ep
+for x in (call_old, call_new):
+    if x in Transport.pending_links:
+        Transport.pending_links.remove(x)
+stamps.set_mode("hybrid")
+
 
 # ── 2. Messages: only from a sender known from a stamped announce ─────
 got = []
