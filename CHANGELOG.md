@@ -5,9 +5,9 @@
 - **What reads a release takes both shapes,** so Stumps, apps and tools of either side keep understanding each other:
   - the Stump OS updater (`pi/stump_update.py`), which picks the newest release;
   - the chain's check of a beacon's release (`rrc_mesh._says_chain`);
-  - FireFly Android from 0.6.9, and the handheld Provisioner (their own pull requests).
+  - FireFly Android from 0.7.1, and the handheld Provisioner (their own pull requests).
 - **A Stump OS updater from before this release can't read the new shape:** a Pi set up from beta.87 to beta.95 stops seeing new releases. It needs one update by hand. (No Pi runs Stump OS yet, as far as the bench goes.)
-- **FireFly Android before 0.6.9** can't read the new shape either: with a Stump on 1.0.0.b.96 it shows "Verify me" over LoRa again. Updating the app fixes it.
+- **FireFly Android before 0.7.1** can't read the new shape either: with a Stump on 1.0.0.b.96 it shows "Verify me" over LoRa again. Updating the app fixes it.
 - An older Stump hearing a new one reads it right (it takes a release it can't number as 1.0.0 or later).
 - The release workflow still publishes a beta as a pre-release (it looked for a `-`).
 - Docs: `docs/RELEASE.md` (making a release, the format), `docs/CLIENT_QUICKSTART.md` (read both shapes).

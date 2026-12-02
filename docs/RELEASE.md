@@ -58,7 +58,7 @@ pre-release.
 **The version format** (from 2 Dec 2026): `1.0.0.b.96`, tag `v1.0.0.b.96`.
 Releases before it read `1.0.0-beta.95` and keep their tags. Everything
 that reads a release takes both: the Stump OS updater, the chain's
-beacon check, FireFly Android (0.6.9 on). A version with no beta number
+beacon check, FireFly Android (0.7.1 on). A version with no beta number
 (`1.0.0`) comes after every beta.
 
 ## Stable releases: promoting a beta to LaBuche-Stump

@@ -357,7 +357,6 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 #   [print(f'    {str(f.relative_to(\"final_firmware\"))!r}: {hashlib.sha256(f.read_bytes()).hexdigest()[:16]!r},')
 #    for f in sorted(Path('final_firmware').rglob('*')) if f.is_file()]"
 EXPECTED_FILE_HASHES = {
-    "_sd_web/billboard.txt": "e3b0c44298fc1c14",
     "admin_web.py": "47d512817fb64d3a",
     "announcer.py": "555c52b729947a67",
     "barkeep.py": "5be2f5d5c85e3c16",
@@ -648,6 +647,7 @@ STUMP_APP_FILES = [f for f in EXPECTED_FILE_HASHES.keys() if _belongs_on_board(f
 # when it leaves the manifest; a file dropped from a built-in plugin is
 # added by hand.
 RETIRED_FILES = (
+    "_sd_web/billboard.txt",
     "flasher_ui.py",
     "lib/ed25519_fast_xtensawin.mpy",
 )
