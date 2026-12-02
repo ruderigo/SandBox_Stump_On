@@ -909,7 +909,7 @@ all three, always:
 
 | Stamp | When | Cost |
 |---|---|---|
-| Announce | Once per destination, then kept. A board works on it between everything else; `python3 provisioner.py --stamp-announces` makes them on a computer in seconds | 25 |
+| Announce | Once per destination, then kept. A board works on it between everything else; Arborist and the Provisioner make them on the computer right after a new Stump's first start (since beta.95: the Stump lists every destination it announces within seconds of starting), or `python3 provisioner.py --stamp-announces` any time | 25 |
 | Path request | Every request; it waits for its stamp (some seconds on a board) | 15.8 |
 | Link request | To a destination that announces a cost; the link's key is the stamp. Past 2 s on a board (6 on a computer) it goes unstamped, and the log says so | 3.25 for an LXMF mailbox; 12.5 otherwise |
 
