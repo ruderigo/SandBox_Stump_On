@@ -1110,6 +1110,12 @@ class Remote:
             if ident is None:
                 fail()
                 return
+            # Closed, a pack calls only a node known from a stamped announce
+            # (1.0.0-beta.95): a key remembered from hybrid isn't enough.
+            from urns import stamps
+            if not stamps.call_ok(h):
+                fail()
+                return
             dest = Destination(ident, Destination.OUT, Destination.SINGLE, r.app, *r.aspects)
 
             def up(link):

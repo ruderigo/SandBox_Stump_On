@@ -48,13 +48,72 @@ LINK_COST_CAP_FP = 40 * 256
 
 CLOSED = [False]
 stats = {"pr_made": 0, "pr_tries": 0, "pr_ms": 0, "pr_dropped": 0, "lr_made": 0, "lr_tries": 0, "lr_missed": 0,
-         "refused_announces": 0, "refused_prs": 0, "refused_lrs": 0, "refused_msgs": 0, "refused_lbs": 0}
+         "refused_announces": 0, "refused_prs": 0, "refused_lrs": 0, "refused_msgs": 0, "refused_lbs": 0,
+         "closed_links": 0, "refused_calls": 0}
 
 _tab = [None]
 
 
 def set_mode(mode):
+    """hybrid or closed. Going closed takes back what hybrid let in
+    (1.0.0-beta.95): a change of the Stump's security leaves no rights
+    behind -- every open link that wouldn't pass the gate now is closed."""
+    was = CLOSED[0]
     CLOSED[0] = (mode == "closed")
+    if CLOSED[0] and not was:
+        close_unstamped_links()
+
+
+def call_ok(dest_hash):
+    """Closed, this Stump calls (opens a link to) only a node known from a
+    stamped announce: one remembered from while it was hybrid isn't."""
+    if not CLOSED[0]:
+        return True
+    from .identity import Identity
+    if Identity.stamped(dest_hash):
+        return True
+    refuse("call", dest_hash)
+    return False
+
+
+def close_unstamped_links():
+    """Every link that wouldn't pass the gate now, closed: one that came in
+    with a key not stamped for its destination's cost (each link remembers,
+    Link.stamp_ok), and one this Stump opened to a node not known from a
+    stamped announce. The other side is told (a link close). -> how many."""
+    try:
+        from .transport import Transport
+        from .identity import Identity
+        from . import const
+    except Exception:
+        return 0
+    n = 0
+    for l in list(Transport.active_links) + list(Transport.pending_links):
+        try:
+            if getattr(l, "status", 2) == 2:
+                continue
+            d = getattr(l, "destination", None)
+            who = d.hash if d is not None else None
+            if hasattr(l, "validate_proof"):            # one this Stump opened
+                if who is not None and Identity.stamped(who):
+                    continue
+                l.teardown()                             # sends the link close when it was up
+                iface = None
+            else:
+                if getattr(l, "stamp_ok", False):
+                    continue
+                iface = getattr(l, "attached_interface", None)
+                if l.status == 1:
+                    try:
+                        l.send(l.link_id, const.CTX_LINKCLOSE)
+                    except Exception:
+                        pass
+                l.teardown()
+            refuse("link closed", who, iface)
+            n += 1
+        except Exception:
+            pass
+    return n
 
 
 def mode():
@@ -70,6 +129,7 @@ def mode():
 # the last few are kept for /admin: what, from or to whom, by which way.
 REFUSED_KEEP = 12
 _STAT = {"announce": "refused_announces", "path": "refused_prs", "link": "refused_lrs",
+         "link closed": "closed_links", "call": "refused_calls",
          "message": "refused_msgs", "broadcast": "refused_lbs"}
 _refused = []            # [when, what, who (16 bytes or None), way in]
 

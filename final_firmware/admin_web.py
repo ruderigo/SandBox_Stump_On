@@ -1837,7 +1837,7 @@ def _refused_lines(T, lang, refs):
     import billboard
     out = []
     for r in refs:
-        line = T("admin_st_rf_" + r["what"], who=_refused_who(r["who"]))
+        line = T("admin_st_rf_" + r["what"].replace(" ", "_"), who=_refused_who(r["who"]))
         if r["way"]:
             line += " · " + T("admin_st_rf_way", way=billboard._esc(r["way"]))
         line += " · " + T("admin_st_rf_ago", t=_ago(r["age_s"], lang))
@@ -1882,7 +1882,9 @@ def _stamps_telemetry(T, lang):
     if stamps.CLOSED[0]:
         rows.append((T("admin_st_refused_h"), T("admin_rns_stamps_refused", a=x["refused_announces"],
                                                  p=x["refused_prs"], l=x["refused_lrs"])
-                     + " " + T("admin_st_refused_more", m=x["refused_msgs"], b=x["refused_lbs"])))
+                     + " " + T("admin_st_refused_more", m=x["refused_msgs"], b=x["refused_lbs"])
+                     + (" " + T("admin_st_refused_links", c=x["closed_links"], o=x["refused_calls"])
+                        if x["closed_links"] or x["refused_calls"] else "")))
         last = _refused_lines(T, lang, stamps.refusals()[:6])
         if last:
             rows.append((T("admin_st_refused_last_h"), last))

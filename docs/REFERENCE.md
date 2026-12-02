@@ -937,6 +937,12 @@ stamps above:
   hybrid, or read from a `known_destinations.json` older than beta.94,
   don't count until their next stamped announce.
 
+- going closed (since beta.95) closes every open link that wouldn't pass
+  the gate now (one that came in with a key not stamped for its
+  destination's closed cost, one this Stump opened to a node not known from
+  a stamped announce); while closed, it calls no node it knows only from
+  hybrid. A change of security leaves no rights behind.
+
 `/admin` lists the last refusals: what, from or to whom, by which way in.
 Hybrid is unchanged: an unverifiable message is taken as chat only when
 the Wi-Fi access mode is open.

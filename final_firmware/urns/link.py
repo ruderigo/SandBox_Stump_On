@@ -104,13 +104,16 @@ class Link:
         # an announce had carried the cost, so until the destination's own
         # stamp was made (hours on a board) a closed Stump took any link --
         # a pack on an older Stump linked straight in.
+        # Whether it is, remembered whatever the mode (1.0.0-beta.95): going
+        # closed later closes the links that weren't (stamps.set_mode).
         from . import stamps
+        try:
+            cost = destination.closed_link_cost()
+        except Exception:
+            cost = stamps.LR_COST_FP
+        self.stamp_ok = not cost or stamps.lr_ok(destination.hash, peer_sig_pub_bytes, peer_pub_bytes, cost)
         if stamps.CLOSED[0]:
-            try:
-                cost = destination.link_cost()
-            except Exception:
-                cost = stamps.LR_COST_FP
-            if cost and not stamps.lr_ok(destination.hash, peer_sig_pub_bytes, peer_pub_bytes, cost):
+            if not self.stamp_ok:
                 stamps.refuse("link", destination.hash, getattr(packet, "receiving_interface", None))
                 if sl(LOG_DEBUG):
                     log("Link request without a stamp worth " + stamps.fp_str(cost) + ": refused", LOG_DEBUG)
