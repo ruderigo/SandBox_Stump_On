@@ -142,7 +142,7 @@ async function run(name, root, simArgs, fill, keep, pageFile, chip) {
     await page.click("nav button[data-tab=check]");
     check("Check: its button", await page.isVisible("#chk-go"));
     const ver = await page.textContent(".sub");
-    check("the page names its release", /Stump 1\.0\.0-\S+/.test(ver), ver);
+    check("the page names its release", /Stump 1\.0\.0[-.]\S+/.test(ver), ver);     // 1.0.0.b.96 on, 1.0.0-beta.N before
     await page.click("nav button[data-tab=make]");
     await page.check("input[name=mode][value=new]");
     await page.check("input[name=f-radio][value=none]");
