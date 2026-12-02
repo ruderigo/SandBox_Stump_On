@@ -101,7 +101,7 @@ keep everything.
 (double-click, in the Stump folder; see *Turning it off and on*);
 started by hand, Ctrl+C and run the same command again.
 
-**Its announce stamps** (since 1.0.0.b.96). Reticulum 1.6.2 and later
+**Its announce stamps** (since 1.0.0-beta.96). Reticulum 1.6.2 and later
 hear a Stump only once its announces carry a stamp, a proof of work made
 once per destination and kept. When the setup starts the Stump, it makes
 them right away on every core of the computer (about 40 s for four on a

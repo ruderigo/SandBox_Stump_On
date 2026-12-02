@@ -2244,7 +2244,7 @@ def _same_chain_id(h):
 def _says_chain(release):
     """A beacon from this release says its chain whenever it's in one
     ("ch", 1.0.0-beta.63): without it, it's in none. A release reads
-    1.0.0.b.N from 1.0.0.b.96, 1.0.0-beta.N before."""
+    1.0.0-beta.N from the sandbox, 1.0.0.b.N on LaBuche-Stump (stable)."""
     r = str(release or "")
     for mark in ("-beta.", ".b."):
         if mark in r:

@@ -144,7 +144,7 @@ try:
     node = RNS.Destination.hash(stump_id, "nomadnetwork", "node")
 
     # Its announce stamps, made here as the Provisioner does after setting up
-    # a computer Stump (1.0.0.b.96): Reticulum 1.6.2 hears a Stump only once
+    # a computer Stump (1.0.0-beta.96): Reticulum 1.6.2 hears a Stump only once
     # its announces are stamped. The Stump takes them within a minute.
     check("its announce stamps made here (provisioner --stamp-announces)", P.stamp_announces(folder, wait=30))
 

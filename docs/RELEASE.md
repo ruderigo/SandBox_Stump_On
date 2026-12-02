@@ -38,16 +38,16 @@ gives byte-identical files: same `SHA256SUMS`. (The release zip carries
 ## Making a release
 
 1. Set `STUMP_RELEASE` in `final_firmware/example_node.py` (e.g.
-   `1.0.0.b.96`). Changing any firmware file means rebuilding the
+   `1.0.0-beta.96`). Changing any firmware file means rebuilding the
    Provisioner's manifest (`tests/README.md`).
-2. Add a `## 1.0.0.b.96` section at the top of `CHANGELOG.md`: it
+2. Add a `## 1.0.0-beta.96` section at the top of `CHANGELOG.md`: it
    becomes the release notes.
 3. `python3 tests/run.py` passes.
 4. Commit, then tag and push:
 
    ```
-   git tag -a v1.0.0.b.96 -m "Stump 1.0.0.b.96"     # or -s to sign the tag with your GPG/SSH key
-   git push origin main v1.0.0.b.96
+   git tag -a v1.0.0-beta.96 -m "Stump 1.0.0-beta.96"     # or -s to sign the tag with your GPG/SSH key
+   git push origin main v1.0.0-beta.96
    ```
 
 The **Release** workflow refuses a tag that doesn't match
@@ -56,25 +56,30 @@ builds the files, signs, attests and publishes. A beta is published as a
 pre-release here. On LaBuche-Stump every release is a full release: there
 the `b` names the beta build that made it to stable.
 
-**The version format** (from 2 Dec 2026): `1.0.0.b.96`, tag `v1.0.0.b.96`.
-Releases before it read `1.0.0-beta.95` and keep their tags. Everything
-that reads a release takes both: the Stump OS updater, the chain's
+**The release names** (from 2 Dec 2026): in the sandbox a release reads
+`1.0.0-beta.96`, tag `v1.0.0-beta.96`. On LaBuche-Stump the same beta reads
+`1.0.0.b.96`, tag `v1.0.0.b.96`: the `b` names the beta build that made it
+to stable. The Release workflow refuses the other repository's name.
+Everything that reads a release takes both: the Stump OS updater, the chain's
 beacon check, FireFly Android (0.7.1 on). A version with no beta number
 (`1.0.0`) comes after every beta.
 
 ## Stable releases: promoting a beta to LaBuche-Stump
 
 [LaBuche-Stump](https://github.com/ruderigo/LaBuche-Stump) holds the stable
-releases. A beta goes there once it has run on real Stumps; its files go
-unchanged, so a stable release is byte for byte the beta it came from.
+releases. A beta goes there once it has run on real Stumps. Its files go
+over unchanged but for its name: a stable release is the beta it came from,
+`STUMP_RELEASE` aside.
 
-1. Pick the sandbox tag, e.g. `v1.0.0-beta.88` (commit `3c8e0c4`).
+1. Pick the sandbox tag, e.g. `v1.0.0-beta.96`.
 2. On LaBuche-Stump's `main`, one commit whose files are exactly that
-   commit's: message `Stump 1.0.0-beta.88`, saying "Promoted from
+   commit's, except two lines: `STUMP_RELEASE = "1.0.0.b.96"` in
+   `final_firmware/example_node.py`, and the changelog heading
+   `## 1.0.0.b.96`. Message `Stump 1.0.0.b.96`, saying "Promoted from
    SandBox_Stump_On" and naming the sandbox commit. LaBuche-Stump's history
    is its own (one commit per stable release); it shares no commit with
    the sandbox's, so a clone of one can't `git pull` the other.
-3. Tag that commit with the same tag, and push the tag **alone**. GitHub
+3. Tag that commit `v1.0.0.b.96`, and push the tag **alone**. GitHub
    starts no workflow for any tag when more than three are pushed in one
    `git push`: in November 2026 a batch push left betas 53 to 87 without
    releases.
