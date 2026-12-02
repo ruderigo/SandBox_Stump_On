@@ -53,7 +53,8 @@ gives byte-identical files: same `SHA256SUMS`. (The release zip carries
 The **Release** workflow refuses a tag that doesn't match
 `STUMP_RELEASE` or has no changelog section, runs the whole test suite,
 builds the files, signs, attests and publishes. A beta is published as a
-pre-release.
+pre-release here. On LaBuche-Stump every release is a full release: there
+the `b` names the beta build that made it to stable.
 
 **The version format** (from 2 Dec 2026): `1.0.0.b.96`, tag `v1.0.0.b.96`.
 Releases before it read `1.0.0-beta.95` and keep their tags. Everything

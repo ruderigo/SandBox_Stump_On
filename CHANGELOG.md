@@ -9,7 +9,7 @@
 - **A Stump OS updater from before this release can't read the new shape:** a Pi set up from beta.87 to beta.95 stops seeing new releases. It needs one update by hand. (No Pi runs Stump OS yet, as far as the bench goes.)
 - **FireFly Android before 0.7.1** can't read the new shape either: with a Stump on 1.0.0.b.96 it shows "Verify me" over LoRa again. Updating the app fixes it.
 - An older Stump hearing a new one reads it right (it takes a release it can't number as 1.0.0 or later).
-- The release workflow still publishes a beta as a pre-release (it looked for a `-`).
+- The release workflow publishes a beta as a pre-release here (it looked for a `-`), and **always a full release on LaBuche-Stump**: there the `b` names the beta build that made it to stable (Rodrigo). Until now LaBuche's releases came out as pre-releases, by the same rule.
 - Docs: `docs/RELEASE.md` (making a release, the format), `docs/CLIENT_QUICKSTART.md` (read both shapes).
 - Comes after 1.0.0-beta.95 (pull request #111): merge that one first.
 - Tests: `stump_update_test` (both shapes, in order), `mesh_room` (both shapes in a beacon), `provisioner` (the zip's name).
