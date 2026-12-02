@@ -555,6 +555,10 @@ def test_a_closed_stump_takes_a_reference_stamped_announce_and_refuses_an_unstam
     from urns.packet import Packet as UPacket
     keep = stamps.DEST_COST_FP
     stamps.DEST_COST_FP = 9 * 256 + 128
+    # The reference checks its own announce first: from 1.6.2 it enforces,
+    # at 23.5 by default; this test's light stamp (10) passes at 9.5.
+    keep_ref = getattr(RNS.Transport, "DESTINATION_COST", None)
+    RNS.Transport.DESTINATION_COST = 9.5
     stamps.set_mode("closed")
     try:
         def announce(stamped):
@@ -574,7 +578,12 @@ def test_a_closed_stump_takes_a_reference_stamped_announce_and_refuses_an_unstam
             data = ident.get_public_key() + d.name_hash + random_hash + ident.sign(signed) + app_data
             pkt = RNS.Packet(d, data, RNS.Packet.ANNOUNCE)
             pkt.pack()
-            assert RNS.Identity.validate_announce(_ref_announce(pkt.raw))      # the reference takes its own
+            # The reference takes its own: a stamped one always; an unstamped
+            # one only where it doesn't enforce (before 1.6.2).
+            if stamped or not getattr(RNS.Transport, "STAMPS_ENFORCED", False):
+                assert RNS.Identity.validate_announce(_ref_announce(pkt.raw))
+            else:
+                assert not RNS.Identity.validate_announce(_ref_announce(pkt.raw))
             p = UPacket(None, pkt.raw)
             assert p.unpack()
             return d, p
@@ -591,3 +600,4 @@ def test_a_closed_stump_takes_a_reference_stamped_announce_and_refuses_an_unstam
     finally:
         stamps.set_mode("hybrid")
         stamps.DEST_COST_FP = keep
+        RNS.Transport.DESTINATION_COST = keep_ref

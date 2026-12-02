@@ -11,6 +11,14 @@
 - An older Stump hearing a new one reads it right (it takes a release it can't number as 1.0.0 or later).
 - The release workflow publishes a beta as a pre-release here (it looked for a `-`), and **always a full release on LaBuche-Stump**: there the `b` names the beta build that made it to stable (Rodrigo). Until now LaBuche's releases came out as pre-releases, by the same rule.
 - Docs: `docs/RELEASE.md` (making a release, the format), `docs/CLIENT_QUICKSTART.md` (read both shapes).
+
+**Reticulum 1.6.2 is out (2 Dec) and refuses announces without a stamp.** A Stump is heard by it only once its announces are stamped. Beta.95 made a new board's stamps on the computer; now a computer Stump's too.
+- **The Provisioner's computer setup** makes them right after it starts the Stump, on every core (`stamp_announces(folder, wait=30)`): measured here, four in 37 s, where the Stump alone took about 135 s. Started by hand, the summary gives the command.
+- **Stump OS** makes them right after the first start: `stump-stamps.service` runs `provisioner.py --stamp-announces --wait 120` on the Pi's own cores; quick when it has them all.
+- `--stamp-announces` takes `--wait S`: waits for a Stump that has just started to list what it announces.
+- Tests, which failed against 1.6.2 for their own reasons: the door test's apps switch enforcing off with their own stamps (from 1.6.2 an app that makes none still refuses the other's); the interop test's reference takes its light stamp, and refuses its own unstamped announce, as 1.6.2 does; the NomadNet pack test makes the Stump's stamps as the Provisioner does before asking for its path (it found no path in 60 s on 1.6.2). Run against 1.6.2 and 1.6.1: all pass.
+- The door with stamps, through a closed Stump, already passed on 1.6.2.
+- Not changed: a Stump of beta.91 or older makes no stamps and isn't heard by 1.6.2 at all; update it.
 - Tests: `stump_update_test` (both shapes, in order), `mesh_room` (both shapes in a beacon), `provisioner` (the zip's name).
 
 ## 1.0.0-beta.95
