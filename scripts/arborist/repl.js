@@ -659,6 +659,10 @@
       else if (/WiFi connection timed out|WiFi unavailable|isn't joined yet/.test(text)) out.homeWhy = "it didn't get on within its time";
     }
     if ((m = /\[mem\] at boot: heap (\d+) KB/.exec(text))) out.heapKB = +m[1];
+    // Its announce list (1.0.0-beta.95): the last count it said.
+    var sre = /\[stamps\] (\d+) destination\(s\) to announce, (\d+) stamped/g;
+    out.stamps = null;
+    while ((m = sre.exec(text))) out.stamps = { listed: +m[1], stamped: +m[2] };
     out.chain.root = /\[chain\] root on/.test(text);
     if ((m = new RegExp("Chain: linked to the Stump above at " + IP).exec(text))) out.chain.linked = m[1];
     if ((m = new RegExp("Chain: no answer from the Stump above at " + IP).exec(text))) out.chain.noAnswer = m[1];
@@ -673,6 +677,202 @@
       else if (/WiFi unavailable|\[watchdog\] armed|\[chain\]|\[radio\]|\[sd\]/i.test(l) && out.notes.length < 12) out.notes.push(l.trim());
     });
     return out;
+  }
+
+
+  // -- announce stamps (1.0.0-beta.95) ----------------------------------------
+  // A Stump lists the destinations it announces in rns/stamps_wanted.json
+  // within seconds of starting (urns/dstamp.py want_all), each with its
+  // stamp material; a stamp is 14 bytes whose SHA-256 after the material
+  // starts with STAMP_COST zero bits. A board finds them slowly (hours on
+  // a CAM); here every core of the computer does it in seconds, and they go
+  // in rns/stamps.json, which the Stump reads at its start. Plain
+  // JavaScript (no WebCrypto: one digest at a time is far too slow), the
+  // material's whole 64-byte blocks hashed once.
+  var STAMP_COST = 25, STAMP_LEN = 14;
+  var STAMP_WAY = { threads: 0, why: null };       // how the last one was found: workers (how many), or 0 (this thread)
+  function stampSearchCode() {
+    var K = new Int32Array([
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+    var W = new Int32Array(64);
+
+    function compress(H, M, off) {           // H: Int32Array(8), in place; M: Int32Array words
+      var i, a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7], t1, t2, x, y;
+      for (i = 0; i < 16; i++) W[i] = M[off + i];
+      for (i = 16; i < 64; i++) {
+        x = W[i - 15]; y = W[i - 2];
+        W[i] = (((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3)) +
+               W[i - 7] + (((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10)) + W[i - 16] | 0;
+      }
+      for (i = 0; i < 64; i++) {
+        t1 = h + (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) +
+             ((e & f) ^ (~e & g)) + K[i] + W[i] | 0;
+        t2 = (((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) +
+             ((a & b) ^ (a & c) ^ (b & c)) | 0;
+        h = g; g = f; f = e; e = d + t1 | 0; d = c; c = b; b = a; a = t1 + t2 | 0;
+      }
+      H[0] = H[0] + a | 0; H[1] = H[1] + b | 0; H[2] = H[2] + c | 0; H[3] = H[3] + d | 0;
+      H[4] = H[4] + e | 0; H[5] = H[5] + f | 0; H[6] = H[6] + g | 0; H[7] = H[7] + h | 0;
+    }
+
+    var IV = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+
+    // A searcher for one material: try(n) -> the stamp (Uint8Array(14)) or null.
+    function Searcher(material, cost, rand) {
+      var LEN = 14, total = material.length + LEN, nblocks = Math.ceil((total + 9) / 64);
+      var whole = Math.floor(material.length / 64);             // blocks of the material alone: hashed once
+      var mid = new Int32Array(IV);
+      var words = new Int32Array(16);
+      for (var b = 0; b < whole; b++) {
+        for (var i = 0; i < 16; i++) words[i] = (material[b * 64 + i * 4] << 24) | (material[b * 64 + i * 4 + 1] << 16) | (material[b * 64 + i * 4 + 2] << 8) | material[b * 64 + i * 4 + 3];
+        compress(mid, words, 0);
+      }
+      var tailLen = (nblocks - whole) * 64;
+      var tail = new Uint8Array(tailLen);                         // the rest of the material, the stamp, the padding
+      var rest = material.subarray(whole * 64);
+      tail.set(rest, 0);
+      var sAt = rest.length;
+      tail[sAt + LEN] = 0x80;
+      var bits = total * 8;
+      tail[tailLen - 4] = (bits >>> 24) & 255; tail[tailLen - 3] = (bits >>> 16) & 255; tail[tailLen - 2] = (bits >>> 8) & 255; tail[tailLen - 1] = bits & 255;
+      var M = new Int32Array(tailLen / 4), H = new Int32Array(8);
+      var full = cost >> 3, part = cost & 7;
+      // Zero bits checked on the first digest word(s).
+      var mask0 = cost >= 32 ? -1 : (cost === 0 ? 0 : (~0 << (32 - cost)));
+      var stamp = new Uint8Array(LEN), pool = new Uint8Array(LEN * 4096), pi = pool.length;
+      rand = rand || function (u) { crypto.getRandomValues(u); };
+      var w0 = sAt >> 2, w1 = (sAt + LEN - 1) >> 2;          // only the words the stamp touches change
+      function fill(from, to) {
+        for (var j = from; j <= to; j++) M[j] = (tail[j * 4] << 24) | (tail[j * 4 + 1] << 16) | (tail[j * 4 + 2] << 8) | tail[j * 4 + 3];
+      }
+      fill(0, M.length - 1);
+      this.tries = 0;
+      this.run = function (n) {
+        for (var t = 0; t < n; t++) {
+          if (pi >= pool.length) { rand(pool); pi = 0; }
+          for (var k = 0; k < LEN; k++) tail[sAt + k] = pool[pi + k];
+          pi += LEN;
+          fill(w0, w1);
+          H.set(mid);
+          for (var o = 0; o < M.length; o += 16) compress(H, M, o);
+          if ((H[0] & mask0) === 0 && (cost <= 32 || (H[1] & (~0 << (64 - cost))) === 0)) {
+            this.tries += t + 1;
+            return tail.slice(sAt, sAt + LEN);
+          }
+        }
+        this.tries += n;
+        return null;
+      };
+    }
+    return Searcher;
+  }
+  var Searcher = stampSearchCode();
+  function fromHex(h) { var u = new Uint8Array(h.length / 2); for (var i = 0; i < u.length; i++) u[i] = parseInt(h.substr(i * 2, 2), 16); return u; }
+  function toHex(u) { return Array.from(u).map(function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  // A stamp that meets the cost for that material (checked with SHA-256 itself).
+  async function stampOk(material, stamp, cost) {
+    cost = cost === undefined ? STAMP_COST : cost;
+    if (!stamp || stamp.length !== STAMP_LEN) return false;
+    var m = new Uint8Array(material.length + STAMP_LEN);
+    m.set(material, 0); m.set(stamp, material.length);
+    var d = fromHex(await shaHex(m)), full = cost >> 3, rest = cost & 7;
+    for (var i = 0; i < full; i++) if (d[i]) return false;
+    return !rest || d[full] < (1 << (8 - rest));
+  }
+  // The board's two lists: {wanted: {dest hex: material hex}, have: {dest hex: stamp hex}}.
+  async function readStamps(repl) {
+    var out = await repl.run("import json\nd={}\nfor n in ('stamps_wanted.json','stamps.json'):\n try:\n" +
+                             "  d[n]=json.load(open('rns/'+n))\n except Exception:\n  d[n]={}\nprint('SW'+json.dumps(d))\n");
+    var m = /SW(\{.*\})/.exec(out || ""), d = null;
+    try { d = m ? JSON.parse(m[1]) : null; } catch (e) { d = null; }
+    if (!d) throw new Error("the board didn't answer with its announce list");
+    var w = d["stamps_wanted.json"], h = d["stamps.json"];
+    return { wanted: w && typeof w === "object" ? w : {}, have: h && typeof h === "object" ? h : {} };
+  }
+  // Those still missing: [{dest, material}] (a kept stamp that doesn't check counts as missing).
+  async function stampsMissing(lists, cost) {
+    var todo = [];
+    for (var h in lists.wanted) {
+      var mat;
+      try { mat = fromHex(String(lists.wanted[h])); } catch (e) { continue; }
+      var have = lists.have[h];
+      if (have && /^[0-9a-f]{28}$/.test(have) && (await stampOk(mat, fromHex(have), cost))) continue;
+      todo.push({ dest: h, material: mat });
+    }
+    return todo;
+  }
+  // One stamp, found here: in Web Workers (every core) when the page has
+  // them, else in slices on this thread. progress(tries) now and then.
+  // opts: {cost, workers, slice, rand}.
+  async function findStamp(material, opts) {
+    opts = opts || {};
+    var cost = opts.cost === undefined ? STAMP_COST : opts.cost, progress = opts.progress || function () {};
+    var n = opts.workers === undefined ? ((root.navigator && root.navigator.hardwareConcurrency) || 2) : opts.workers;
+    if (n > 0 && typeof root.Worker === "function" && typeof root.Blob === "function" && root.URL && root.URL.createObjectURL) {
+      var k = Math.max(1, Math.min(n, 16));
+      try { var w = await findInWorkers(material, cost, k, progress); STAMP_WAY.threads = k; return w; }
+      catch (e) { STAMP_WAY.why = e.message; }                  // workers refused (a strict page): this thread instead
+    }
+    STAMP_WAY.threads = 0;
+    var s = new Searcher(material, cost, opts.rand), slice = opts.slice || 200000, st;
+    while (!(st = s.run(slice))) { progress(s.tries); await sleep(0); }
+    progress(s.tries);
+    return st;
+  }
+  function findInWorkers(material, cost, n, progress) {
+    var src = "var Searcher=(" + stampSearchCode.toString() + ")();\n" +
+              "onmessage=function(e){var s=new Searcher(e.data.m,e.data.c),st;" +
+              "for(;;){st=s.run(250000);if(st){postMessage({st:st,t:s.tries});return;}postMessage({t:s.tries});}};";
+    var url = root.URL.createObjectURL(new root.Blob([src], { type: "text/javascript" }));
+    return new Promise(function (ok, no) {
+      var ws = [], tries = [], done = false;
+      function stop() { done = true; ws.forEach(function (w) { try { w.terminate(); } catch (e) {} }); root.URL.revokeObjectURL(url); }
+      try {
+        for (var i = 0; i < n; i++) {
+          (function (i) {
+            var w = new root.Worker(url);
+            tries[i] = 0;
+            w.onmessage = function (e) {
+              if (done) return;
+              tries[i] = e.data.t;
+              progress(tries.reduce(function (a, b) { return a + b; }, 0));
+              if (e.data.st) { stop(); ok(new Uint8Array(e.data.st)); }
+            };
+            w.onerror = function (e) { if (!done) { stop(); no(new Error("a stamp worker failed: " + (e.message || e))); } };
+            w.postMessage({ m: material, c: cost });
+            ws.push(w);
+          })(i);
+        }
+      } catch (e) { stop(); no(e); }
+    });
+  }
+  // The board's missing announce stamps made here and written to
+  // rns/stamps.json (merged with what's there). onEach(i, total, dest,
+  // tries) as it goes. -> {listed, made, had} ({listed: 0}: no list yet).
+  async function makeStamps(repl, onEach, opts) {
+    var lists = await readStamps(repl), listed = Object.keys(lists.wanted).length;
+    if (!listed) return { listed: 0, made: 0, had: 0 };
+    var cost = (opts && opts.cost !== undefined) ? opts.cost : STAMP_COST;
+    var todo = await stampsMissing(lists, cost);
+    for (var i = 0; i < todo.length; i++) {
+      var t = todo[i];
+      var st = await findStamp(t.material, Object.assign({}, opts || {}, { progress: function (n) { if (onEach) onEach(i, todo.length, t.dest, n); } }));
+      if (!(await stampOk(t.material, st, cost))) throw new Error("a stamp didn't check");
+      lists.have[t.dest] = toHex(st);
+    }
+    if (todo.length) {
+      var data = enc.encode(JSON.stringify(lists.have));
+      await repl.run("import os\ntry:\n os.mkdir('rns')\nexcept OSError:\n pass\n");
+      await upload(repl, [{ path: "rns/stamps.json", data: data, sha256: await shaHex(data) }]);
+    }
+    return { listed: listed, made: todo.length, had: listed - todo.length };
   }
 
   // -- the SD card ------------------------------------------------------------
@@ -1297,6 +1497,7 @@
               CARD: CARD, USB_MAX: USB_MAX, cardStatus: cardStatus, wipeCard: wipeCard, toCard: toCard,
               readZip: readZip, packFrom: packFrom, installPack: installPack, fillTools: fillTools, shaHex: shaHex,
               readSettings: readSettings, writeSettings: writeSettings,
+              STAMP_COST: STAMP_COST, STAMP_WAY: STAMP_WAY, Searcher: Searcher, stampOk: stampOk, readStamps: readStamps, stampsMissing: stampsMissing, findStamp: findStamp, makeStamps: makeStamps,
               packQuestions: packQuestions, packValues: packValues, packCurrent: packCurrent,
               apAddress: apAddress, hotspotName: hotspotName, heltecPairBreaks: heltecPairBreaks,
               kissFrame: kissFrame, KissReader: KissReader, heltecWifiPlan: heltecWifiPlan, rnodeWifi: rnodeWifi,

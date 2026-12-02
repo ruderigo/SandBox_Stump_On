@@ -1180,7 +1180,8 @@ async function make() {
   var repl, info, files = all, note = null;
   if (!upd) {
     steps("Making the Stump", ["Choose the board", "Connect", "Erase it, write the Stump image", "Restart",
-                               "Copy the rest of the Stump", "Its settings", "Restart, and listen to it start"]);
+                               "Copy the rest of the Stump", "Its settings", "Its first start (it makes its identity)",
+                               "Its announce stamps, made on this computer", "Restart, and listen to it start"]);
     step(0); await choosePort();
     step(1);
     if (IMAGED && IMAGED === port) { log("the Stump image: written when it looked around"); step(3); }
@@ -1202,7 +1203,8 @@ async function make() {
     if (im) { files = R.notFrozen(all, im.frozen); log("the Stump image " + im.release + ": " + im.frozen.length + " modules built in"); }
     step(4);
   } else {
-    steps("Updating the Stump", ["Choose the board", "Connect", "The Stump image @@RELEASE@@", "Copy the rest of the Stump", "Restart"]);
+    steps("Updating the Stump", ["Choose the board", "Connect", "The Stump image @@RELEASE@@", "Copy the rest of the Stump",
+                                 "Its announce stamps, made on this computer", "Restart"]);
     step(0); await choosePort();
     step(1);
     repl = await readyRepl();
@@ -1257,9 +1259,10 @@ async function make() {
     await R.writeSettings(repl, s.values);
     if (rad && !(await R.writeRadio(repl, rad.values))) log("note: the radio settings weren't saved to the board");
   }
-  step(upd ? 4 : 6);
-  var r = document.createElement("div");
+  var r = document.createElement("div"), stamped = null;
   if (upd) {
+    step(4); stamped = await stampsNow(repl);
+    step(5);
     await R.restart(repl);
     await closePort();
     r.appendChild(para("The Stump restarts with @@RELEASE@@, its settings as they were. You can unplug it."));
@@ -1268,6 +1271,21 @@ async function make() {
     // home Wi-Fi or why it isn't on it, the chain, its Heltec.
     if (s.values.CHAIN_SECRET) await rememberSecret(s.values.CHAIN_SECRET);
     rememberStump(s.values);
+    // Its first start makes its identity, and within seconds it lists what
+    // it announces (1.0.0-beta.95): stopped then, its announce stamps made
+    // here on every core -- seconds, where a board takes hours -- so it's
+    // heard by closed Stumps from its next start.
+    step(6);
+    var listedAt = 0;
+    var first = await listenStart(repl, FIRST_LISTEN_MS, function (x) {
+      if (x.stamps && !listedAt) listedAt = Date.now();
+      return listedAt && Date.now() - listedAt > 3000;
+    });
+    step(7);
+    repl = await readyRepl();
+    if (first.stamps) stamped = await stampsNow(repl);
+    else log("announce stamps: it didn't list what it announces within " + Math.round(FIRST_LISTEN_MS / 1000) + " s: it makes them itself");
+    step(8);
     var heard = await listenStart(repl, START_LISTEN_MS, enoughFor(s.values));
     var hn = R.hotspotName(s.values.SSID_NAME || SSID, s.values.SSID_INCLUDE_IP, s.values.CHAIN_SUBNET || 4), ap = "http://" + R.apAddress(s.values.CHAIN_SUBNET || 4);
     r.appendChild(para("Your Stump is running. On a phone, join the Wi-Fi “" + hn.name + "” and a page opens. If it doesn't, go to " +
@@ -1275,6 +1293,8 @@ async function make() {
     startReport(heard, s.values, r);
     r.appendChild(para("You can unplug it from the computer and power it from any USB charger."));
   }
+  if (stamped && stamped.listed) r.appendChild(para(stamped.made ? "Its " + stamped.listed + " announce stamps are made (" + stamped.made +
+                                   " here, on this computer): Stumps set to closed hear it from now on." : "Its " + stamped.listed + " announce stamps were already there."));
   if (note) r.appendChild(para(note, "hint"));
   // Arborist itself isn't copied to the card: about 11 MB with the Stump
   // images, hours over USB. A card reader does it in seconds.
@@ -1386,6 +1406,26 @@ async function putIt() {
 // -- Check -------------------------------------------------------------------------------
 var BOOTLOG = "";
 var START_LISTEN_MS = window.__listenMs || 90000;   // a setup listens this long at most (a test: less)
+var FIRST_LISTEN_MS = window.__firstListenMs || 60000;   // its first start, until it lists what it announces
+// Its missing announce stamps made here and written to the board (the REPL
+// ready). Never stops a setup: on any trouble the Stump makes them itself.
+async function stampsNow(repl) {
+  var t0 = Date.now(), exp = Math.pow(2, R.STAMP_COST);
+  try {
+    var r = await R.makeStamps(repl, function (i, n, dest, tries) {
+      bar((i + Math.min(0.97, tries / exp)) / n, "Announce stamp " + (i + 1) + " of " + n + " (" + dest.slice(0, 8) + ") · " +
+          Math.round(tries / 1e6) + " million tries");
+    }, window.__stampOpts || undefined);
+    if (!r.listed) { log("announce stamps: it hasn't listed what it announces yet: it makes them itself"); return null; }
+    log("announce stamps: " + r.made + " made here, " + r.had + " it had (" + Math.round((Date.now() - t0) / 1000) + " s" +
+        (r.made ? ", " + (R.STAMP_WAY.threads ? "on " + R.STAMP_WAY.threads + " threads" : "on the page's own thread" +
+                          (R.STAMP_WAY.why ? ": " + R.STAMP_WAY.why : "")) : "") + ")");
+    return r;
+  } catch (e) {
+    log("announce stamps not made here (" + e.message + "): it makes them itself");
+    return null;
+  }
+}
 var PSRAM_MIN = 512 * 1024;        // less memory than this: no PSRAM (a WROOM gives MicroPython ~110 KB, PSRAM megabytes)
 async function checkIt() {
   steps("Watching it start", ["Choose the board", "Connect", "Restart", "Listen (a minute)"]);
