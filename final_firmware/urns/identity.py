@@ -260,9 +260,13 @@ class Identity:
             if not only_validate_signature:
                 from . import stamps
                 x = Identity.stamp_ext(app_data)
+                # The link cost it asks is read even when its stamp is lighter
+                # than ours (1.0.0.b.96): Reticulum 1.6.2 refuses a link request
+                # below that cost, whatever the announce's stamp was worth.
+                if x is not None:
+                    lr_fp = x[1]
                 if x is not None and stamps.ok(destination_hash + public_key + name_hash, x[0], stamps.DEST_COST_FP):
                     stamped = True
-                    lr_fp = x[1]
                 if stamps.CLOSED[0] and not stamped:
                     stamps.refuse("announce", destination_hash, getattr(packet, "receiving_interface", None))
                     if sl(LOG_DEBUG):

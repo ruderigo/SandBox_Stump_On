@@ -569,7 +569,7 @@ EXPECTED_FILE_HASHES = {
     "urns/crypto/x25519.py": "90154db88af8cbd3",
     "urns/destination.py": "7e588b4c0205dab9",
     "urns/dstamp.py": "d5b0389493f8535a",
-    "urns/identity.py": "16a79e48ca793546",
+    "urns/identity.py": "0d9f256d0ecb266c",
     "urns/interfaces/__init__.py": "b3b812bd66eeac2d",
     "urns/interfaces/auto.py": "2a0430083c701c00",
     "urns/interfaces/chain.py": "391e2dcfa3d13a74",

@@ -17,6 +17,7 @@
 - **Stump OS** makes them right after the first start: `stump-stamps.service` runs `provisioner.py --stamp-announces --wait 120` on the Pi's own cores; quick when it has them all.
 - `--stamp-announces` takes `--wait S`: waits for a Stump that has just started to list what it announces.
 - Tests, which failed against 1.6.2 for their own reasons: the door test's apps switch enforcing off with their own stamps (from 1.6.2 an app that makes none still refuses the other's); the interop test's reference takes its light stamp, and refuses its own unstamped announce, as 1.6.2 does; the NomadNet pack test makes the Stump's stamps as the Provisioner does before asking for its path (it found no path in 60 s on 1.6.2). Run against 1.6.2 and 1.6.1: all pass.
+- **A node's link cost is read even when its announce stamp is lighter than the Stump's 23.5** (`urns/identity.py`). It was read only from an announce stamped at 23.5, so a link to a lighter-stamped node went unstamped, and 1.6.2 refused it (it asks 12.5 by default): the NomadNet pack's browse found the node, but the page never came. The cost sits in the signed part of the announce. Measured: that browse and its form, on 1.6.2, pass now.
 - The door with stamps, through a closed Stump, already passed on 1.6.2.
 - Not changed: a Stump of beta.91 or older makes no stamps and isn't heard by 1.6.2 at all; update it.
 - Tests: `stump_update_test` (both shapes, in order), `mesh_room` (both shapes in a beacon), `provisioner` (the zip's name).
