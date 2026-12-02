@@ -381,7 +381,7 @@ EXPECTED_FILE_HASHES = {
     "docs/PC.md": "f69ee3ab060f9745",
     "docs/PI.md": "960da8e607cc358a",
     "docs/PLUGINS.md": "8085ca56b773b64a",
-    "example_node.py": "dee2e7e0c2a9b00c",
+    "example_node.py": "ca6cdebe4b67e7c5",
     "features.py": "81e8af361c64a911",
     "fserv.py": "06b87b1d6fb95eb4",
     "fservbot/plugin.json": "12b3c544160411e3",
@@ -569,7 +569,7 @@ EXPECTED_FILE_HASHES = {
     "urns/crypto/token.py": "44320e140e635436",
     "urns/crypto/x25519.py": "90154db88af8cbd3",
     "urns/destination.py": "6b356e95fd5c22ac",
-    "urns/dstamp.py": "f9605c29c7058fde",
+    "urns/dstamp.py": "d5b0389493f8535a",
     "urns/identity.py": "16a79e48ca793546",
     "urns/interfaces/__init__.py": "b3b812bd66eeac2d",
     "urns/interfaces/auto.py": "2a0430083c701c00",
@@ -2409,6 +2409,33 @@ def stamp_announces(target):
             return False
     print(green("Done.") + " The Stump takes them within a minute and announces stamped.")
     return True
+
+
+def stamp_new_board(port, waits=(20, 25, 30), sleep=None):
+    """A new board Stump's announce stamps, made here right after it has
+    started once (1.0.0-beta.95): it lists what it announces within seconds
+    of starting (urns/dstamp.py want_all); reading that list stops it, so
+    each try that finds none restarts it and waits again. Then the stamps
+    worked out on every core (stamp_announces) and the board restarted with
+    them. -> (listed, ok), or None when it never listed (it makes them
+    itself, slowly)."""
+    sleep = sleep or time.sleep
+    wanted = {}
+    for i, w in enumerate((0,) + tuple(waits)):
+        if w:
+            print("It hasn't listed what it announces yet: restarting it, then %d s..." % w)
+            run(["mpremote", "connect", str(port), "reset"], timeout=15)
+            sleep(w)
+        _, _, wanted, _ = _stamps_files(port)
+        if wanted:
+            break
+    if not wanted:
+        print(yellow("It didn't list what it announces: it makes its announce stamps itself (slowly), or run later:")
+              + " python3 provisioner.py --stamp-announces %s" % port)
+        return None
+    ok = stamp_announces(port)
+    run(["mpremote", "connect", str(port), "reset"], timeout=15)
+    return len(wanted), ok
 
 
 def _wrap(text, width):
@@ -6975,6 +7002,15 @@ def _cam_after_board(r, port, app_dir):
         else:
             print("No address yet: that's normal right after an upload. Power-cycle the")
             print("board, wait a few seconds, then: python3 provisioner.py --get-ip %s" % port)
+        # Its announce stamps, made here on every core (1.0.0-beta.95): a
+        # board takes hours; Stumps set to closed hear it only once stamped.
+        if flashed or not flash:
+            banner("Its announce stamps")
+            st = stamp_new_board(port)
+            if st:
+                r.note("Announce stamps", "%d, made here" % st[0] if st[1] else red("not all made: --stamp-announces %s" % port))
+            else:
+                r.note("Announce stamps", "made by the board itself (slowly)")
         chain = profile.get("chain") or {}
         if chain.get("enabled"):
             r.note("Chain", "first Stump" if not chain.get("uplink_ssid") else
