@@ -42,8 +42,9 @@ STATUS = "update-status.json"
 
 
 def _version_key(v):
-    """1.0.0-beta.87 -> sortable; a release without -beta after its betas."""
-    m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$", v or "")
+    """1.0.0.b.96 (from 1.0.0.b.96) or 1.0.0-beta.87 (before) -> sortable; a
+    release without a beta number after its betas."""
+    m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)(?:(?:-beta|\.b)\.(\d+))?$", v or "")
     if not m:
         return None
     a, b, c, beta = m.groups()

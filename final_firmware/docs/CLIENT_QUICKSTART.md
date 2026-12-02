@@ -10,7 +10,13 @@ pasted into chat) disagrees with what's there, the repo wins.
 
 **This page matches firmware 1.0.0-beta.92.** A section or rule added
 after 1.0.0-beta.21 says which release brought it ("since 1.0.0-beta.N");
-everything in [CHANGELOG.md](../../CHANGELOG.md). The changes a client
+everything in [CHANGELOG.md](../../CHANGELOG.md).
+
+**Release numbers change shape at 1.0.0.b.96.** Before, a Stump's release
+(in `/node.json`, its beacon's `r`, its address link's `r=`) read
+`1.0.0-beta.95`; from 1.0.0.b.96 it reads `1.0.0.b.96`. Read both: the
+number after `-beta.` or `.b.` is the beta. A release with neither
+(`1.0.0`) comes after every beta. The changes a client
 most needs to know, newest first:
 
 - **Reticulum 1.6 stamps** (beta.92): a Stump stamps its announces, path

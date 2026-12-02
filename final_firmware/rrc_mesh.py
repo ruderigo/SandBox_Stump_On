@@ -2243,13 +2243,15 @@ def _same_chain_id(h):
 
 def _says_chain(release):
     """A beacon from this release says its chain whenever it's in one
-    ("ch", 1.0.0-beta.63): without it, it's in none."""
+    ("ch", 1.0.0-beta.63): without it, it's in none. A release reads
+    1.0.0.b.N from 1.0.0.b.96, 1.0.0-beta.N before."""
     r = str(release or "")
-    if "-beta." in r:
-        try:
-            return int(r.split("-beta.", 1)[1].split("-")[0].split()[0]) >= 63
-        except (ValueError, IndexError):
-            return False
+    for mark in ("-beta.", ".b."):
+        if mark in r:
+            try:
+                return int(r.split(mark, 1)[1].split("-")[0].split(".")[0].split()[0]) >= 63
+            except (ValueError, IndexError):
+                return False
     return bool(r) and r[0].isdigit() and not r.startswith("0.")     # 1.0.0 and on
 
 

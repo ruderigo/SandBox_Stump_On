@@ -124,7 +124,7 @@ def release_of(path):
     return re.search(r'^STUMP_RELEASE = "(.*)"$', open(path).read(), re.M).group(1)
 
 
-NEW = "9.0.0-beta.1"
+NEW = "9.0.0.b.1"            # the release format from 1.0.0.b.96
 publish(NEW)
 open(os.path.join(folder, ".update-request"), "w").write("1")
 r, st = run_update()
@@ -156,6 +156,15 @@ check("a download that doesn't match the signed list: refused, nothing changed",
 r, st = run_update(api="http://127.0.0.1:9/releases")
 check("GitHub unreachable: said, nothing changed", r.returncode != 0 and "reach" in st.get("why", "")
       and open(os.path.join(folder, "example_node.py")).read() == before, st)
+
+# Both release formats (2 Dec 2026): 1.0.0.b.N from 1.0.0.b.96, 1.0.0-beta.N before.
+sys.path.insert(0, os.path.join(ROOT, "pi"))
+import stump_update as SU
+K = SU._version_key
+check("release format: 1.0.0.b.96 and 1.0.0-beta.95 both read, in order",
+      K("1.0.0.b.96") == (1, 0, 0, 96) and K("v1.0.0-beta.95") == (1, 0, 0, 95) and K("1.0.0-beta.95") < K("v1.0.0.b.96") < K("1.0.0"),
+      (K("1.0.0.b.96"), K("1.0.0-beta.95"), K("1.0.0")))
+check("... something else isn't a release", K("1.0.0.c.96") is None and K("stump-os") is None and K("1.0.0.b.") is None)
 
 srv.shutdown()
 shutil.rmtree(work, ignore_errors=True)

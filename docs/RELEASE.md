@@ -38,22 +38,28 @@ gives byte-identical files: same `SHA256SUMS`. (The release zip carries
 ## Making a release
 
 1. Set `STUMP_RELEASE` in `final_firmware/example_node.py` (e.g.
-   `1.0.0-beta.21`). Changing any firmware file means rebuilding the
+   `1.0.0.b.96`). Changing any firmware file means rebuilding the
    Provisioner's manifest (`tests/README.md`).
-2. Add a `## 1.0.0-beta.21` section at the top of `CHANGELOG.md`: it
+2. Add a `## 1.0.0.b.96` section at the top of `CHANGELOG.md`: it
    becomes the release notes.
 3. `python3 tests/run.py` passes.
 4. Commit, then tag and push:
 
    ```
-   git tag -a v1.0.0-beta.21 -m "Stump 1.0.0-beta.21"     # or -s to sign the tag with your GPG/SSH key
-   git push origin main v1.0.0-beta.21
+   git tag -a v1.0.0.b.96 -m "Stump 1.0.0.b.96"     # or -s to sign the tag with your GPG/SSH key
+   git push origin main v1.0.0.b.96
    ```
 
 The **Release** workflow refuses a tag that doesn't match
 `STUMP_RELEASE` or has no changelog section, runs the whole test suite,
-builds the files, signs, attests and publishes. A version with a `-`
-(`-beta.2`) is published as a pre-release.
+builds the files, signs, attests and publishes. A beta is published as a
+pre-release.
+
+**The version format** (from 2 Dec 2026): `1.0.0.b.96`, tag `v1.0.0.b.96`.
+Releases before it read `1.0.0-beta.95` and keep their tags. Everything
+that reads a release takes both: the Stump OS updater, the chain's
+beacon check, FireFly Android (0.6.9 on). A version with no beta number
+(`1.0.0`) comes after every beta.
 
 ## Stable releases: promoting a beta to LaBuche-Stump
 

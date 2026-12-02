@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0.b.96
+**A new shape for release numbers: `1.0.0.b.96`, tag `v1.0.0.b.96`.** Asked by Rodrigo (2 Dec 2026). Releases before it keep their names (`1.0.0-beta.94`, tag `v1.0.0-beta.94`).
+- **What reads a release takes both shapes,** so Stumps, apps and tools of either side keep understanding each other:
+  - the Stump OS updater (`pi/stump_update.py`), which picks the newest release;
+  - the chain's check of a beacon's release (`rrc_mesh._says_chain`);
+  - FireFly Android from 0.6.9, and the handheld Provisioner (their own pull requests).
+- **A Stump OS updater from before this release can't read the new shape:** a Pi set up from beta.87 to beta.95 stops seeing new releases. It needs one update by hand. (No Pi runs Stump OS yet, as far as the bench goes.)
+- **FireFly Android before 0.6.9** can't read the new shape either: with a Stump on 1.0.0.b.96 it shows "Verify me" over LoRa again. Updating the app fixes it.
+- An older Stump hearing a new one reads it right (it takes a release it can't number as 1.0.0 or later).
+- The release workflow still publishes a beta as a pre-release (it looked for a `-`).
+- Docs: `docs/RELEASE.md` (making a release, the format), `docs/CLIENT_QUICKSTART.md` (read both shapes).
+- Comes after 1.0.0-beta.95 (pull request #111): merge that one first.
+- Tests: `stump_update_test` (both shapes, in order), `mesh_room` (both shapes in a beacon), `provisioner` (the zip's name).
+
 ## 1.0.0-beta.94
 **The gate: closed means closed, at every way in.** From Rodrigo's bench on 30 Nov and 1 Dec, a beta.90 Wrover (no stamps) next to a closed beta.92 S3: the Wrover's lines showed on the S3, and the two Bavard packs found each other. "I don't want apps to have bypasses: it is the Stump that guards its process." Three leaks, all closed here; the first step of the After design on the *Stump Ways In* board.
 - **A link always pays the destination's cost when the Stump is closed.** It used to be asked only once the destination's own announce had carried the cost — so until that destination's stamp was made (hours on a board), a closed Stump took any link to it. That's how the Wrover's Bavard pack linked straight into the S3's. Now the cost is asked from the start. A node that only heard the destination's announce before it was stamped doesn't know to stamp its key, and is refused until it hears the stamped one.

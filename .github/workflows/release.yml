@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v1.0.0-beta.1 (matching STUMP_RELEASE in
+# Push a tag like v1.0.0.b.96 (matching STUMP_RELEASE in
 # final_firmware/example_node.py) to test, build and publish a release:
 #
 #   Stump-<version>.zip     provisioner.py + final_firmware/ + packs/, one folder
@@ -25,7 +25,8 @@ name: Release
 # Every file also gets a signed build-provenance attestation (Sigstore,
 # keyless): `gh attestation verify <file> --repo <this repo>` proves it was
 # built here, by this workflow, from the tagged commit.
-# A tag with a "-" (1.0.0-beta.1) is published as a pre-release. The release
+# A beta (1.0.0.b.96; before 1.0.0.b.96, 1.0.0-beta.95) is published as a
+# pre-release. The release
 # notes are that version's CHANGELOG.md section. "Run workflow" by hand
 # builds the same files as an artifact, no release.
 
@@ -72,7 +73,7 @@ jobs:
             echo "::error::CHANGELOG.md has no '## $VERSION' section"
             exit 1
           fi
-          if [[ "$VERSION" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+          if [[ "$VERSION" == *-* || "$VERSION" == *.b.* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
 
       - uses: actions/setup-python@v5
         with:
