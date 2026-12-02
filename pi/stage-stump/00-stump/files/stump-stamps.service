@@ -1,0 +1,17 @@
+[Unit]
+Description=Stump OS: the Stump's announce stamps, on every core (Reticulum 1.6.2 hears a Stump only once they're made)
+After=stump.service
+Wants=stump.service
+
+[Service]
+Type=oneshot
+User=stump
+Group=stump
+Nice=10
+# Waits for the Stump to list what it announces (seconds after it starts),
+# makes the missing stamps; quick when it has them all. The Stump takes
+# them within a minute.
+ExecStart=/home/stump/Stump/venv/bin/python /home/stump/stump-src/provisioner.py --stamp-announces /home/stump/Stump --wait 120
+
+[Install]
+WantedBy=multi-user.target

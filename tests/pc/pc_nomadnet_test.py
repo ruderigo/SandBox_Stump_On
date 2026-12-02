@@ -143,10 +143,15 @@ try:
     stump_id.load_public_key(pub)
     node = RNS.Destination.hash(stump_id, "nomadnetwork", "node")
 
+    # Its announce stamps, made here as the Provisioner does after setting up
+    # a computer Stump (1.0.0.b.96): Reticulum 1.6.2 hears a Stump only once
+    # its announces are stamped. The Stump takes them within a minute.
+    check("its announce stamps made here (provisioner --stamp-announces)", P.stamp_announces(folder, wait=30))
+
     # Like NomadNet: ask for a path, then open a link.
     t0 = time.time()
     RNS.Transport.request_path(node)
-    while not RNS.Transport.has_path(node) and time.time() - t0 < 60:
+    while not RNS.Transport.has_path(node) and time.time() - t0 < 120:
         time.sleep(0.5)
         if int(time.time() - t0) % 10 == 0:
             RNS.Transport.request_path(node)

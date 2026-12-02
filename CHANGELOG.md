@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.0.b.96
+**A new shape for release numbers: `1.0.0.b.96`, tag `v1.0.0.b.96`.** Asked by Rodrigo (2 Dec 2026). Releases before it keep their names (`1.0.0-beta.94`, tag `v1.0.0-beta.94`).
+- **What reads a release takes both shapes,** so Stumps, apps and tools of either side keep understanding each other:
+  - the Stump OS updater (`pi/stump_update.py`), which picks the newest release;
+  - the chain's check of a beacon's release (`rrc_mesh._says_chain`);
+  - FireFly Android from 0.7.1, and the handheld Provisioner (their own pull requests).
+- **A Stump OS updater from before this release can't read the new shape:** a Pi set up from beta.87 to beta.95 stops seeing new releases. It needs one update by hand. (No Pi runs Stump OS yet, as far as the bench goes.)
+- **FireFly Android before 0.7.1** can't read the new shape either: with a Stump on 1.0.0.b.96 it shows "Verify me" over LoRa again. Updating the app fixes it.
+- An older Stump hearing a new one reads it right (it takes a release it can't number as 1.0.0 or later).
+- The release workflow publishes a beta as a pre-release here (it looked for a `-`), and **always a full release on LaBuche-Stump**: there the `b` names the beta build that made it to stable (Rodrigo). Until now LaBuche's releases came out as pre-releases, by the same rule.
+- Docs: `docs/RELEASE.md` (making a release, the format), `docs/CLIENT_QUICKSTART.md` (read both shapes).
+
+**Reticulum 1.6.2 is out (2 Dec) and refuses announces without a stamp.** A Stump is heard by it only once its announces are stamped. Beta.95 made a new board's stamps on the computer; now a computer Stump's too.
+- **The Provisioner's computer setup** makes them right after it starts the Stump, on every core (`stamp_announces(folder, wait=30)`): measured here, four in 37 s, where the Stump alone took about 135 s. Started by hand, the summary gives the command.
+- **Stump OS** makes them right after the first start: `stump-stamps.service` runs `provisioner.py --stamp-announces --wait 120` on the Pi's own cores; quick when it has them all.
+- `--stamp-announces` takes `--wait S`: waits for a Stump that has just started to list what it announces.
+- Tests, which failed against 1.6.2 for their own reasons: the door test's apps switch enforcing off with their own stamps (from 1.6.2 an app that makes none still refuses the other's); the interop test's reference takes its light stamp, and refuses its own unstamped announce, as 1.6.2 does; the NomadNet pack test makes the Stump's stamps as the Provisioner does before asking for its path (it found no path in 60 s on 1.6.2). Run against 1.6.2 and 1.6.1: all pass.
+- **A node's link cost is read even when its announce stamp is lighter than the Stump's 23.5** (`urns/identity.py`). It was read only from an announce stamped at 23.5, so a link to a lighter-stamped node went unstamped, and 1.6.2 refused it (it asks 12.5 by default): the NomadNet pack's browse found the node, but the page never came. The cost sits in the signed part of the announce. Measured: that browse and its form, on 1.6.2, pass now.
+- The door with stamps, through a closed Stump, already passed on 1.6.2.
+- Not changed: a Stump of beta.91 or older makes no stamps and isn't heard by 1.6.2 at all; update it.
+- Tests: `stump_update_test` (both shapes, in order), `mesh_room` (both shapes in a beacon), `provisioner` (the zip's name).
+
 ## 1.0.0-beta.95
 **No rights left behind after a change of security.** From Rodrigo's bench on 2 Dec: the S3 set back to closed (no restart) after the hybrid test, and the Wrover's Bavard and its own went on dueting for hours through it. Messages from qwerty were refused (95 of them), but the link the duet opened while the S3 was hybrid stayed open: the gate looked only at new links. "No inherit rights after a change of a Stump's security."
 - **Going closed closes every link that wouldn't pass the gate now.** Each link that comes in remembers whether its key was stamped for its destination's closed cost (`Link.stamp_ok`, one SHA-256, whatever the mode), and on the switch the ones that weren't are closed, the other side told (a link close). So are the links this Stump opened to a node not known from a stamped announce. While hybrid, nothing announces a link cost, so nobody stamps their link: going closed closes them all, and those that stamp link again once they hear the closed announce (sent at once).

@@ -39,7 +39,9 @@ content repository to one of Stump OS's lists. Stump OS then shows up in
    without it; it's only needed for updates (step 4).
 3. Plug in the power. **The first start takes a few minutes**: the Pi sets
    itself up once (its own identity, its own name). Later starts take
-   about a minute.
+   about a minute. Right after the first start it also makes its
+   announce stamps on all its cores (`stump-stamps.service`): until then
+   other Reticulum 1.6.2 apps and nodes don't hear it.
 
 ## 3. Join it and set it up
 

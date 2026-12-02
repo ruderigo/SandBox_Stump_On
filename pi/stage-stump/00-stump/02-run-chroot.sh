@@ -27,5 +27,5 @@ os.replace(path + ".tmp", path)
 PY
 chown stump:stump /home/stump/Stump/config.py
 
-systemctl enable stump-net.service stump.service stump-update.path stump-shutdown.path
+systemctl enable stump-net.service stump.service stump-stamps.service stump-update.path stump-shutdown.path
 passwd -l stump

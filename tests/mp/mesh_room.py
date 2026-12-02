@@ -324,4 +324,9 @@ check("first heard over the chain link before its beacon, then the beacon says n
       after == "lora-mesh", (before, after))
 rrc_mesh._my_chain[0], rrc_mesh._my_chain[1] = None, -999
 del rrc_mesh._send_queue[:]
+# Both release formats in a beacon's r (2 Dec 2026).
+S = rrc_mesh._says_chain
+check("a beacon's release, both formats: from beta.63 it says its chain",
+      S("1.0.0.b.96") and S("1.0.0-beta.63") and not S("1.0.0-beta.62") and not S("1.0.0.b.62") and S("1.0.0") and not S(""),
+      [S(x) for x in ("1.0.0.b.96", "1.0.0-beta.63", "1.0.0-beta.62", "1.0.0.b.62", "1.0.0", "")])
 print('FAILURES:', FAIL)

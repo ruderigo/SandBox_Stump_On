@@ -44,9 +44,10 @@ grep -q "^ADMIN_CLAIM = True" "$S/config.py" && grep -q "^STUMP_OS = True" "$S/c
 	|| bad "Stump OS's settings, each on one line; no admin password (claimed at /admin)"
 E="$R/etc/systemd/system"
 [ -L "$E/multi-user.target.wants/stump.service" ] && [ -L "$E/multi-user.target.wants/stump-net.service" ] \
+	&& [ -L "$E/multi-user.target.wants/stump-stamps.service" ] \
 	&& [ -L "$E/paths.target.wants/stump-update.path" ] && [ -L "$E/paths.target.wants/stump-shutdown.path" ] \
-	&& pass "its services enabled (the Stump, the hotspot, update and shutdown requests)" \
-	|| bad "its services enabled (the Stump, the hotspot, update and shutdown requests)"
+	&& pass "its services enabled (the Stump, its announce stamps, the hotspot, update and shutdown requests)" \
+	|| bad "its services enabled (the Stump, its announce stamps, the hotspot, update and shutdown requests)"
 grep -q 'address=/#/10.42.0.1' "$R/etc/NetworkManager/dnsmasq-shared.d/stump-captive.conf" 2>/dev/null \
 	&& [ -x "$R/usr/local/sbin/stump-net" ] && pass "the hotspot script and the sign-in pop-up's DNS" \
 	|| bad "the hotspot script and the sign-in pop-up's DNS"
