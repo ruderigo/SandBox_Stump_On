@@ -10,8 +10,10 @@
 # 2^25 tries: a computer Stump does it in the background in about a
 # minute; a board does it a slice at a time between everything else
 # (much longer), or the Provisioner does it for the board on a computer
-# (python3 provisioner.py --stamp-announces) from rns/stamps_wanted.json,
-# the destinations the Stump announces.
+# (python3 provisioner.py --stamp-announces, or Arborist right after the
+# first start: 1.0.0-beta.95) from rns/stamps_wanted.json, the destinations
+# the Stump announces -- all of them listed within seconds of its start
+# (want_all).
 #
 # On an announce the stamp goes after the app data as 1.6.1 puts it:
 # 0xC1, flags (0), the stamp, then the link-request cost as two bytes
@@ -166,14 +168,47 @@ def want(dest):
 
 
 def _save_wanted():
-    if len(_wanted) == _wanted_saved[0]:
-        return
+    if len(_wanted) == _wanted_saved[0] or not _dir[0]:
+        return          # (no folder yet: saved once there is one)
     d = _read(WANTED_FILE)
     for h, m in _wanted.items():
         d[h] = m.hex()
     d = {h: m for h, m in d.items() if h in _wanted}
     _write(WANTED_FILE, d)
     _wanted_saved[0] = len(_wanted)
+
+
+def want_all():
+    """Every destination this Stump announces, listed from the start
+    (1.0.0-beta.95): its own and the packs' (incoming, single, with an
+    identity), not only once each has announced -- that took up to five
+    minutes for a pack's, and a flasher waiting to make the stamps on a
+    computer (Arborist, the Provisioner) waited with it. Cheap: a look
+    over the registered destinations. Says how many when the list grows."""
+    try:
+        from .transport import Transport
+        from .destination import Destination
+    except Exception:
+        return 0
+    n = len(_wanted)
+    for d in list(Transport.destinations):
+        try:
+            if d.direction == Destination.IN and d.type == Destination.SINGLE and d.identity is not None \
+                    and d.identity.get_public_key():
+                h = d.hash.hex()
+                if h not in _wanted:
+                    _wanted[h] = material(d)
+                    st = _stamps.get(h)
+                    if st is not None and not valid(_wanted[h], st):
+                        del _stamps[h]
+        except Exception:
+            pass
+    if len(_wanted) != n:
+        if ENABLED[0]:
+            _save_wanted()
+        print("[stamps] " + str(len(_wanted)) + " destination(s) to announce, " + str(len(_wanted) - len(missing()))
+              + " stamped")
+    return len(_wanted) - n
 
 
 def set_enabled(on):
@@ -254,12 +289,15 @@ async def loop(budget_ms=40, pause_ms=10):
     except ImportError:
         import asyncio
     last_read = _ms()
+    want_all()
     while True:
         if not ENABLED[0] or not missing():
             await asyncio.sleep(2)
+            want_all()          # a pack's destination made later
             continue
         if _since(last_read) > 60000:
             last_read = _ms()
+            want_all()
             load()
             if not missing():
                 continue

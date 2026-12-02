@@ -128,6 +128,12 @@ class Destination:
         from . import stamps
         if not stamps.CLOSED[0]:
             return 0
+        return self.closed_link_cost()
+
+    def closed_link_cost(self):
+        """What it asks when closed, whatever the mode now (a link made
+        while hybrid is checked against it: Link.stamp_ok)."""
+        from . import stamps
         if self.link_cost_fp is not None:
             return max(0, min(self.link_cost_fp, stamps.LINK_COST_CAP_FP))
         return stamps.LXMF_LINK_COST_FP if self._app_name == "lxmf" else stamps.LR_COST_FP

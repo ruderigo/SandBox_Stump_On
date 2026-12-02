@@ -819,6 +819,26 @@ with contextlib.redirect_stdout(io.StringIO()) as out:
 check('... run again: nothing to do', again and "all there" in out.getvalue(), out.getvalue())
 P.STAMP_COST = _keep_cost
 shutil.rmtree(_st, ignore_errors=True)
+# A new board's stamps, right after its first start (1.0.0-beta.95): the
+# list read (that stops it), so a try that finds none restarts it and waits;
+# then the stamps made and the board restarted with them.
+_calls, _lists = [], [{}, {}, {"aa" * 16: "00"}]
+_real = (P._stamps_files, P.run, P.stamp_announces)
+P._stamps_files = lambda port: (False, port, _lists.pop(0) if _lists else {"aa" * 16: "00"}, {})
+P.run = lambda cmd, timeout=None: (_calls.append(" ".join(cmd[-1:])), (True, ""))[1]
+P.stamp_announces = lambda port: (_calls.append("stamp"), True)[1]
+_slept = []
+with contextlib.redirect_stdout(io.StringIO()) as out:
+    got = P.stamp_new_board("/dev/ttyX", sleep=_slept.append)
+check('a new board\'s stamps: two tries with no list yet, each a restart and a wait; then made, and the board restarted',
+      got == (1, True) and _calls == ["reset", "reset", "stamp", "reset"] and _slept == [20, 25], (got, _calls, _slept))
+_lists, _calls[:] = [], []
+P._stamps_files = lambda port: (False, port, {}, {})
+with contextlib.redirect_stdout(io.StringIO()) as out:
+    got = P.stamp_new_board("/dev/ttyX", sleep=_slept.append)
+check('... a board that never lists: None, nothing made, says it makes them itself and how to run it later',
+      got is None and "stamp" not in _calls and "--stamp-announces /dev/ttyX" in out.getvalue(), out.getvalue())
+P._stamps_files, P.run, P.stamp_announces = _real
 # A pack's name becomes a folder and goes in its record (1.0.0-beta.84): a
 # downloaded pack named "../.." is refused, as Arborist refuses it.
 _bad = Path(tempfile.mkdtemp(prefix="pack-badname-"))

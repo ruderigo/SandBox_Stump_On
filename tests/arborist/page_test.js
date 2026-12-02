@@ -76,6 +76,8 @@ async function run(name, root, simArgs, fill, keep, pageFile, chip) {
   sim.stdout.on("data", (d) => page.evaluate((b) => window.__simFeed(b), d.toString("base64")).catch(() => {}));
   await page.addInitScript(FAKE_SERIAL);
   await page.addInitScript("window.__listenMs = 3000;");    // a setup's listening, short (the sim prints no boot)
+  // Its first start, short too; announce stamps of 12 bits, not 25 (seconds, not minutes, on one test core).
+  await page.addInitScript("window.__firstListenMs = 2500; window.__stampOpts = { cost: 12, workers: 2 };");
   if (chip) await page.addInitScript("window.__chip = " + JSON.stringify(chip) + ";");
   await page.goto("file://" + path.resolve(pageFile || PAGE));
   return { page, browser, sim, errors };
@@ -157,7 +159,18 @@ async function run(name, root, simArgs, fill, keep, pageFile, chip) {
   // -- a new Stump --------------------------------------------------------------------
   {
     const root = path.join(SCRATCH, "page_new");
-    const t = await run("new", root, []);
+    // As a Stump does at its first start (1.0.0-beta.95): it says how many
+    // destinations it announces, and lists them in rns/stamps_wanted.json.
+    fs.mkdirSync(SCRATCH, { recursive: true });
+    const bootLog = path.join(SCRATCH, "boot-new.txt");
+    fs.writeFileSync(bootLog, "MicroPython v1.28.0 on 2026-04-06\r\nProject Stump -- Beta A (1.0.0-beta.95)\r\n" +
+                     "[stamps] 3 destination(s) to announce, 0 stamped\r\n[web] serving on 192.168.4.1:80\r\n");
+    const mats = {};
+    const t = await run("new", root, ["--boot-log", bootLog], (r) => {
+      fs.mkdirSync(path.join(r, "rns"), { recursive: true });
+      for (let i = 0; i < 3; i++) mats[nodeCrypto.randomBytes(16).toString("hex")] = nodeCrypto.randomBytes(90).toString("hex");
+      fs.writeFileSync(path.join(r, "rns/stamps_wanted.json"), JSON.stringify(mats));
+    });
     const { page } = t;
     await page.fill("#f-name", "Café du Coin");
     await page.click("#f-more summary");
@@ -207,6 +220,18 @@ async function run(name, root, simArgs, fill, keep, pageFile, chip) {
     check("... MicroPython written at 0, the board erased first, then reset", fl && fl.addr === 0 && fl.erase && fl.len > 500000
           && (await page.evaluate(() => window.__after)) === "hard_reset", JSON.stringify(fl));
     check("... then the REPL at 115200", (await page.evaluate(() => window.__baud)) === 115200);
+    // Its announce stamps: made in the page (Web Workers, from file://) after its first start, written to the board.
+    let stampsOk = 0, made = {};
+    try { made = JSON.parse(fs.readFileSync(path.join(root, "rns/stamps.json"), "utf8")); } catch (e) {}
+    for (const h in mats) {
+      const st = Buffer.from(made[h] || "", "hex"), d = nodeCrypto.createHash("sha256").update(Buffer.concat([Buffer.from(mats[h], "hex"), st])).digest();
+      if (st.length === 14 && d[0] === 0 && (d[1] >> 4) === 0) stampsOk++;
+    }
+    check("... its 3 announce stamps made here after its first start, on the board in rns/stamps.json, each one checks",
+          stampsOk === 3, JSON.stringify(made) + " | " + (await page.textContent("#log")).slice(-600));
+    check("... and the result says so", /Its 3 announce stamps are made \(3 here, on this computer\)/.test(result), result);
+    check("... in Web Workers (2 threads), which a page opened from file:// may start", /announce stamps: 3 made here, 0 it had \(\d+ s, on 2 threads\)/.test(await page.textContent("#log")),
+          (await page.textContent("#log")).slice(-400));
     // A MicroPython with the Stump frozen in (tests/run.py's frozen mode)
     // is a board running an image: the modules it has built in aren't copied.
     let simFrozen = false;

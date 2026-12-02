@@ -676,6 +676,54 @@ with zipfile.ZipFile(out / "climb.zip", "w") as zf:
     check("OSError 28 while writing: \"the board's storage filled up\", which file, the old one still there",
           err && /storage filled up while writing web\/opus\.wasm/.test(err.message) && /old one is still there/.test(err.message), err && err.message);
   }
+  // -- announce stamps made here (1.0.0-beta.95) ------------------------------
+  {
+    // The search itself: a found stamp checks with Node's own SHA-256.
+    const material = new Uint8Array(crypto.randomBytes(90));
+    const st = await R.findStamp(material, { cost: 16, workers: 0 });
+    const d = crypto.createHash("sha256").update(Buffer.concat([Buffer.from(material), Buffer.from(st)])).digest();
+    check("a stamp found here: 14 bytes, its SHA-256 after the material starts with the zero bits asked",
+          st.length === 14 && d[0] === 0 && d[1] === 0, Buffer.from(st).toString("hex"));
+    check("... and stampOk agrees (and refuses a wrong one)", (await R.stampOk(material, st, 16)) && !(await R.stampOk(material, new Uint8Array(14), 16)));
+    for (const len of [40, 64, 90, 120]) {             // materials across the block boundaries
+      const m = new Uint8Array(crypto.randomBytes(len)), s2 = await R.findStamp(m, { cost: 10, workers: 0 });
+      check("... a material of " + len + " bytes", await R.stampOk(m, s2, 10));
+    }
+    // On a pretend board that lists three destinations and has one stamp already.
+    const root = path.join(SCRATCH, "stamps");
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.mkdirSync(path.join(root, "rns"), { recursive: true });
+    const wanted = {}, have = {};
+    const mats = [0, 1, 2].map(() => crypto.randomBytes(90));
+    mats.forEach((m, i) => { wanted[crypto.randomBytes(16).toString("hex")] = m.toString("hex"); });
+    const keys = Object.keys(wanted);
+    have[keys[0]] = Buffer.from(await R.findStamp(new Uint8Array(mats[0]), { cost: 12, workers: 0 })).toString("hex");
+    have["ffffffffffffffffffffffffffffffff"] = "00".repeat(14);     // another identity's: kept as it is
+    fs.writeFileSync(path.join(root, "rns/stamps_wanted.json"), JSON.stringify(wanted));
+    fs.writeFileSync(path.join(root, "rns/stamps.json"), JSON.stringify(have));
+    const repl = board(root, ["--running"]);
+    try {
+      await R.prepare(repl, 8000);
+      const seen = [];
+      const res = await R.makeStamps(repl, (i, n, dest, tries) => seen.push([i, n, dest]), { cost: 12, workers: 0 });
+      check("makeStamps: the board's list read, the two missing made, the one it had kept",
+            res.listed === 3 && res.made === 2 && res.had === 1, JSON.stringify(res));
+      const after = JSON.parse(fs.readFileSync(path.join(root, "rns/stamps.json"), "utf8"));
+      let good = 0;
+      for (let i = 0; i < 3; i++) if (await R.stampOk(new Uint8Array(mats[i]), Buffer.from(after[keys[i]] || "", "hex"), 12)) good++;
+      check("... rns/stamps.json on the board has all three, each one checks", good === 3, JSON.stringify(after));
+      check("... and what else was in it is kept", after["ffffffffffffffffffffffffffffffff"] === "00".repeat(14));
+      check("... progress said for each one made", seen.some((x) => x[0] === 0) && seen.some((x) => x[0] === 1) && seen.every((x) => x[1] === 2));
+      const again = await R.makeStamps(repl, null, { cost: 12, workers: 0 });
+      check("again: nothing missing, nothing written", again.made === 0 && again.had === 3, JSON.stringify(again));
+      fs.rmSync(path.join(root, "rns/stamps_wanted.json"));
+      const none = await R.makeStamps(repl, null, { cost: 12, workers: 0 });
+      check("a board with no list yet (it hasn't started once): nothing done, said as listed 0", none.listed === 0 && none.made === 0);
+    } finally { repl.stop(); }
+    const sum = R.bootSummary("[web] serving\n[stamps] 5 destination(s) to announce, 0 stamped\n[stamps] 6 destination(s) to announce, 0 stamped\n");
+    check("bootSummary: the Stump's last announce count", sum.stamps && sum.stamps.listed === 6 && sum.stamps.stamped === 0, JSON.stringify(sum.stamps));
+    check("... none said: null", R.bootSummary("[web] serving\n").stamps === null);
+  }
   console.log("FAILURES: " + JSON.stringify(FAIL));
   process.exit(FAIL.length ? 1 : 0);
 })();
