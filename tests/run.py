@@ -65,6 +65,7 @@ TESTS = [
     ("door", "assert", []),
     ("path_fallback", "assert", []),
     ("announce_cache", "assert", []),
+    ("announce_clock", "assert", []),
     ("announce_stamp", "assert", []),
     ("stamps", "assert", []),
     ("radio_status", "assert", []),
