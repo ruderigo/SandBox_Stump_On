@@ -1844,8 +1844,18 @@ class Transport:
             elif packet.hops < entry[const.IDX_PT_HOPS]:
                 should_add = not Transport._keeps(entry, packet.receiving_interface, now)
             elif packet.hops == entry[const.IDX_PT_HOPS]:
-                should_add = emitted > entry[const.IDX_PT_EMITTED] \
-                    and not Transport._keeps(entry, packet.receiving_interface, now)
+                newer = emitted > entry[const.IDX_PT_EMITTED]
+                # Its sender's clock is unset (an announce dated before 2024:
+                # a board that got no time at boot): its date says nothing, so
+                # an announce that isn't the one kept is taken as the newer.
+                # Dated 2000 after a reboot, a Stump's announces were "older"
+                # than the 2026 ones kept (on flash, too) and dropped, beacons
+                # included: no one in #wifi-mesh until the path expired
+                # (1.0.0-beta.97, bench 3 Dec).
+                if not newer and emitted < _TIME_FLOOR \
+                        and packet.packet_hash != entry[const.IDX_PT_ANNOUNCE]:
+                    newer = True
+                should_add = newer and not Transport._keeps(entry, packet.receiving_interface, now)
                 if not should_add and emitted == entry[const.IDX_PT_EMITTED]:
                     # Same announce, same cost, reached us over a second
                     # interface: let pathing affinity break the tie (RNS 1.4.1

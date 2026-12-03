@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-beta.97
+**A Stump whose clock is unset is heard again** (`urns/transport.py`). Bench, 3 Dec: LaBuche and qwerty on beta.96, linked by the chain, never met (nobody in #wifi-mesh, no duet), closed or hybrid. Both clocks were unset (the chat dated 2000-01-01). Each had kept the other's last announces on flash (`/rns/path_table`), dated 2 and 3 Dec 2026, and took every new one, dated 2000, for an older copy: "ignored (dup/worse/older)", dropped before the chat saw it, beacons included. Deleting both files brought them back (Rodrigo). Now an announce dated before 2024 (its sender's clock unset) that isn't the one kept is taken as the newer; a real older date is still refused, and the same announce isn't taken twice. Test: `tests/mp/announce_clock.py`, which fails on beta.96's code.
+- Not changed: an app on real Reticulum (FireFly, Sideband) still drops a rebooted Stump's announces dated 2000 while it holds a newer date for it. Reported, not built.
+
 ## 1.0.0-beta.96
 **Two names for a release: `1.0.0-beta.96` here, `1.0.0.b.96` on LaBuche-Stump.** Asked by Rodrigo (2 Dec 2026): in the sandbox a beta keeps its `-beta`; promoted to stable it reads `1.0.0.b.96`, the `b` naming the beta build that made it to stable. The Release workflow refuses the other repository's name. LaBuche-Stump's older releases were renamed by hand (b.1 to b.88).
 - **What reads a release takes both shapes,** so Stumps, apps and tools of either side keep understanding each other:
