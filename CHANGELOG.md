@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.98
+**Links ask no stamp; closed, a caller must be known** (`urns/link.py`, `urns/destination.py`). Bench, 3 and 4 Dec: the Bavards' duet was slow to start, and 3 link requests of 4 from the S3 went unstamped (`lr_missed`): a link stamp is a new X25519 key per try, about 5,800 tries for Reticulum's 12.5, more than the board's 2 s. Rodrigo: "when you are admitted in a stump no more checks should be done except for the destinations stuff". The work is asked once, of the announce; asking it again of every link made the board pay twice for one caller.
+- **A Stump's destinations announce no link cost**, closed or hybrid (the announce says 0). Reticulum reads 0 as a cost and stamps no link request to it, even with `ALWAYS_STAMP_LRS`.
+- **Closed, a link is admitted by who it is:** taken without a stamp; when its caller says who it is (Reticulum's link identify), it stays only if that identity is known from a stamped announce (`Identity.admitted`, `Link._admit`). Otherwise it's closed, the caller told (a link close), and `/admin` lists the refusal as "link". A link whose caller never says who it is reaches only what any visitor reaches, and its messages still pass the gate.
+- **Going closed** closes the links whose caller said who it is and isn't admitted, and still those this Stump opened to a node known only from hybrid. Links that never said who they are stay (they would be taken now too).
+- **Calls out are unchanged:** a link to another node that announces a cost (Reticulum 1.6.2's 12.5, LXMF's 3.25) is still stamped, so 1.6.2 nodes still take them.
+- What it gives up: a link request costs its sender no work. Still in place: the budget of link setups per 5 s and the table of 16 links (4 on a small board).
+- Tests: `gate` (sections 1 and 1b rewritten), `stamps` (a closed announce says 0; another node's 12.5 and 3.25 are still read and kept), `tests/reference/test_interop.py` (the reference reads a Stump's 0 and stamps nothing).
+
 ## 1.0.0-beta.97
 **A Stump whose clock is unset is heard again** (`urns/transport.py`). Bench, 3 Dec: LaBuche and qwerty on beta.96, linked by the chain, never met (nobody in #wifi-mesh, no duet), closed or hybrid. Both clocks were unset (the chat dated 2000-01-01). Each had kept the other's last announces on flash (`/rns/path_table`), dated 2 and 3 Dec 2026, and took every new one, dated 2000, for an older copy: "ignored (dup/worse/older)", dropped before the chat saw it, beacons included. Deleting both files brought them back (Rodrigo). Now an announce dated before 2024 (its sender's clock unset) that isn't the one kept is taken as the newer; a real older date is still refused, and the same announce isn't taken twice. Test: `tests/mp/announce_clock.py`, which fails on beta.96's code.
 - Not changed: an app on real Reticulum (FireFly, Sideband) still drops a rebooted Stump's announces dated 2000 while it holds a newer date for it. Reported, not built.

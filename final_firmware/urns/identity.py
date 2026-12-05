@@ -114,6 +114,27 @@ class Identity:
         kd[destination_hash] = [time.time(), packet_hash, public_key, app_data, bool(stamped)]
 
     @staticmethod
+    def admitted(identity):
+        """This identity is known from a stamped announce of any of its
+        destinations, or it's this Stump's own (1.0.0-beta.98: a link that
+        says who it is, on a closed Stump)."""
+        try:
+            pub = identity.get_public_key()
+        except Exception:
+            return False
+        for e in Identity.known_destinations.values():
+            if len(e) > 4 and e[4] and e[2] == pub:
+                return True
+        from . import transport
+        for dest in transport.Transport.destinations:
+            try:
+                if dest.identity is not None and dest.identity.get_public_key() == pub:
+                    return True
+            except Exception:
+                pass
+        return False
+
+    @staticmethod
     def stamped(destination_hash):
         """Its last announce heard carried a stamp worth the cost (or it's
         one of this Stump's own destinations)."""

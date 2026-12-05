@@ -911,13 +911,13 @@ all three, always:
 |---|---|---|
 | Announce | Once per destination, then kept. A board works on it between everything else; Arborist and the Provisioner make them on the computer right after a new Stump's first start (since beta.95: the Stump lists every destination it announces within seconds of starting), or `python3 provisioner.py --stamp-announces` any time | 25 |
 | Path request | Every request; it waits for its stamp (some seconds on a board) | 15.8 |
-| Link request | To a destination that announces a cost; the link's key is the stamp. Past 2 s on a board (6 on a computer) it goes unstamped, and the log says so | 3.25 for an LXMF mailbox; 12.5 otherwise |
+| Link request | To another node that announces a cost; the link's key is the stamp. Past 2 s on a board (6 on a computer) it goes unstamped, and the log says so. A Stump's own destinations ask none (since beta.98) | What that node announces: 3.25 for an LXMF mailbox, 12.5 by default |
 
 What it does with other nodes' traffic is `STAMPS` (`/admin` → On the air
 → Stamps and announcing): **hybrid** (the default) takes it with or without
-a stamp; **closed** refuses announces and path requests without one, and
-link requests to its own destinations whose key isn't worth the cost they
-then announce. A closed Stump doesn't hear Reticulum before 1.6, nor a
+a stamp; **closed** refuses announces and path requests without one.
+Links ask no stamp, closed or hybrid (since beta.98): the work is asked
+once, of the caller's announce, not again of every link. A closed Stump doesn't hear Reticulum before 1.6, nor a
 Stump before beta.92. Not the LXMF stamps of `LXMF_STAMPS`, which are
 about messages (CLIENT_QUICKSTART.md, *Stamps*). Not yet measured on a
 real ESP32.
@@ -927,8 +927,12 @@ the chain (its secret is checked on hellos only, so it isn't trusted for
 stamps), the apps' door, AutoInterface and TCP. On top of the three
 stamps above:
 
-- a link request pays its destination's cost from the start, even before
-  that destination's own announce stamp is made;
+- a link is taken without a stamp; once its caller says who it is
+  (Reticulum's link identify), it stays only if that identity is known from
+  a **stamped** announce, else it's closed and the caller told (since
+  beta.98; before, a link paid 12.5 in its key, which a board takes seconds
+  to make). A link whose caller never says who it is can only reach what
+  any visitor reaches;
 - a message, or another Stump's `#lora-mesh` broadcast, is taken only from
   a sender whose signature checks out against a key from a **stamped**
   announce. Anything else stops in the LXMF router, before the delivery
@@ -938,9 +942,9 @@ stamps above:
   don't count until their next stamped announce.
 
 - going closed (since beta.95) closes every open link that wouldn't pass
-  the gate now (one that came in with a key not stamped for its
-  destination's closed cost, one this Stump opened to a node not known from
-  a stamped announce); while closed, it calls no node it knows only from
+  the gate now (one whose caller said who it is and isn't known from a
+  stamped announce, one this Stump opened to a node not known from a
+  stamped announce); while closed, it calls no node it knows only from
   hybrid. A change of security leaves no rights behind.
 
 `/admin` lists the last refusals: what, from or to whom, by which way in.

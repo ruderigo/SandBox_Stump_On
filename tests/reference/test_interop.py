@@ -529,7 +529,10 @@ def test_link_request_stamps_both_ways():
 
 
 @needs_stamps
-def test_the_link_cost_on_a_closed_stumps_announce_is_read_by_the_reference():
+def test_a_stumps_announce_asks_no_link_cost_of_the_reference_closed_or_hybrid():
+    """1.0.0-beta.98: a Stump asks no stamp of links. Its announce says 0,
+    which the reference reads as a cost (not None), so it stamps no link
+    request to it even with ALWAYS_STAMP_LRS (RNS.Link: `if self.stamp_cost`)."""
     from urns import stamps, dstamp
     keep = (RNS.Transport.STAMPS_ENFORCED, RNS.Transport.DESTINATION_COST)
     RNS.Transport.STAMPS_ENFORCED, RNS.Transport.DESTINATION_COST = True, 10
@@ -537,7 +540,8 @@ def test_the_link_cost_on_a_closed_stumps_announce_is_read_by_the_reference():
     try:
         d, raw = _stamped_urns_announce(b"Aleph node", 12)
         assert RNS.Identity.validate_announce(_ref_announce(raw))
-        assert RNS.Identity.recall_link_cost(d.hash) == RNS.Transport.LR_COST            # 12.5
+        assert RNS.Identity.recall_link_cost(d.hash) is not None
+        assert not RNS.Identity.recall_link_cost(d.hash)                                 # nothing asked
         stamps.set_mode("hybrid")
         d, raw = _stamped_urns_announce(b"Aleph node", 12)
         assert RNS.Identity.validate_announce(_ref_announce(raw))

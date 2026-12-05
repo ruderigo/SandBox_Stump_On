@@ -90,16 +90,16 @@ def node(app="lxmf", aspect="delivery"):
     return ident, d
 
 
-# ── 1. Links: always the destination's cost, closed ───────────────────
+# ── 1. Links: no stamp asked; closed, an identified caller must be admitted ─
+# (1.0.0-beta.98.) A 12.5 link stamp is about 5,800 key generations: the S3
+# missed 3 of its 4 calls to the Wrover's Bavard in its 2 s (bench, 4 Dec),
+# while a computer makes one in 0.2 s. Admitted at the door by a stamped
+# announce, a node isn't asked again on each link; closed, the one question
+# is whether a caller who says who it is was admitted.
 me = Identity()
 r = lxmf.LXMRouter(identity=me)
 mine = r.register_delivery_identity(me, display_name="Stump")
 pack = Destination(me, Destination.IN, Destination.SINGLE, "bavard", "bot")
-dstamp._stamps.pop(pack.hash.hex(), None)
-check("(this Stump's pack destination has no announce stamp of its own yet)", dstamp.want(pack) is None
-      or not dstamp._stamps.get(pack.hash.hex()))
-dstamp._stamps.pop(pack.hash.hex(), None)
-pack.link_cost_fp = 4 * 256                   # a light cost, so the stamped key below is quick
 
 
 def link_request(dest, pub, sig, on):
@@ -112,50 +112,63 @@ def link_request(dest, pub, sig, on):
     return p
 
 
+def incoming(on=AIR):
+    Link._recent_creations = []
+    return Link(pack, link_request(pack, os.urandom(32), os.urandom(32), on))
+
+
+check("this Stump's destinations ask no link stamp, closed or hybrid (their announces say 0)",
+      pack.link_cost() == 0 and (stamps.set_mode("closed") or pack.link_cost() == 0))
 stamps.set_mode("closed")
-sig = os.urandom(32)
-anykey = os.urandom(32)
-while stamps.lr_ok(pack.hash, sig, anykey, pack.link_cost()):
-    anykey = os.urandom(32)
-Link._recent_creations = []
 n0 = stamps.stats["refused_lrs"]
-lk = Link(pack, link_request(pack, anykey, sig, CHAIN))
-check("closed: a link without a stamped key is refused even before the destination's own stamp is made "
-      "(the Bavard duet linked straight in)", lk.status == Link.CLOSED and stamps.stats["refused_lrs"] == n0 + 1,
-      (lk.status, stamps.stats["refused_lrs"] - n0))
-last = stamps.refusals()[0]
-check("... named for /admin: a link, to which destination, by which way in",
-      last["what"] == "link" and last["who"] == pack.hash.hex() and last["way"] == "Chain hub", last)
-prv, pub, found = stamps.lr_key(pack.hash, sig, pack.link_cost(), 30000)
-Link._recent_creations = []
-lk = Link(pack, link_request(pack, pub, sig, AIR))
-check("... a link whose key is stamped for its cost is taken", found and lk.status != Link.CLOSED, lk.status)
+lk = incoming(CHAIN)
+check("closed: a link with an unstamped key is taken (no key search for the caller: a board links at once)",
+      lk.status != Link.CLOSED and stamps.stats["refused_lrs"] == n0, lk.status)
+check("... and nothing is known of its caller yet", lk.admitted is None)
+old_peer, old_d = node("bavard", "bot")               # an older Stump: its announce has no stamp
+new_peer, new_d = node("bavard", "bot")               # one that stamps
 stamps.set_mode("hybrid")
-Link._recent_creations = []
-lk = Link(pack, link_request(pack, anykey, sig, AIR))
-check("hybrid: any link, as before", lk.status != Link.CLOSED)
+Identity.validate_announce(announce_of(old_d, stamped=False))
+Identity.validate_announce(announce_of(new_d))
+stamps.set_mode("closed")
+check("(the older Stump isn't admitted; the one that stamps is)",
+      not Identity.admitted(old_peer) and Identity.admitted(new_peer) and Identity.admitted(me))
+told = []
+lk.send = lambda data, context=0: told.append((bytes(data), context))   # (this harness has no AES)
+lk.remote_identity = old_peer
+ok = lk._admit(old_peer)
+check("closed: a caller who says it's the older Stump (its pack calling ours: the 1 Dec duet) is shut out",
+      not ok and lk.status == Link.CLOSED and lk.admitted is False, (ok, lk.status))
+check("... the other side told (a link close)", told == [(lk.link_id, const.CTX_LINKCLOSE)], told)
+check("... named for /admin: a link, to which destination, by which way in",
+      stamps.refusals()[0]["what"] == "link" and stamps.refusals()[0]["who"] == pack.hash.hex()
+      and stamps.stats["refused_lrs"] == n0 + 1, stamps.refusals()[0])
+lk2 = incoming()
+lk2.remote_identity = new_peer
+check("closed: a caller known from a stamped announce stays, instantly", lk2._admit(new_peer)
+      and lk2.status != Link.CLOSED and lk2.admitted is True)
+stamps.set_mode("hybrid")
+lk3 = incoming()
+lk3.remote_identity = old_peer
+check("hybrid: the older Stump's call is taken, as before (remembered as not admitted)",
+      lk3._admit(old_peer) and lk3.status != Link.CLOSED and lk3.admitted is False)
 
 # ── 1b. A change of the Stump's security leaves no rights behind ──────
-# (1.0.0-beta.95.) On the bench, 2 Dec: the Bavard duet linked while the
-# S3 was hybrid kept going for hours after it was set to closed -- the gate
-# only looked at new links. Now going closed closes every link that
-# wouldn't pass it, and while closed the Stump calls no node it knows only
-# from hybrid.
+# (1.0.0-beta.95, by identity since 1.0.0-beta.98.) On the bench, 2 Dec: the
+# Bavard duet linked while the S3 was hybrid kept going for hours after it
+# was set to closed. Going closed closes every link that wouldn't pass the
+# gate now, and while closed the Stump calls no node it knows only from
+# hybrid.
 from urns.link import OutgoingLink
-hybrid_link = lk                                      # came in unstamped while hybrid
-check("(a link that came in while hybrid remembers it wasn't stamped)", lk.stamp_ok is False)
-Link._recent_creations = []
-good_link = Link(pack, link_request(pack, pub, sig, AIR))
-check("(... and one whose key was stamped for the closed cost remembers that)", good_link.stamp_ok is True)
-for l in (hybrid_link, good_link):
+hybrid_link = lk3                                     # the older Stump's, from while hybrid
+good_link = incoming()
+good_link.remote_identity = new_peer
+good_link._admit(new_peer)
+anon_link = incoming()                                # never said who it is (a page browser)
+for l in (hybrid_link, good_link, anon_link):
     l.status = Link.ACTIVE
     if l not in Transport.active_links:
         Transport.active_links.append(l)
-old_peer, old_d = node("bavard", "bot")               # its announce heard while hybrid, unstamped
-stamps.set_mode("hybrid")
-Identity.validate_announce(announce_of(old_d, stamped=False))
-new_peer, new_d = node("bavard", "bot")
-Identity.validate_announce(announce_of(new_d))
 
 
 def outgoing(to):
@@ -171,25 +184,26 @@ def outgoing(to):
 
 call_old, call_new = outgoing(old_d), outgoing(new_d)
 told = []
-hybrid_link.send = lambda data, context=0: told.append((bytes(data), context))   # (this harness has no AES)
+hybrid_link.send = lambda data, context=0: told.append((bytes(data), context))
+nc = stamps.stats["closed_links"]
 stamps.set_mode("closed")
-check("going closed: the link that came in unstamped while hybrid is closed (the duet that went on)",
+check("going closed: the older Stump's link from while hybrid is closed (the duet that went on)",
       hybrid_link.status == Link.CLOSED, hybrid_link.status)
 check("... the other side told (a link close sent on it)", told == [(hybrid_link.link_id, const.CTX_LINKCLOSE)], told)
-check("... one that came in stamped for the cost stays open", good_link.status == Link.ACTIVE, good_link.status)
+check("... an admitted caller's stays open", good_link.status == Link.ACTIVE, good_link.status)
+check("... one that never said who it is stays (closed would take it now too)", anon_link.status == Link.ACTIVE)
 check("... a call this Stump made to a node known only from hybrid is closed (its pack told)",
       call_old.status == OutgoingLink.CLOSED and call_old.closed == [1])
 check("... one to a node known from a stamped announce stays", call_new.status != OutgoingLink.CLOSED)
 check("... each closed one named for /admin", [x["what"] for x in stamps.refusals()[:2]] == ["link closed", "link closed"],
       stamps.refusals()[:3])
-check("... and counted", stamps.stats["closed_links"] == 2, stamps.stats["closed_links"])
+check("... and counted", stamps.stats["closed_links"] == nc + 2, stamps.stats["closed_links"] - nc)
 n0 = stamps.stats["refused_calls"]
 check("closed: calling a node known only from hybrid isn't allowed", not stamps.call_ok(old_d.hash)
       and stamps.stats["refused_calls"] == n0 + 1 and stamps.refusals()[0]["what"] == "call")
 check("... one known from a stamped announce is", stamps.call_ok(new_d.hash))
 stamps.set_mode("hybrid")
 check("hybrid: any call", stamps.call_ok(old_d.hash))
-stamps.set_mode("hybrid")
 n0 = stamps.stats["closed_links"]
 stamps.set_mode("hybrid")
 check("set to hybrid again (no change of security upward): nothing closed", stamps.stats["closed_links"] == n0)
@@ -209,6 +223,9 @@ Transport.ensure_path = _ep
 for x in (call_old, call_new):
     if x in Transport.pending_links:
         Transport.pending_links.remove(x)
+for l in (hybrid_link, good_link, anon_link):
+    if l in Transport.active_links:
+        Transport.active_links.remove(l)
 stamps.set_mode("hybrid")
 
 

@@ -229,12 +229,23 @@ st2 = stamped_dest()
 p = announce_of(st2)
 check("... a stamped one is taken, its name read without the stamp",
       Identity.validate_announce(p) and Identity.recall_app_data(st2.hash) == b"Aleph node")
-check("closed, our own destinations ask a stamp of links: Reticulum's 12.5, said in the announce and kept by who hears it",
-      p.data[-2:] == bytes((0x80, 12)) and Identity.link_costs.get(st2.hash) == 3200, (p.data[-2:], Identity.link_costs.get(st2.hash)))
+check("closed, our own destinations still ask nothing of links (1.0.0-beta.98: admitted at the door, a node "
+      "isn't asked again on each link): the announce says 0", p.data[-2:] == b"\x00\x00" and st2.hash not in Identity.link_costs,
+      (p.data[-2:], Identity.link_costs.get(st2.hash)))
+# Another node's announce asking a link cost (Reticulum's 12.5, LXMF's 3.25
+# for a mailbox) is still read and kept: this Stump stamps its calls to it.
+st2.link_cost = lambda: 3200
+p = announce_of(st2)
+check("another node that asks 12.5 of links: said in its announce, read and kept by who hears it",
+      p.data[-2:] == bytes((0x80, 12)) and Identity.validate_announce(p) and Identity.link_costs.get(st2.hash) == 3200,
+      (p.data[-2:], Identity.link_costs.get(st2.hash)))
+del st2.link_cost
 mb = stamped_dest("lxmf", "delivery")
+mb.link_cost = lambda: 832
 p = announce_of(mb, None)
 check("... 3.25 for a mailbox, as LXMF asks", p.data[-2:] == bytes((0x40, 3)) and Identity.validate_announce(p)
       and Identity.link_costs.get(mb.hash) == 832)
+del mb.link_cost
 dstamp.COST = 1                               # a stamp worth almost nothing
 weak = stamped_dest()
 while stamps.ok(dstamp.material(weak), dstamp.want(weak), stamps.DEST_COST_FP):
@@ -285,26 +296,19 @@ def link_request(dest, pub, sig):
 
 
 stamps.set_mode("closed")
-announce_of(mb, None)                         # the cost is announced
 Link._recent_creations = []
 n0 = stamps.stats["refused_lrs"]
 anykey = os.urandom(32)
-while stamps.lr_ok(mb.hash, sig, anykey, 832):
+while stamps.lr_ok(mb.hash, sig, anykey, 3200):
     anykey = os.urandom(32)
 lk = Link(mb, link_request(mb, anykey, sig))
-check("closed: a link request whose key is no stamp is refused, before any key work",
-      lk.status == Link.CLOSED and lk not in Transport.active_links and stamps.stats["refused_lrs"] == n0 + 1)
-prv, pub, found = stamps.lr_key(mb.hash, sig, 832, 20000)
-lk = Link(mb, link_request(mb, pub, sig))
-check("... one with a stamped key is taken", found and lk.status != Link.CLOSED, lk.status)
+check("closed: a link request whose key is no stamp is taken (1.0.0-beta.98: no stamp asked of links; "
+      "an identified caller must be admitted, tests/mp/gate.py)",
+      lk.status != Link.CLOSED and stamps.stats["refused_lrs"] == n0, lk.status)
 fresh = Destination(Identity(), Destination.IN, Destination.SINGLE, "nomadnetwork", "node")
 Link._recent_creations = []
-k2 = os.urandom(32)
-while stamps.lr_ok(fresh.hash, sig, k2, fresh.link_cost()):
-    k2 = os.urandom(32)
-lk = Link(fresh, link_request(fresh, k2, sig))
-check("... a destination without its own stamp yet asks its cost all the same (1.0.0-beta.94: it used to ask none, "
-      "and took any link until its stamp was made)", lk.status == Link.CLOSED)
+lk = Link(fresh, link_request(fresh, anykey, sig))
+check("... to a destination without its own announce stamp yet too", lk.status != Link.CLOSED)
 stamps.set_mode("hybrid")
 Link._recent_creations = []
 lk = Link(mb, link_request(mb, anykey, sig))
