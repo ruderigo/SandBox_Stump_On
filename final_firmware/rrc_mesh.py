@@ -1970,14 +1970,12 @@ def _flush_to_peer(router, dest_hash_hex, peer):
     if lines:
         # Room lines in this batch belong to `room`; say so in the title.
         # A DM-only batch has no room (its lines name their author).
-        text, title = "\n".join(lines), ("#" + room if msgs or names_line else "")
-        chain_if = _chain_iface(dest_hash_bytes) if stump and room == rrc.CHAIN_ROOM else None
-        if chain_if is not None and len((text + title).encode()) <= RADIO_CHUNK:
-            # #wifi-mesh stays on Wi-Fi: a short batch to a Stump one hop
-            # away would otherwise go out on every interface, the radio too.
-            _send_queue.append((router, dest_hash_bytes, text, title, None, chain_if))
+        title = "#" + room if msgs or names_line else ""
+        if stump and room == rrc.CHAIN_ROOM:
+            # #wifi-mesh is the wifi reach, as any room set -wifi (_queue_wifi).
+            _queue_wifi(router, dest_hash_hex, lines, title)
         else:
-            _send_queue.append((router, dest_hash_bytes, text, title))
+            _send_queue.append((router, dest_hash_bytes, "\n".join(lines), title))
 
 
 def _stump_lines(msgs, skip_nick=None):
@@ -2061,7 +2059,7 @@ def _radio_pieces(lines, limit=RADIO_CHUNK, parts=False, size=None):
         elif line.startswith("[NAMES] "):
             pieces = _names_parts(line[8:].split(), limit, parts)
         else:
-            head = line[:line.index("> ") + 2] if line.startswith("<") and "> " in line else ""
+            head = _line_head(line)
             body, pieces = line[len(head):], []
             step = max(20, (limit - len(head.encode())) // 2)    # utf-8: up to 2+ bytes a char
             while body:
@@ -2076,6 +2074,24 @@ def _radio_pieces(lines, limit=RADIO_CHUNK, parts=False, size=None):
     if cur:
         out.append(cur)
     return out
+
+
+def _line_head(line):
+    """What each piece of a cut line repeats, so the other Stump files every
+    piece as it filed the line: "<nick> ", "* nick ", "[DM>rod] <nick> ",
+    "[DM] <nick>: ". (Only "<nick> " was kept: a long DM's second piece
+    would have landed in the room for everyone, 1.0.0-beta.99.)"""
+    if line.startswith("<") and "> " in line:
+        return line[:line.index("> ") + 2]
+    if line.startswith("[DM>") and "] <" in line:
+        i = line.find("> ", line.index("] <"))
+        if i > 0:
+            return line[:i + 2]
+    if line.startswith("[DM] <") and ">: " in line:
+        return line[:line.index(">: ") + 3]
+    if line.startswith("* ") and " " in line[2:]:
+        return line[:line.index(" ", 2) + 1]
+    return ""
 
 
 def _names_parts(entries, limit, parts):
@@ -2121,10 +2137,38 @@ def _no_radio(h):
         return False
 
 
+# ── The reach of a room: one road each (1.0.0-beta.99) ──
+# A room goes to other Stumps by its reach: local (not at all), wifi or
+# lora. #main, #wifi-mesh and #lora-mesh have theirs built in; a room
+# someone creates takes one with -local, -wifi or -lora (rooms.py). Every
+# room of a reach takes the same road: _queue_wifi or _queue_lora.
+
+def _queue_wifi(router, dest_hash_hex, lines, title=""):
+    """The wifi reach: lines for another Stump of the chain (#wifi-mesh, or
+    a room set -wifi). Over the chain's Wi-Fi, in pieces of one packet each
+    (_radio_pieces): a message tied to one interface can be one packet only.
+    A chain Stump whose route goes over a radio for now: its route anyway,
+    in the same pieces, rather than lose the line.
+
+    Until 1.0.0-beta.99 a room set -wifi went in batches of up to 1500
+    bytes tied to the chain: anything over one packet (about 295 bytes)
+    was dropped ("too big for one packet"), so a long line, or two lines
+    close together, never reached the other Stump. #wifi-mesh kept to one
+    packet on the chain but sent a bigger batch whole by whatever route,
+    the radio included."""
+    dest = bytes.fromhex(dest_hash_hex)
+    chain_if = _chain_iface(dest)
+    for text in _radio_pieces(lines, parts=_parts_capable(dest_hash_hex), size=_packed_size(router, [dest])):
+        if chain_if is not None:
+            _send_queue.append((router, dest, text, title, None, chain_if))
+        else:
+            _send_queue.append((router, dest, text, title))
+
+
 def _queue_lora(router, dest_hash_hex, lines, title=None):
-    """#lora-mesh lines for another Stump. Over the chain's Wi-Fi when the
-    chain reaches it, over this Stump's radio (single packets) only when
-    nothing else does.
+    """The lora reach: lines for another Stump (#lora-mesh, or a room set
+    -lora). Over the chain's Wi-Fi when the chain reaches it, over this
+    Stump's radio (single packets) only when nothing else does.
 
     Until 1.0.0-beta.58 they went over the radio whenever this Stump had
     one, Wi-Fi or not: every line on the air once per Stump of the chain
@@ -2413,16 +2457,9 @@ def _flush_rooms(router, h, peer):
     for a in [a for a in rooms._answers if a[0] == h]:
         rooms._answers.remove(a)
         ctl.append("[ROOM%s] #%s" % ("OK" if a[2] == "ok" else "NO", a[1]))
-    chain_if = None
-    try:
-        chain_if = _chain_iface(bytes.fromhex(h))
-    except Exception:
-        pass
     if ctl:
-        if on and chain_if is not None:
-            _send_queue.append((router, bytes.fromhex(h), "\n".join(ctl), "", None, chain_if))
-        elif on:
-            _send_queue.append((router, bytes.fromhex(h), "\n".join(ctl), ""))   # its route, whatever it is now
+        if on:
+            _queue_wifi(router, h, ctl, "")
         else:
             _queue_lora(router, h, ctl, "#" + rrc.MESH_ROOM)
     for room, sc in rooms.extra().items():
@@ -2445,13 +2482,7 @@ def _flush_rooms(router, h, peer):
         if not lines:
             continue
         if sc == "wifi":
-            for text in _radio_pieces(lines, 1500):
-                if chain_if is not None:
-                    _send_queue.append((router, bytes.fromhex(h), text, "#" + room, None, chain_if))
-                else:
-                    # A chain Stump whose route went over a Heltec for now:
-                    # its route anyway, rather than lose the line.
-                    _send_queue.append((router, bytes.fromhex(h), text, "#" + room))
+            _queue_wifi(router, h, lines, "#" + room)
         else:
             _queue_lora(router, h, lines, "#" + room)
 

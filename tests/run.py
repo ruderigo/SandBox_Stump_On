@@ -66,6 +66,7 @@ TESTS = [
     ("path_fallback", "assert", []),
     ("announce_cache", "assert", []),
     ("announce_clock", "assert", []),
+    ("scope_roads", "assert", []),
     ("announce_stamp", "assert", []),
     ("stamps", "assert", []),
     ("radio_status", "assert", []),
