@@ -98,28 +98,18 @@ class Link:
         peer_pub_bytes = packet.data[:32]
         peer_sig_pub_bytes = packet.data[32:64]
 
-        # Closed (urns/stamps.py): the peer's link key must be a stamp worth
-        # the cost of this destination. Checked first: one SHA-256, before
-        # any key work. Always asked (1.0.0-beta.94): it used to wait until
-        # an announce had carried the cost, so until the destination's own
-        # stamp was made (hours on a board) a closed Stump took any link --
-        # a pack on an older Stump linked straight in.
-        # Whether it is, remembered whatever the mode (1.0.0-beta.95): going
-        # closed later closes the links that weren't (stamps.set_mode).
-        from . import stamps
-        try:
-            cost = destination.closed_link_cost()
-        except Exception:
-            cost = stamps.LR_COST_FP
-        self.stamp_ok = not cost or stamps.lr_ok(destination.hash, peer_sig_pub_bytes, peer_pub_bytes, cost)
-        if stamps.CLOSED[0]:
-            if not self.stamp_ok:
-                stamps.refuse("link", destination.hash, getattr(packet, "receiving_interface", None))
-                if sl(LOG_DEBUG):
-                    log("Link request without a stamp worth " + stamps.fp_str(cost) + ": refused", LOG_DEBUG)
-                self.status = Link.CLOSED
-                self.link_id = self.hash = None
-                return
+        # No stamp asked of a link (1.0.0-beta.98, Rodrigo: "when you are
+        # admitted in a Stump no more checks should be done except for the
+        # destinations stuff"). A board needs about 5,800 key generations
+        # for a 12.5 link stamp -- seconds on an S3, so its calls went out
+        # unstamped and a closed Stump refused them -- while a computer
+        # makes one in 0.2 s: it held back our boards, not a flood. Floods
+        # are the link-creation budget's (below) and BarKeep's. Closed, the
+        # one question is whether a caller who says who it is (LINKIDENTIFY:
+        # packs' calls do) was admitted -- known from a stamped announce;
+        # one that wasn't is closed (_identified). Whether it was is kept
+        # here, so going closed closes the ones that weren't (stamps).
+        self.admitted = None            # unknown until it says who it is
 
         # Parse signalling bytes if present (RNS 0.8+)
         has_signalling = len(packet.data) > ECPUBSIZE
@@ -437,6 +427,8 @@ class Link:
             self.remote_identity = identity
             if sl(LOG_VERBOSE):
                 log("Link " + self.link_id.hex()[:8] + " identified as " + identity.hexhash[:8], LOG_VERBOSE)
+            if not self._admit(identity):
+                return
             if self.remote_identified_callback:
                 try:
                     self.remote_identified_callback(self, identity)
@@ -445,6 +437,27 @@ class Link:
         else:
             if sl(LOG_DEBUG):
                 log("Link " + self.link_id.hex()[:8] + " identify: invalid signature", LOG_DEBUG)
+
+    def _admit(self, identity):
+        """Admitted? (1.0.0-beta.98) Closed, a caller who said who it is and
+        isn't known from a stamped announce is shut out, the other side
+        told, before anything inside hears it (a pack's session included).
+        Whether it was is kept (self.admitted) for a later switch to closed."""
+        from .identity import Identity
+        from . import stamps
+        self.admitted = Identity.admitted(identity)
+        if stamps.CLOSED[0] and not self.admitted:
+            stamps.refuse("link", self.destination.hash if self.destination is not None else None,
+                          getattr(self, "attached_interface", None))
+            log("Link " + self.link_id.hex()[:8] + " closed: " + identity.hexhash[:8]
+                + " isn't known from a stamped announce", LOG_NOTICE)
+            try:
+                self.send(self.link_id, const.CTX_LINKCLOSE)
+            except Exception:
+                pass
+            self.teardown()
+            return False
+        return True
 
     def set_remote_identified_callback(self, callback):
         self.remote_identified_callback = callback

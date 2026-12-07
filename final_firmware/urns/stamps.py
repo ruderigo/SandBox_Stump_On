@@ -6,12 +6,13 @@
 #   hybrid (the default)  makes them; takes traffic with or without.
 #                         Reticulum 1.6.1's own default.
 #   closed                makes them; refuses an announce or a path
-#                         request without one, and a link request to one
-#                         of its own destinations whose key doesn't carry
-#                         one. What Reticulum 1.6.2 is planned to do.
+#                         request without one. What Reticulum 1.6.2 does.
 #                         And since 1.0.0-beta.94 (the gate): a message
 #                         or a #lora-mesh broadcast whose sender isn't
-#                         known from a stamped announce.
+#                         known from a stamped announce. Since
+#                         1.0.0-beta.98 no stamp is asked of links: a
+#                         caller that says who it is must be known from a
+#                         stamped announce (Link._admit), as a sender is.
 #
 # config.STAMPS ("hybrid" / "closed"): /admin -> Stump settings.
 #
@@ -27,7 +28,8 @@
 #   link request  no bytes: the link's own X25519 public key is the
 #                 stamp; SHA-256(destination hash + the link's signing
 #                 key + that public key). Made for every link to a
-#                 destination that announces a cost, here.
+#                 destination that announces a cost, here. A Stump's own
+#                 destinations announce none (1.0.0-beta.98).
 #
 # A stamp passes when that SHA-256, read as a number, is at most
 # target(cost).
@@ -77,10 +79,11 @@ def call_ok(dest_hash):
 
 
 def close_unstamped_links():
-    """Every link that wouldn't pass the gate now, closed: one that came in
-    with a key not stamped for its destination's cost (each link remembers,
-    Link.stamp_ok), and one this Stump opened to a node not known from a
-    stamped announce. The other side is told (a link close). -> how many."""
+    """Every link that wouldn't pass the gate now, closed: one whose caller
+    said who it is and isn't known from a stamped announce (Link.admitted,
+    1.0.0-beta.98; one that never said who it is would be taken now too, so
+    it stays), and one this Stump opened to a node not known from a stamped
+    announce. The other side is told (a link close). -> how many."""
     try:
         from .transport import Transport
         from .identity import Identity
@@ -100,7 +103,7 @@ def close_unstamped_links():
                 l.teardown()                             # sends the link close when it was up
                 iface = None
             else:
-                if getattr(l, "stamp_ok", False):
+                if getattr(l, "remote_identity", None) is None or getattr(l, "admitted", False):
                     continue
                 iface = getattr(l, "attached_interface", None)
                 if l.status == 1:

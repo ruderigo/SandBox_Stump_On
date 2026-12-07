@@ -74,7 +74,6 @@ class Destination:
         # What a link request to this destination must carry as a stamp, in
         # 1/256ths, when the Stump is closed (urns/stamps.py). None: LXMF's
         # own for an lxmf destination (3.25), else Reticulum's default (12.5).
-        self.link_cost_fp = None
         self._app_name = app_name
         self.type = type
         self.direction = direction
@@ -123,20 +122,11 @@ class Destination:
         return "<" + self.name + ":" + self.hexhash + ">"
 
     def link_cost(self):
-        """What a link request here must be stamped to, in 1/256ths: 0
-        (nothing asked) unless the Stump is closed."""
-        from . import stamps
-        if not stamps.CLOSED[0]:
-            return 0
-        return self.closed_link_cost()
-
-    def closed_link_cost(self):
-        """What it asks when closed, whatever the mode now (a link made
-        while hybrid is checked against it: Link.stamp_ok)."""
-        from . import stamps
-        if self.link_cost_fp is not None:
-            return max(0, min(self.link_cost_fp, stamps.LINK_COST_CAP_FP))
-        return stamps.LXMF_LINK_COST_FP if self._app_name == "lxmf" else stamps.LR_COST_FP
+        """What a link request here must be stamped to: nothing, closed or
+        hybrid (1.0.0-beta.98: admitted at the door by a stamped announce,
+        a node isn't asked again on each link; see Link.__init__). Its
+        announces say 0, so nobody works out a link stamp for it."""
+        return 0
 
     def announce(self, app_data=None, path_response=False, attached_interface=None, tag=None, send=True):
         if self.type != Destination.SINGLE:
