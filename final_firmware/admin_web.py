@@ -20,6 +20,7 @@ import settings as stump_settings
 import stump_tls as tls
 import theme
 import ujson as json
+import time
 
 import webtext
 
@@ -219,6 +220,7 @@ def _render_admin_file_list_page(lang, names, pw):
                  _theme_label(theme.admin_choice(), lang) if theme.admin_choice() else "")
     system = (
         _card("setup", "\u2699\ufe0f", _render_admin_setup_section(lang, pw), _setup_peek(lang))
+        + _card("clock", "\U0001f570\ufe0f", _render_admin_clock_section(lang, pw), _clock_peek(lang))
         + _card("people", "\U0001f465", _render_admin_profiles_section(lang, pw),
                 T("admin_profiles_peek", n=len(profiles.all_profiles())))
         + _card("plugins", "\U0001f9e9", _render_admin_plugins_section(lang, pw), _plugins_peek(lang))
@@ -828,8 +830,8 @@ def _render_admin_health(lang, pw):
                     T("admin_setup_restart") + "</button>", T("admin_rescue_try") + "</button>")
                 + "</div>")
     if st["cause"] == "watchdog":
-        return "<p class='sub'><b>" + T("admin_watchdog_note") + "</b></p>"
-    return ""
+        return "<p class='sub'><b>" + T("admin_watchdog_note") + "</b></p>" + _clock_warning(lang)
+    return _clock_warning(lang)
 
 
 async def _power_off_soon():
@@ -1317,6 +1319,149 @@ def _ago(s, lang):
     return "%d h" % ((s + 1800) // 3600)
 
 
+# ── The clock (1.0.0-beta.100) ────────────────────────────────────────
+# A board has no clock battery that keeps the time through a power cut
+# (2000-01-01 at every start), and the network's time sync needs two nodes
+# with a real clock that agree. The admin sets it here: from the device
+# /admin is open on, or typed in. A computer keeps its own time.
+
+_CLOCK_JS = """(function(){
+var d=document.getElementById('clk-dev');function p(n){return(n<10?'0':'')+n;}
+function show(){var x=new Date();if(d)d.textContent=x.getFullYear()+'-'+p(x.getMonth()+1)+'-'+p(x.getDate())+' '+p(x.getHours())+':'+p(x.getMinutes())+':'+p(x.getSeconds());}
+show();setInterval(show,1000);
+var a=document.getElementById('clk-auto');if(a){a.addEventListener('submit',function(){a.elements['t'].value=Math.floor(Date.now()/1000);});
+ if(a.getAttribute('data-unset')==='1'&&window.fetch&&window.URLSearchParams){a.elements['t'].value=Math.floor(Date.now()/1000);
+  var f=new URLSearchParams();for(var i=0;i<a.elements.length;i++){var e=a.elements[i];if(e.name)f.append(e.name,e.value);}f.append('auto','1');
+  fetch(a.action,{method:'POST',body:f,credentials:'same-origin'}).then(function(r){if(r.ok){var s=document.getElementById('clk-state');if(s)s.textContent=s.getAttribute('data-done');}}).catch(function(){});}}
+var h=document.getElementById('clk-hand');if(h)h.addEventListener('submit',function(){var x=new Date(h.elements['when'].value);if(!isNaN(x.getTime())){h.elements['tz'].value=x.getTimezoneOffset();}});
+})();"""
+
+
+def _clock_text(unix_ts):
+    t = time.gmtime(int(unix_ts) - (946684800 if time.gmtime(0)[0] == 2000 else 0))
+    return "%04d-%02d-%02d %02d:%02d UTC" % (t[0], t[1], t[2], t[3], t[4])
+
+
+def _clock_peek(lang):
+    from urns.transport import Transport
+    if not Transport.clock_set():
+        return i18n.t("admin_clock_unset_peek", lang)
+    return _clock_text(Transport.clock_unix())
+
+
+def _clock_warning(lang):
+    """At the top of /admin, while a board's clock isn't set."""
+    from urns.transport import Transport
+    if Transport.clock_set() or not Transport.clock_settable():
+        return ""
+    return ("<p class='sub'><b>" + i18n.t("admin_clock_warn", lang) + "</b> "
+            "<a href='#c-clock'>" + i18n.t("admin_clock_warn_link", lang) + "</a></p>")
+
+
+def _render_admin_clock_section(lang, pw):
+    T = lambda k, **kw: i18n.t(k, lang, **kw)
+    from urns.transport import Transport
+    shown = "<b>" + _clock_text(Transport.clock_unix()) + "</b>"
+    if not Transport.clock_set():
+        shown += " <b>" + T("admin_clock_unset") + "</b>"
+    head = ("<h2 class='sub'>" + T("admin_clock_header") + "</h2>"
+            "<p class='sub'>" + T("admin_clock_now", t=shown) + "</p>")
+    if not Transport.clock_settable():
+        return head + "<p class='sub'><small>" + T("admin_clock_computer") + "</small></p>"
+    hidden = "<input type='hidden' name='admin_pass' value='" + billboard._esc(pw) + "'>"
+    unset = not Transport.clock_set()
+    return (head
+            + ("<p class='sub'><small id='clk-state' data-done='" + billboard._esc(T("admin_clock_auto_done")) + "'>"
+               + T("admin_clock_auto") + "</small></p>" if unset else "")
+            + "<p class='sub'>" + T("admin_clock_device") + " <b id='clk-dev'>-</b></p>"
+            "<form method='POST' action='/admin/clock' class='row' id='clk-auto' data-unset='" + ("1" if unset else "0") + "'>" + hidden
+            + "<input type='hidden' name='t' value=''>"
+            "<button type='submit'>" + T("admin_clock_set_device") + "</button></form>"
+            "<form method='POST' action='/admin/clock' id='clk-hand' autocomplete='off'>" + hidden
+            + "<label>" + T("admin_clock_manual") + "<br><input name='when' type='datetime-local' required></label>"
+            "<input type='hidden' name='tz' value=''>"
+            "<label class='opt'><input type='checkbox' name='override' value='1'> " + T("admin_clock_override") + "</label>"
+            "<p class='sub'><small>" + T("admin_clock_manual_note") + "</small></p>"
+            "<button type='submit' class='plain'>" + T("admin_clock_set_manual") + "</button></form>"
+            "<p class='sub'><small>" + T("admin_clock_note") + "</small></p>"
+            "<script>" + _CLOCK_JS + "</script>")
+
+
+def _days_from_civil(y, m, d):
+    """Days since 1970-01-01 for a date (Howard Hinnant's algorithm): no
+    mktime, which is local time on a computer and 2000-based on a board."""
+    y -= m <= 2
+    era = (y if y >= 0 else y - 399) // 400
+    yoe = y - era * 400
+    doy = (153 * (m + (-3 if m > 2 else 9)) + 2) // 5 + d - 1
+    doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+    return era * 146097 + doe - 719468
+
+
+def clock_from_fields(fields):
+    """The Unix time a /admin/clock form asks for, or None: "t" (the
+    device's clock, from the page's script), else "when" typed in
+    ("2026-12-08T13:47", local to the device, its offset in "tz" as the
+    browser gives it: minutes behind UTC; no script: taken as UTC)."""
+    t = (fields.get("t") or "").strip()
+    if t:
+        try:
+            return int(t.split(".")[0])      # never through float: a board's are 32-bit (a minute off)
+        except ValueError:
+            return None
+    when = (fields.get("when") or "").strip().replace("T", " ")
+    try:
+        day, _, hm = when.partition(" ")
+        y, mo, d = (int(x) for x in day.split("-"))
+        parts = [int(x) for x in (hm or "0:0").split(":")]
+        hh, mi = parts[0], parts[1] if len(parts) > 1 else 0
+        ss = parts[2] if len(parts) > 2 else 0
+        if not (1 <= mo <= 12 and 1 <= d <= 31 and 0 <= hh < 24 and 0 <= mi < 60 and 0 <= ss < 60):
+            return None
+        tz = int((fields.get("tz") or "0").strip() or 0)
+        if abs(tz) > 14 * 60:
+            return None
+    except (ValueError, TypeError):
+        return None
+    return _days_from_civil(y, mo, d) * 86400 + hh * 3600 + mi * 60 + ss + tz * 60
+
+
+async def _r_post_admin_clock(reader, writer, method, path, headers, ip, identifier, secure):
+    length = int(headers.get("content-length", "0"))
+    body = await B._read_small_body(reader, length)
+    fields = {}
+    for kv in webtext.text(body).split("&"):
+        parts = kv.split("=", 1)
+        if len(parts) == 2:
+            fields[parts[0]] = billboard._url_decode(parts[1])
+    pw = fields.get("admin_pass", "")
+    if not B._admin_ok(pw, identifier):
+        await B._send(writer, "403 Forbidden", "Invalid admin password", "text/plain")
+        return
+    from urns.transport import Transport
+    lang = i18n.get_lang(identifier)
+    ts = clock_from_fields(fields)
+    typed = not (fields.get("t") or "").strip()
+    if not Transport.clock_settable():
+        msg = i18n.t("admin_clock_computer", lang)
+    elif fields.get("auto") == "1" and Transport.clock_set():
+        # Automatic, as an admin opens /admin: only a clock that isn't set.
+        msg = i18n.t("admin_clock_already", lang)
+    elif typed and fields.get("override") != "1":
+        msg = i18n.t("admin_clock_tick", lang)
+    elif ts is None:
+        msg = i18n.t("admin_clock_unreadable", lang)
+    elif ts < Transport.CLOCK_FLOOR:
+        msg = i18n.t("admin_clock_too_early", lang)
+    elif Transport.set_clock(ts, "set by hand in /admin"):
+        msg = i18n.t("admin_clock_done", lang, t=_clock_text(Transport.clock_unix()))
+    else:
+        msg = i18n.t("admin_clock_failed", lang)
+    names = fserv._list_files() if fserv.sd_ok else []
+    notice = "<p class='sub'><b>" + billboard._esc(msg) + "</b></p>"
+    await B._send(writer, "200 OK", B._page(notice + _render_admin_file_list_page(lang, names, pw)))
+
+
 async def _r_post_admin_announce(reader, writer, method, path, headers, ip, identifier, secure):
     # /admin's "Announce now": the LXMF address (and the Stump beacon) at
     # once, at most every announcer.NOW_GAP seconds (the radio's airtime).
@@ -1744,6 +1889,8 @@ async def route(reader, writer, method, path, headers, ip, identifier, secure):
         await _r_post_admin_poweroff(reader, writer, method, path, headers, ip, identifier, secure)
     elif method == "POST" and (path.startswith("/admin/osupdate") or path.startswith("/admin/osshutdown")):
         await _r_post_admin_os(reader, writer, method, path, headers, ip, identifier, secure)
+    elif method == "POST" and path.startswith("/admin/clock"):
+        await _r_post_admin_clock(reader, writer, method, path, headers, ip, identifier, secure)
     elif method == "POST" and path.startswith("/admin/announce"):
         await _r_post_admin_announce(reader, writer, method, path, headers, ip, identifier, secure)
     elif method == "POST" and path.startswith("/admin/radioretry"):
