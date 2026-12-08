@@ -98,6 +98,7 @@ TESTS = [
     ("meter_pack", "assert", METER),
     ("unix_ts", "assert", []),
     ("admin_stamps", "assert", []),
+    ("admin_clock", "assert", []),
     ("gate", "assert", []),
     ("marcopolo_pack", "assert", MARCOPOLO),
     ("mods_room", "assert", []),

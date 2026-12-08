@@ -138,6 +138,7 @@ class Transport:
     time_sync_min_sources = 2
     time_sync_tolerance = 120    # seconds
     _clock_synced = False
+    CLOCK_FLOOR = 1735689600     # 2025-01-01 UTC: a clock set by hand before this is refused
     _time_votes = {}             # source_hex -> clock offset (peer_unix - our_unix)
     _announce_after_sync = False # set by _apply_clock; job_loop re-announces
 
@@ -1151,6 +1152,41 @@ class Transport:
                 + " from " + src8 + " (waiting for more peers)", LOG_NOTICE)
 
     @staticmethod
+    def clock_unix():
+        """The Stump's clock as Unix time (seconds since 1970, UTC)."""
+        return int(time.time() + _EPOCH_OFFSET)
+
+    @staticmethod
+    def clock_set():
+        """The clock shows a real date (not the 2000 of a board just powered on)."""
+        return Transport.clock_unix() >= _TIME_FLOOR
+
+    @staticmethod
+    def clock_settable():
+        """This Stump can set its own clock: a board (its RTC). A computer
+        keeps its own time and isn't set from here."""
+        try:
+            import machine
+            return hasattr(machine, "RTC") and sys.platform == "esp32"
+        except ImportError:
+            return False
+
+    @staticmethod
+    def set_clock(unix_ts, detail=""):
+        """The clock set by hand from /admin (1.0.0-beta.100): the admin's
+        device, or a time typed in. Same path as the network's time sync
+        (_apply_clock: tables re-based, a fresh announce), set or not
+        before, so a wrong clock can be corrected. Refused before 2025 and
+        on a computer. True when set."""
+        try:
+            unix_ts = int(unix_ts)
+        except (TypeError, ValueError):
+            return False
+        if unix_ts < Transport.CLOCK_FLOOR or not Transport.clock_settable():
+            return False
+        return bool(Transport._apply_clock(unix_ts, detail))
+
+    @staticmethod
     def _apply_clock(unix_ts, detail=""):
         try:
             import machine
@@ -1183,8 +1219,10 @@ class Transport:
             if detail:
                 msg += " (" + detail + ")"
             log(msg, LOG_NOTICE)
+            return True
         except Exception as e:
             log("Clock sync failed: " + str(e), LOG_ERROR)
+            return False
 
     @staticmethod
     def _shift_clocks(delta, cut):
