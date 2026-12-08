@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.0-beta.102
+**No space lost where a long line was cut** (`rrc_mesh.py`). Bench, 8 Dec, both Stumps on beta.101: long répliques arrived whole, but LaBuche's ORGON line read "passé de bonnesorte?" on qwerty. Beta.101 cut at a space and left it at the end of the first piece; a piece ends its packet, and a message's text is trimmed as it arrives (`on_message`), so that space went. The cut is now just before the space, which starts the next piece. The test now sends every piece through that same trim (it fed them to the receiving code untrimmed, and missed this), with the bench's ORGON line and 40 lines of every word length.
+
 ## 1.0.0-beta.101
 **A long line arrives whole on the other Stump** (`rrc_mesh.py`, `discovery.py`). Bench, 8 Dec, both Stumps on beta.100: every word of Bavard's long répliques arrived (beta.99), but as four or five lines each starting `<Bavard-vm7q@LaBuche>`, cut mid-word ("je n" / "e me dédis"): readable only with effort.
 - **Put back together on arrival.** A line longer than one packet still goes in one-packet pieces; to a Stump whose beacon says `lj` (beta.101 on), each piece carries `[+id 2/4] ` after its head (`<nick> `, `* nick `, `[DM>rod] <nick> `, `[DM] <nick>: `). That Stump holds the pieces (in any order) and files one line, as it reads on the sender's Stump. Same packets on the air, same roads: only the receiving end changed.

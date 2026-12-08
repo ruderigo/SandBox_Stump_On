@@ -2120,7 +2120,7 @@ def _radio_pieces(lines, limit=RADIO_CHUNK, parts=False, size=None, joined=False
     fits. A longer line is
     cut, each piece keeping its "<nick> " so the other side files it --
     at a space where there's one (1.0.0-beta.101: it was cut mid-word,
-    "je n" / "e me dédis"). To a Stump that puts them back together
+    "je n" / "e me dédis"), the space starting the next piece (102). To a Stump that puts them back together
     (`joined`, its beacon's "lj"), each piece is marked "[+id 2/4] " after
     its head, and that Stump shows the line whole (_rejoin). A
     long names list is split between whole names: "[NAMES 1/2] ...",
@@ -2151,7 +2151,12 @@ def _radio_pieces(lines, limit=RADIO_CHUNK, parts=False, size=None, joined=False
                 if len(body) > step:
                     sp = body.rfind(" ", step // 2, step)
                     if sp > 0:
-                        cut = sp + 1                  # the space stays at the end of this piece
+                        # Cut before the space: it starts the next piece. At
+                        # the end of one it was lost -- a piece ends its
+                        # packet, and a message's text is trimmed as it
+                        # arrives ("bonne sorte" read "bonnesorte",
+                        # 1.0.0-beta.102).
+                        cut = sp
                 chunks.append(body[:cut])
                 body = body[cut:]
             if joined and len(chunks) > 1:

@@ -30,8 +30,9 @@ plain = rrc_mesh._radio_pieces([LINE])
 flat = "\n".join(plain).split("\n")
 check("cut in pieces, each with its nick, all the words", len(flat) > 2 and all(l.startswith("<Bavard-vm7q> ") for l in flat)
       and "".join(l[len("<Bavard-vm7q> "):] for l in flat) == LONG, flat)
-check("... at a space: no word split between two pieces (it was \"je n\" / \"e me dédis\")",
-      all(l.endswith(" ") for l in flat[:-1]), [l[-12:] for l in flat])
+check("... at a space: no word split between two pieces (it was \"je n\" / \"e me dédis\"), the space starting the next",
+      all(l[len("<Bavard-vm7q> "):].startswith(" ") for l in flat[1:]) and not any(l.endswith(" ") for l in flat),
+      [l[-12:] for l in flat])
 check("... and no piece is marked for a Stump that doesn't put them back together", "[+" not in "\n".join(plain))
 
 # Marked for one that does
@@ -51,43 +52,78 @@ LAPTOP = 'ab' * 16
 peer = {"nick": "LaBuche", "room": "wifi-mesh", "stump": True}
 
 
+def last_id():
+    """Where the room is now (its newest line's id): a room keeps its last
+    60 lines only, so counting them stops working after a while."""
+    m = rrc.since("wifi-mesh", 0)
+    return m[-1]["id"] if m else 0
+
+
+def arrive(text):
+    """A packet's text as the other Stump reads it: on_message trims it
+    (content_as_string().strip()). Leaving that out hid "bonnesorte"
+    (bench, 8 Dec, beta.101)."""
+    rrc_mesh._from_stump(LAPTOP, peer, text.strip(), None, "#wifi-mesh")
+
+
 def last_posts(n):
     return [(m["nick"], m["body"]) for m in rrc.since("wifi-mesh", 0)][-n:]
 
 
-before = len(rrc.since("wifi-mesh", 0))
+before = last_id()
 for t in marked:
-    rrc_mesh._from_stump(LAPTOP, peer, t, None, "#wifi-mesh")
-got = rrc.since("wifi-mesh", 0)[before:]
+    arrive(t)
+got = rrc.since("wifi-mesh", before)
 check("received: one line, whole, under its nick@stump (it was four or five)",
       len(got) == 1 and got[0]["nick"] == "Bavard-vm7q@LaBuche" and got[0]["body"] == LONG, [(m["nick"], m["body"][:40]) for m in got])
 
 marked = rrc_mesh._radio_pieces([LINE], joined=True)
-before = len(rrc.since("wifi-mesh", 0))
+before = last_id()
 for t in reversed(marked):
-    rrc_mesh._from_stump(LAPTOP, peer, t, None, "#wifi-mesh")
-got = rrc.since("wifi-mesh", 0)[before:]
+    arrive(t)
+got = rrc.since("wifi-mesh", before)
 check("... in any order", len(got) == 1 and got[0]["body"] == LONG)
 
 ACT = "* bob " + LONG
-before = len(rrc.since("wifi-mesh", 0))
+before = last_id()
 for t in rrc_mesh._radio_pieces([ACT], joined=True):
-    rrc_mesh._from_stump(LAPTOP, peer, t, None, "#wifi-mesh")
-got = rrc.since("wifi-mesh", 0)[before:]
+    arrive(t)
+got = rrc.since("wifi-mesh", before)
 check("... an action too", len(got) == 1 and got[0]["body"] == LONG and got[0].get("kind") == "action", got[-1:])
+
+ORGON = ("<Bavard-vm7q> [2026-12-08 21:52:43.815Z] Le Tartuffe I, 5 · ORGON — Dorine... Mon beau-frère, attendez, je vous "
+         "prie. / Vous voulez bien souffrir, pour m'ôter de souci, / Que je m'informe un peu des nouvelles d'ici. / Tout "
+         "s'est-il, ces deux jours, passé de bonne sorte? / Qu'est-ce qu'on fait céans? comme est-ce qu'on s'y porte?")
+before = last_id()
+for t in rrc_mesh._radio_pieces([ORGON], joined=True):
+    arrive(t)
+got = rrc.since("wifi-mesh", before)
+check("the bench's ORGON line, through the trim a message gets: whole, every space kept (it read \"bonnesorte\")",
+      len(got) == 1 and got[0]["body"] == ORGON[len("<Bavard-vm7q> "):], [m["body"] for m in got])
+for k in range(40):
+    # As long as a line can be (rrc.MAX_MESSAGE_LEN), words of every length
+    line = ("<b> " + " ".join(("mot%d" % (i * 7 + k)) * (1 + (i + k) % 5) for i in range(60)))[:4 + rrc.MAX_MESSAGE_LEN].rstrip()
+    before = last_id()
+    for t in rrc_mesh._radio_pieces([line], joined=True):
+        arrive(t)
+    got = rrc.since("wifi-mesh", before)
+    if not (len(got) == 1 and got[0]["body"] == line[4:]):
+        break
+check("... and 40 long lines of every word length, the same", len(got) == 1 and got[0]["body"] == line[4:],
+      (k, [m["body"][:80] for m in got]))
 
 # A piece lost
 marked = rrc_mesh._radio_pieces([LINE], joined=True)
 mflat = "\n".join(marked).split("\n")
-before = len(rrc.since("wifi-mesh", 0))
+before = last_id()
 for i, l in enumerate(mflat):
     if i != 1:
-        rrc_mesh._from_stump(LAPTOP, peer, l, None, "#wifi-mesh")
-check("a piece missing: nothing shown yet (held)", len(rrc.since("wifi-mesh", 0)) == before and len(rrc_mesh._joins) == 1)
+        arrive(l)
+check("a piece missing: nothing shown yet (held)", not rrc.since("wifi-mesh", before) and len(rrc_mesh._joins) == 1)
 rrc_mesh.rejoin_tick(time.time() + 30)
-check("... still held at 30 s", len(rrc.since("wifi-mesh", 0)) == before)
+check("... still held at 30 s", not rrc.since("wifi-mesh", before))
 rrc_mesh.rejoin_tick(time.time() + rrc_mesh.JOIN_WAIT_S + 1)
-got = rrc.since("wifi-mesh", 0)[before:]
+got = rrc.since("wifi-mesh", before)
 first, third = mflat[0].split("] ", 1)[1], mflat[2].split("] ", 1)[1]
 check("... after a minute: what came, \"…\" where the piece is (never vanishes quietly)",
       len(got) == 1 and got[0]["body"].startswith(first.strip()) and " … " in got[0]["body"] and third.strip() in got[0]["body"]
@@ -101,10 +137,10 @@ check("no more than a few cut lines held at once (the oldest filed as they are)"
 rrc_mesh.rejoin_tick(time.time() + 999)
 
 # Something that only looks like a mark is a line
-before = len(rrc.since("wifi-mesh", 0))
+before = last_id()
 rrc_mesh._from_stump(LAPTOP, peer, "<zoe> [+ this is just how I write", None, "#wifi-mesh")
 rrc_mesh._from_stump(LAPTOP, peer, "<zoe> [+xx 9/3] nine of three", None, "#wifi-mesh")
-got = rrc.since("wifi-mesh", 0)[before:]
+got = rrc.since("wifi-mesh", before)
 check("a line that only looks like a mark is shown as it is", len(got) == 2 and got[0]["body"] == "[+ this is just how I write"
       and got[1]["body"] == "[+xx 9/3] nine of three", [m["body"] for m in got])
 
