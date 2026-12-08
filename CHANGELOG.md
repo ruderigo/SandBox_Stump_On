@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0-beta.99
+**One road per reach: long lines no longer lost between Stumps** (`rrc_mesh.py`). Bench, 7 Dec: LaBuche (beta.98) and qwerty (beta.90), chained, Bavards dueting in `#bavard`. Two long lines were missing in each direction (a long réplique Bavard posts as two lines, a fraction of a second apart). A room set `-wifi` went to the other Stump in batches of up to 1500 bytes tied to the chain; a message tied to one interface can be one packet only (about 295 bytes of text), so anything bigger was dropped ("LXMF message too big for one packet"), with no retry. Short lines got through, so it looked fine.
+- **A room goes to other Stumps by its reach, and every room of a reach takes the same road**, as the design sets them: `#main` local, `#wifi-mesh` wifi, `#lora-mesh` lora (built in; nobody changes them), and a room someone creates takes `-local`, `-wifi` or `-lora`.
+  - **wifi** (`_queue_wifi`): over the chain, in pieces of one packet each (more lines in one when the other Stump reads packed text). A chain Stump whose route goes over a radio for now: its route, in the same pieces. `#wifi-mesh` used it only for a short batch; a bigger one went whole by any route, the radio included.
+  - **lora** (`_queue_lora`): unchanged, now named for the reach.
+- **A cut line keeps its head on every piece:** `<nick> `, and now `* nick ` (an action), `[DM>rod] <nick> ` and `[DM] <nick>: ` (DMs between Stumps). A long DM's second piece would otherwise have landed in the room for everyone.
+- A long line now shows on the other Stump in two or three lines, every word there.
+- **A Stump before beta.99 keeps losing its long lines** in a room set `-wifi`: qwerty on beta.90 to LaBuche, until it's updated.
+- Not changed: at most 10 new lines per room per pass to another Stump (older ones skipped), and lines between Stumps are sent once, no retry. Seen in the review of 7 Dec; not the loss seen on the bench.
+- Test: `tests/mp/scope_roads.py`, which fails on beta.98's code.
+
 ## 1.0.0-beta.98
 **Links ask no stamp; closed, a caller must be known** (`urns/link.py`, `urns/destination.py`). Bench, 3 and 4 Dec: the Bavards' duet was slow to start, and 3 link requests of 4 from the S3 went unstamped (`lr_missed`): a link stamp is a new X25519 key per try, about 5,800 tries for Reticulum's 12.5, more than the board's 2 s. Rodrigo: "when you are admitted in a stump no more checks should be done except for the destinations stuff". The work is asked once, of the announce; asking it again of every link made the board pay twice for one caller.
 - **A Stump's destinations announce no link cost**, closed or hybrid (the announce says 0). Reticulum reads 0 as a cost and stamps no link request to it, even with `ALWAYS_STAMP_LRS`.
