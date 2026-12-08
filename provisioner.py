@@ -357,7 +357,7 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 #   [print(f'    {str(f.relative_to(\"final_firmware\"))!r}: {hashlib.sha256(f.read_bytes()).hexdigest()[:16]!r},')
 #    for f in sorted(Path('final_firmware').rglob('*')) if f.is_file()]"
 EXPECTED_FILE_HASHES = {
-    "admin_web.py": "23f47a3ca8d00de5",
+    "admin_web.py": "e275c832d3efa2cd",
     "announcer.py": "555c52b729947a67",
     "barkeep.py": "5be2f5d5c85e3c16",
     "billboard.py": "73e95795f9430ea5",
@@ -385,7 +385,7 @@ EXPECTED_FILE_HASHES = {
     "fserv.py": "06b87b1d6fb95eb4",
     "fservbot/plugin.json": "12b3c544160411e3",
     "guard.py": "526fac7536abfe7f",
-    "i18n.py": "d5156986fcd2a1e9",
+    "i18n.py": "90fffc1405f77be0",
     "keepalive.py": "482058c9e1eb17fa",
     "layout.py": "48b030ed144b50fd",
     "lib/bz2_fast_xtensawin.mpy": "ac55d9eda2126432",

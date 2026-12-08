@@ -3,8 +3,9 @@
 ## 1.0.0-beta.100
 **Set the clock from /admin** (`admin_web.py`, `urns/transport.py`). Bench, 8 Dec: both Stumps on beta.99 showed 2000-01-01 in every line. A board has no battery for its clock (2000 at every start), and the network's time sync (on for boards, `time_sync`) needs **two** nodes with a real clock that agree; on the bench there was one (the FireFly handheld), so it never set. A clock in 2000 muddles the order of lines between Stumps, announce dates, ages and logs.
 - **A Clock card** under System: this Stump's time (UTC) beside the device's.
+  - **By itself as an admin opens /admin,** while the clock isn't set: the page sends the device's clock. Once set, never again by itself.
   - **Set from this device:** the clock of the phone or computer /admin is open on.
-  - **Or typed in** (the fallback): a date and local time; the page sends the device's offset, and without the page's script the time is taken as UTC.
+  - **Or typed in** (the fallback): a date and local time; the page sends the device's offset, and without the page's script the time is taken as UTC. Only with **Override this Stump's time** ticked (unticked to start): a wrong time typed in, set ahead then corrected back, makes every announce sent meanwhile look newer than the right ones, and neighbours ignore the Stump for a while (Reticulum keeps the newest announce by its sender's clock).
   - Refused before 2025, and unreadable dates; only a logged-in admin.
   - Same path as the network's time sync (`Transport._apply_clock`): the path table and other dated records re-based (otherwise a jump from 2000 would expire every route), then a fresh announce with the right time. Works on a clock already set too, to correct it.
 - **While a board's clock isn't set,** a line at the top of /admin says so, with a link to the card; the card's title shows "not set".
