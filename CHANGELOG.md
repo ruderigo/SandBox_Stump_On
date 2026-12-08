@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-beta.101
+**A long line arrives whole on the other Stump** (`rrc_mesh.py`, `discovery.py`). Bench, 8 Dec, both Stumps on beta.100: every word of Bavard's long répliques arrived (beta.99), but as four or five lines each starting `<Bavard-vm7q@LaBuche>`, cut mid-word ("je n" / "e me dédis"): readable only with effort.
+- **Put back together on arrival.** A line longer than one packet still goes in one-packet pieces; to a Stump whose beacon says `lj` (beta.101 on), each piece carries `[+id 2/4] ` after its head (`<nick> `, `* nick `, `[DM>rod] <nick> `, `[DM] <nick>: `). That Stump holds the pieces (in any order) and files one line, as it reads on the sender's Stump. Same packets on the air, same roads: only the receiving end changed.
+- **A piece lost:** after a minute, what came is filed with "…" where the gap is; a line never vanishes quietly. At most 24 cut lines held at once (the oldest filed as they are).
+- **Cut at a space, for everyone:** a Stump before beta.101, or the radio broadcast to Stumps that aren't all on beta.101, still gets pieces, now "je ne " / "me dédis".
+- A line that only looks like a mark (`<zoe> [+ this is just how I write`) is shown as it is.
+- Test: `tests/mp/line_rejoin.py`.
+
 ## 1.0.0-beta.100
 **Set the clock from /admin** (`admin_web.py`, `urns/transport.py`). Bench, 8 Dec: both Stumps on beta.99 showed 2000-01-01 in every line. A board has no battery for its clock (2000 at every start), and the network's time sync (on for boards, `time_sync`) needs **two** nodes with a real clock that agree; on the bench there was one (the FireFly handheld), so it never set. A clock in 2000 muddles the order of lines between Stumps, announce dates, ages and logs.
 - **A Clock card** under System: this Stump's time (UTC) beside the device's.

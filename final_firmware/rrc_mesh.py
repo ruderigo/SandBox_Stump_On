@@ -462,6 +462,9 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
     else:
         room = rrc.CHAIN_ROOM if peer.get("room") == rrc.CHAIN_ROOM else rrc.MESH_ROOM
     for line in text.split("\n"):
+        line = _rejoin(dest_hash_hex, line.lstrip(), (peer, router, title))
+        if line is None:
+            continue                     # a piece of a cut line: held until the rest is in
         line = line.strip()
         if not line:
             continue
@@ -571,6 +574,82 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
 
 
 _names_parts_in = {}       # "stump room" -> (next part, of, entries so far): a list coming in parts
+
+
+# ── A cut line, whole again (1.0.0-beta.101) ──
+# A line longer than one packet goes to another Stump in pieces, each with
+# its "<nick> " (bench, 8 Dec: Bavard's long répliques read as four or five
+# lines cut mid-word). Marked "[+id 2/4] " for a Stump that says "lj" in its
+# beacon; here the pieces are held until all are in, then filed as one
+# line. A piece lost: after JOIN_WAIT_S what came is filed with "…" where
+# the gap is, so a line never vanishes quietly.
+JOIN_WAIT_S = 60
+JOIN_HELD_MAX = 24
+_joins = {}                # (stump, head, id) -> [of, {n: text}, first seen, (peer, router, title)]
+
+
+def _rejoin(h, line, ctx=None, now=None):
+    """The line to file: as it came, or None while it's a piece of a cut
+    line still waiting for the rest, or the whole line once the last piece
+    is in."""
+    head = _line_head(line)
+    body = line[len(head):]
+    if not body.startswith("[+"):
+        return line
+    end = body.find("] ")
+    try:
+        jid, frac = body[2:end].split(" ")
+        n, of = [int(x) for x in frac.split("/")]
+    except (ValueError, IndexError):
+        return line
+    if end < 0 or not 1 <= n <= of <= JOIN_MAX or not 1 <= len(jid) <= 4:
+        return line
+    key = (h, head, jid)
+    e = _joins.get(key)
+    if e is None or e[0] != of:
+        e = [of, {}, now if now is not None else time.time(), ctx]
+        _joins[key] = e
+        while len(_joins) > JOIN_HELD_MAX:
+            _rejoin_file(_joins_oldest(), _joins.pop(_joins_oldest()))
+    e[1][n] = body[end + 2:]
+    if len(e[1]) < of:
+        return None
+    _joins.pop(key, None)
+    return head + "".join(e[1][i] for i in range(1, of + 1))
+
+
+def _joins_oldest():
+    return min(_joins, key=lambda k: _joins[k][2])
+
+
+def _rejoin_text(key, e):
+    """A line with pieces missing: what came, "…" where a piece is."""
+    out, gap = [], False
+    for i in range(1, e[0] + 1):
+        if i in e[1]:
+            out.append(e[1][i])
+            gap = False
+        elif not gap:
+            out.append(" … ")
+            gap = True
+    return key[1] + "".join(out)
+
+
+def _rejoin_file(key, e):
+    try:
+        peer, router, title = e[3] or (None, None, "")
+        if peer is not None:
+            _from_stump(key[0], peer, _rejoin_text(key, e), router, title)
+    except Exception as ex:
+        print("[rrc_mesh] a cut line not filed:", ex)
+
+
+def rejoin_tick(now=None):
+    """Lines whose pieces didn't all come within JOIN_WAIT_S: filed as they
+    are (poll_loop, every pass)."""
+    now = now if now is not None else time.time()
+    for key in [k for k, e in _joins.items() if now - e[2] >= JOIN_WAIT_S]:
+        _rejoin_file(key, _joins.pop(key))
 
 
 # A DM to this Stump itself: BarKeep's answer to a trigger (!help, !list,
@@ -2035,11 +2114,15 @@ def _packed_size(router, dests):
     return None
 
 
-def _radio_pieces(lines, limit=RADIO_CHUNK, parts=False, size=None):
+def _radio_pieces(lines, limit=RADIO_CHUNK, parts=False, size=None, joined=False):
     """Lines grouped into texts of at most `limit` bytes -- as sent: with
     `size` (_packed_size), a text longer than that which packs into it
     fits. A longer line is
-    cut, each piece keeping its "<nick> " so the other side files it. A
+    cut, each piece keeping its "<nick> " so the other side files it --
+    at a space where there's one (1.0.0-beta.101: it was cut mid-word,
+    "je n" / "e me dédis"). To a Stump that puts them back together
+    (`joined`, its beacon's "lj"), each piece is marked "[+id 2/4] " after
+    its head, and that Stump shows the line whole (_rejoin). A
     long names list is split between whole names: "[NAMES 1/2] ...",
     "[NAMES 2/2] ..." to a Stump that takes parts (`parts`), else as many
     whole names as one "[NAMES] ..." holds. (It was cut like any line,
@@ -2060,11 +2143,22 @@ def _radio_pieces(lines, limit=RADIO_CHUNK, parts=False, size=None):
             pieces = _names_parts(line[8:].split(), limit, parts)
         else:
             head = _line_head(line)
-            body, pieces = line[len(head):], []
-            step = max(20, (limit - len(head.encode())) // 2)    # utf-8: up to 2+ bytes a char
+            body, chunks = line[len(head):], []
+            mark = len(JOIN_MARK_MAX) if joined else 0
+            step = max(20, (limit - len(head.encode()) - mark) // 2)    # utf-8: up to 2+ bytes a char
             while body:
-                pieces.append(head + body[:step])
-                body = body[step:]
+                cut = step
+                if len(body) > step:
+                    sp = body.rfind(" ", step // 2, step)
+                    if sp > 0:
+                        cut = sp + 1                  # the space stays at the end of this piece
+                chunks.append(body[:cut])
+                body = body[cut:]
+            if joined and len(chunks) > 1:
+                jid = _join_id()
+                pieces = [head + "[+%s %d/%d] " % (jid, i + 1, len(chunks)) + c for i, c in enumerate(chunks)]
+            else:
+                pieces = [head + c for c in chunks]
         for p in pieces:
             if cur and not fits(cur + "\n" + p):
                 out.append(cur)
@@ -2074,6 +2168,31 @@ def _radio_pieces(lines, limit=RADIO_CHUNK, parts=False, size=None):
     if cur:
         out.append(cur)
     return out
+
+
+JOIN_MARK_MAX = "[+zz 64/64] "      # the longest mark a cut piece carries
+JOIN_MAX = 64                       # pieces of one line, at most
+_join_n = [0]
+
+
+def _join_id():
+    """Two letters or digits naming one cut line among a Stump's recent ones."""
+    _join_n[0] = (_join_n[0] + 1) % 1296
+    n = _join_n[0]
+    d = "0123456789abcdefghijklmnopqrstuvwxyz"
+    return d[n // 36] + d[n % 36]
+
+
+def _joins_capable(h):
+    """Stump h puts a cut line back together (its beacon's "lj",
+    1.0.0-beta.101)."""
+    try:
+        import discovery
+        v = discovery._known.get(h)
+        c = v.get("caps") if v else None
+        return isinstance(c, dict) and bool(c.get("lj"))
+    except Exception:
+        return False
 
 
 def _line_head(line):
@@ -2158,7 +2277,8 @@ def _queue_wifi(router, dest_hash_hex, lines, title=""):
     the radio included."""
     dest = bytes.fromhex(dest_hash_hex)
     chain_if = _chain_iface(dest)
-    for text in _radio_pieces(lines, parts=_parts_capable(dest_hash_hex), size=_packed_size(router, [dest])):
+    for text in _radio_pieces(lines, parts=_parts_capable(dest_hash_hex), size=_packed_size(router, [dest]),
+                              joined=_joins_capable(dest_hash_hex)):
         if chain_if is not None:
             _send_queue.append((router, dest, text, title, None, chain_if))
         else:
@@ -2188,7 +2308,8 @@ def _queue_lora(router, dest_hash_hex, lines, title=None):
         else:
             _send_queue.append((router, dest, text, title))
         return
-    for text in _radio_pieces(lines, parts=_parts_capable(dest_hash_hex), size=_packed_size(router, [dest])):
+    for text in _radio_pieces(lines, parts=_parts_capable(dest_hash_hex), size=_packed_size(router, [dest]),
+                              joined=_joins_capable(dest_hash_hex)):
         _send_queue.append((router, dest, text, title, None, r))
 
 
@@ -2604,7 +2725,8 @@ def _flush_lora_broadcast(router):
         return
     r = _radio()
     size = _packed_size(router, [bytes.fromhex(h) for h in hs])
-    for text in _radio_pieces(lines, RADIO_CHUNK - 30, all(_parts_capable(h) for h in hs), size):
+    for text in _radio_pieces(lines, RADIO_CHUNK - 30, all(_parts_capable(h) for h in hs), size,
+                              joined=all(_joins_capable(h) for h in hs)):
         _send_queue.append(("lb", text, r, size is not None))
 
 
@@ -2907,6 +3029,7 @@ async def poll_loop(router):
             except Exception as e:
                 print("[rrc_mesh] chain peers:", e)
             now = time.time()
+            rejoin_tick(now)
             _prune_peers(now)
             _prune_reach(now)
             _prune_remote(now)
