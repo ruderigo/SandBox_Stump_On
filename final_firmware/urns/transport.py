@@ -139,6 +139,10 @@ class Transport:
     time_sync_tolerance = 120    # seconds
     _clock_synced = False
     CLOCK_FLOOR = 1735689600     # 2025-01-01 UTC: a clock set by hand before this is refused
+    CLOCK_SAVE_S = 300           # a board's time saved this often; restored this far ahead (1.0.0-beta.103)
+    _clock_estimated = False     # started from the saved time after a power cut, not yet confirmed
+    _clock_file = None
+    _last_clock_save = 0
     _time_votes = {}             # source_hex -> clock offset (peer_unix - our_unix)
     _announce_after_sync = False # set by _apply_clock; job_loop re-announces
 
@@ -1110,8 +1114,10 @@ class Transport:
         """
         if not Transport.time_sync_enabled or Transport._clock_synced:
             return
-        # Fresh-boot only: stop once we already hold a real wall clock.
-        if time.time() + _EPOCH_OFFSET >= _TIME_FLOOR:
+        # Fresh-boot only: stop once we already hold a real wall clock -- but
+        # not an estimate from the saved time (1.0.0-beta.103): that one
+        # still listens for the real time.
+        if time.time() + _EPOCH_OFFSET >= _TIME_FLOOR and not Transport._clock_estimated:
             Transport._clock_synced = True
             return
         try:
@@ -1127,7 +1133,7 @@ class Transport:
         # Authority mode: a single trusted source is enough.
         if Transport.time_sync_trusted:
             if source_hash is not None and source_hash.hex() in Transport.time_sync_trusted:
-                Transport._apply_clock(unix_ts, "trusted node " + src8)
+                Transport._take_network_time(unix_ts, "trusted node " + src8)
             return
 
         # Corroboration mode: require agreement across distinct peers.
@@ -1145,11 +1151,103 @@ class Transport:
         need = Transport.time_sync_min_sources
         if len(agree) >= need:
             median = agree[len(agree) // 2]
-            Transport._apply_clock(int(time.time() + _EPOCH_OFFSET) + median,
-                                   str(len(agree)) + " peers agree")
+            Transport._take_network_time(int(time.time() + _EPOCH_OFFSET) + median,
+                                         str(len(agree)) + " peers agree")
         else:
             log("Time sync: vote " + str(len(agree)) + "/" + str(need)
                 + " from " + src8 + " (waiting for more peers)", LOG_NOTICE)
+
+    @staticmethod
+    def _take_network_time(unix_ts, detail=""):
+        """The network's time, agreed. Over an estimate (the saved time after
+        a power cut) it moves the clock forward only, never back (1.0.0-beta.103,
+        Rodrigo's choice A): an estimate is at most CLOCK_SAVE_S ahead, and
+        stepping back would make the announces sent meanwhile look newer than
+        the next ones -- neighbours keep the newest by its sender's clock and
+        would ignore this Stump for a while. A clock a little ahead is kept;
+        /admin's override can still set it back."""
+        if Transport._clock_estimated and unix_ts <= Transport.clock_unix():
+            Transport._clock_estimated = False
+            Transport._clock_synced = True
+            Transport._time_votes = {}
+            log("Time from network (" + detail + ") is " + str(Transport.clock_unix() - int(unix_ts))
+                + " s behind the estimate: kept, never back", LOG_NOTICE)
+            return True
+        ok = Transport._apply_clock(unix_ts, detail)
+        if ok:
+            Transport._clock_estimated = False
+        return ok
+
+    @staticmethod
+    def _rtc_set(unix_ts):
+        """The board's RTC set to this Unix time. True when set."""
+        import machine
+        local = unix_ts - _EPOCH_OFFSET   # convert Unix -> this port's epoch
+        if local < 0:
+            return False
+        t = time.gmtime(local)
+        # RTC tuple: (year, month, mday, weekday, hour, minute, second, subsec)
+        machine.RTC().datetime((t[0], t[1], t[2], t[6], t[3], t[4], t[5], 0))
+        return True
+
+    @staticmethod
+    def restore_clock(path):
+        """Never back to 2000 (1.0.0-beta.103). A board has no battery for
+        its clock: after a power cut it starts at 2000, and its announces
+        look older than the ones it sent before -- neighbours ignore them.
+        At boot, before the path table is read, the clock starts from the
+        time last saved (save_clock, every CLOCK_SAVE_S) plus CLOCK_SAVE_S:
+        later than anything this Stump sent before the cut. Marked as an
+        estimate ("~" in lines, "estimated" on /admin) until the network or
+        /admin gives the real time. True when restored."""
+        Transport._clock_file = path
+        if not Transport.clock_settable() or Transport.clock_unix() >= _TIME_FLOOR:
+            return False
+        try:
+            with open(path) as f:
+                saved = int(f.read().strip())
+        except (OSError, ValueError):
+            return False
+        if saved < Transport.CLOCK_FLOOR:
+            return False
+        est = saved + Transport.CLOCK_SAVE_S
+        try:
+            if not Transport._rtc_set(est):
+                return False
+        except Exception as e:
+            log("Clock not restored: " + str(e), LOG_ERROR)
+            return False
+        Transport._clock_estimated = True
+        t = time.gmtime(est - _EPOCH_OFFSET)
+        log("Clock estimated from the last saved time: %04d-%02d-%02d %02d:%02d UTC (waiting for the real time)"
+            % (t[0], t[1], t[2], t[3], t[4]), LOG_NOTICE)
+        return True
+
+    @staticmethod
+    def save_clock(force=False):
+        """The time, saved for restore_clock: every CLOCK_SAVE_S while the
+        clock shows a real date (an estimate too, so repeated power cuts
+        never go back either). Boards only (job_loop)."""
+        if Transport._clock_file is None or not Transport.clock_settable():
+            return False
+        now = Transport.clock_unix()
+        if now < _TIME_FLOOR:
+            return False
+        if not force and now - Transport._last_clock_save < Transport.CLOCK_SAVE_S:
+            return False
+        Transport._last_clock_save = now
+        try:
+            with open(Transport._clock_file, "w") as f:
+                f.write(str(now))
+            return True
+        except OSError as e:
+            log("Clock not saved: " + str(e), LOG_WARNING)
+            return False
+
+    @staticmethod
+    def clock_known():
+        """The clock shows the real time: set, and not only estimated."""
+        return Transport.clock_set() and not Transport._clock_estimated
 
     @staticmethod
     def clock_unix():
@@ -1184,20 +1282,21 @@ class Transport:
             return False
         if unix_ts < Transport.CLOCK_FLOOR or not Transport.clock_settable():
             return False
-        return bool(Transport._apply_clock(unix_ts, detail))
+        if Transport._apply_clock(unix_ts, detail):
+            Transport._clock_estimated = False
+            Transport.save_clock(force=True)
+            return True
+        return False
 
     @staticmethod
     def _apply_clock(unix_ts, detail=""):
         try:
-            import machine
-            local = unix_ts - _EPOCH_OFFSET   # convert Unix -> this port's epoch
-            if local < 0:
-                return
             before = time.time()
-            t = time.gmtime(local)
-            # RTC tuple: (year, month, mday, weekday, hour, minute, second, subsec)
-            machine.RTC().datetime((t[0], t[1], t[2], t[6], t[3], t[4], t[5], 0))
+            if not Transport._rtc_set(unix_ts):
+                return False
+            t = time.gmtime(unix_ts - _EPOCH_OFFSET)
             Transport._clock_synced = True
+            Transport._clock_estimated = False
             Transport._time_votes = {}
             # Re-base every table stamp taken with the pre-sync clock. The RTC
             # just jumped forward ~26 years; without this, a path entry born
@@ -2179,6 +2278,7 @@ class Transport:
                 if now - Transport._last_cull >= const.CULL_INTERVAL:
                     Transport._last_cull = now
                     Transport._cull_tables()
+                    Transport.save_clock()
                     if (Transport.persist_path is not None
                             and now - Transport._last_persist >= const.PERSIST_INTERVAL):
                         Transport._last_persist = now

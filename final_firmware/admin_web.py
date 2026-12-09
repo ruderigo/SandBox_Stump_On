@@ -1346,15 +1346,19 @@ def _clock_peek(lang):
     from urns.transport import Transport
     if not Transport.clock_set():
         return i18n.t("admin_clock_unset_peek", lang)
+    if not Transport.clock_known():
+        return "~" + _clock_text(Transport.clock_unix())
     return _clock_text(Transport.clock_unix())
 
 
 def _clock_warning(lang):
-    """At the top of /admin, while a board's clock isn't set."""
+    """At the top of /admin, while a board's clock isn't set (or only
+    estimated after a power cut, 1.0.0-beta.103)."""
     from urns.transport import Transport
-    if Transport.clock_set() or not Transport.clock_settable():
+    if Transport.clock_known() or not Transport.clock_settable():
         return ""
-    return ("<p class='sub'><b>" + i18n.t("admin_clock_warn", lang) + "</b> "
+    key = "admin_clock_warn_est" if Transport.clock_set() else "admin_clock_warn"
+    return ("<p class='sub'><b>" + i18n.t(key, lang) + "</b> "
             "<a href='#c-clock'>" + i18n.t("admin_clock_warn_link", lang) + "</a></p>")
 
 
@@ -1364,12 +1368,14 @@ def _render_admin_clock_section(lang, pw):
     shown = "<b>" + _clock_text(Transport.clock_unix()) + "</b>"
     if not Transport.clock_set():
         shown += " <b>" + T("admin_clock_unset") + "</b>"
+    elif not Transport.clock_known():
+        shown += " <b>" + T("admin_clock_estimated") + "</b>"
     head = ("<h2 class='sub'>" + T("admin_clock_header") + "</h2>"
             "<p class='sub'>" + T("admin_clock_now", t=shown) + "</p>")
     if not Transport.clock_settable():
         return head + "<p class='sub'><small>" + T("admin_clock_computer") + "</small></p>"
     hidden = "<input type='hidden' name='admin_pass' value='" + billboard._esc(pw) + "'>"
-    unset = not Transport.clock_set()
+    unset = not Transport.clock_known()
     return (head
             + ("<p class='sub'><small id='clk-state' data-done='" + billboard._esc(T("admin_clock_auto_done")) + "'>"
                + T("admin_clock_auto") + "</small></p>" if unset else "")
@@ -1444,8 +1450,9 @@ async def _r_post_admin_clock(reader, writer, method, path, headers, ip, identif
     typed = not (fields.get("t") or "").strip()
     if not Transport.clock_settable():
         msg = i18n.t("admin_clock_computer", lang)
-    elif fields.get("auto") == "1" and Transport.clock_set():
-        # Automatic, as an admin opens /admin: only a clock that isn't set.
+    elif fields.get("auto") == "1" and Transport.clock_known():
+        # Automatic, as an admin opens /admin: only a clock that isn't set
+        # (or is only estimated).
         msg = i18n.t("admin_clock_already", lang)
     elif typed and fields.get("override") != "1":
         msg = i18n.t("admin_clock_tick", lang)
@@ -1453,6 +1460,13 @@ async def _r_post_admin_clock(reader, writer, method, path, headers, ip, identif
         msg = i18n.t("admin_clock_unreadable", lang)
     elif ts < Transport.CLOCK_FLOOR:
         msg = i18n.t("admin_clock_too_early", lang)
+    elif not typed and Transport.clock_set() and ts < Transport.clock_unix() - 2:
+        # Never back by itself or by the button (1.0.0-beta.103, choice A):
+        # announces sent meanwhile would look newer than the next ones.
+        # Typed in with the override ticked, it can.
+        if fields.get("auto") == "1":
+            Transport._take_network_time(ts, "this device, as /admin opened")    # kept: an estimate becomes known
+        msg = i18n.t("admin_clock_behind", lang)
     elif Transport.set_clock(ts, "set by hand in /admin"):
         msg = i18n.t("admin_clock_done", lang, t=_clock_text(Transport.clock_unix()))
     else:

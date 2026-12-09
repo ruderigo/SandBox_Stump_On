@@ -186,6 +186,15 @@ class Reticulum:
                 _mode = "corroborate: " + str(Transport.time_sync_min_sources) + " nodes"
             log("Time sync enabled (" + _mode + ")", LOG_NOTICE)
 
+        # Never back to 2000 after a power cut (1.0.0-beta.103): the clock
+        # starts from the last saved time, before the path table is read.
+        _st = getattr(self, "storagepath", None)
+        if _st:
+            try:
+                Transport.restore_clock(_st + "/clock")
+            except Exception as e:
+                log("Clock restore failed: " + str(e), LOG_ERROR)
+
         for iface_config in self.config.get("interfaces", []):
             if not iface_config.get("enabled", True):
                 continue
