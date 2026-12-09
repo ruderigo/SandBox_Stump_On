@@ -101,6 +101,7 @@ TESTS = [
     ("admin_stamps", "assert", []),
     ("admin_clock", "assert", []),
     ("clock_floor", "assert", []),
+    ("chain_time", "assert", []),
     ("gate", "assert", []),
     ("marcopolo_pack", "assert", MARCOPOLO),
     ("mods_room", "assert", []),

@@ -22,6 +22,12 @@
 # per-packet access codes, IFAC, would also do it, but cost an Ed25519
 # signature, an HKDF and a byte-by-byte unmask per packet per hop: tens
 # of milliseconds on a CAM, a hundredfold slowdown.)
+#
+# With a secret, siblings also share the time (1.0.0-beta.105): a Stump
+# whose clock shows the real time sends it, signed with the secret, after
+# each hello and each answer; a sibling whose clock isn't the real time
+# (a board just powered on, or an estimate after a power cut) takes it.
+# One sibling is enough: the secret proves it's one of yours.
 
 import time
 from .udp import UDPInterface, _resolve_addr
@@ -33,6 +39,10 @@ UNANSWERED_HELLOS = 4  # ... and says so after this many go unanswered (about a 
 PEER_TTL_S = 75       # a child whose last good hello is older than this is dropped
 REFUSED_KEEP_S = 600  # refused hellos are remembered this long (for /chain.json)
 REFUSED_MAX = 16
+# The time from a sibling (1.0.0-beta.105). The first byte carries
+# Reticulum's access-code flag, so a Stump before beta.105, or a PC on the
+# chain, drops it quietly as a packet with an access code it doesn't use.
+TIME_MAGIC = b"\xffSTUMPTIME1"
 
 
 def _ip_of(addr):
@@ -82,6 +92,43 @@ def _ack_tag(secret, child_ip, hub_ip):
     return hmac_new(secret, (hub_ip + "<" + child_ip).encode()).digest()[:16]
 
 
+def _time_tag(secret, from_ip, to_ip, ts8):
+    from ..crypto.hmac import new as hmac_new
+    return hmac_new(secret, b"time:" + (from_ip + ">" + to_ip).encode() + ts8).digest()[:16]
+
+
+def _time_msg(secret, from_ip, to_ip):
+    """Our clock for a sibling, signed with the secret; None without a
+    secret or while it isn't the real time (unset, or an estimate)."""
+    if not secret:
+        return None
+    try:
+        from ..transport import Transport
+        if not Transport.clock_known():
+            return None
+        ts8 = int(Transport.clock_unix()).to_bytes(8, "big")
+    except Exception:
+        return None
+    return TIME_MAGIC + ts8 + _time_tag(secret, from_ip, to_ip, ts8)
+
+
+def _take_time(secret, data, from_ip, to_ip):
+    """A sibling's time, taken while ours isn't the real time."""
+    body = bytes(data[len(TIME_MAGIC):])
+    if not secret or len(body) != 24:
+        return False
+    ts8, tag = body[:8], body[8:]
+    if not _same(tag, _time_tag(secret, from_ip, to_ip, ts8)):
+        log("Chain: a time from " + str(from_ip) + " with another secret: ignored", LOG_DEBUG)
+        return False
+    try:
+        from ..transport import Transport
+        return Transport.take_sibling_time(int.from_bytes(ts8, "big"), "chain sibling " + from_ip)
+    except Exception as e:
+        log("Chain: time from " + str(from_ip) + " not taken: " + str(e), LOG_DEBUG)
+        return False
+
+
 class ChainUplinkInterface(UDPInterface):
     """Unicast to the parent Stump (its access point address)."""
 
@@ -99,6 +146,10 @@ class ChainUplinkInterface(UDPInterface):
     def accept(self, data, addr):
         # Only the parent, whose address we send to, talks on this link.
         if _ip_of(addr) != self.forward_ip:
+            return False
+        if data[:len(TIME_MAGIC)] == TIME_MAGIC:
+            if self.parent_verified:           # it proved the secret
+                _take_time(self._secret, data, self.forward_ip, self.listen_ip)
             return False
         if data[:len(HELLO_MAGIC)] == HELLO_MAGIC:
             tail = bytes(data[len(HELLO_MAGIC):])
@@ -134,6 +185,10 @@ class ChainUplinkInterface(UDPInterface):
         try:
             tag = _hello_tag(self._secret, self.listen_ip, self.forward_ip)
             self._socket.sendto(HELLO_MAGIC + tag, self._forward_addr)
+            if self.parent_verified:
+                msg = _time_msg(self._secret, self.listen_ip, self.forward_ip)
+                if msg:
+                    self._socket.sendto(msg, self._forward_addr)
             self._socket.settimeout(0)
         except Exception as e:
             log("Chain hello failed: " + str(e), LOG_DEBUG)
@@ -211,6 +266,11 @@ class ChainHubInterface(UDPInterface):
 
     def accept(self, data, addr):
         ip = _ip_of(addr)
+        if data[:len(TIME_MAGIC)] == TIME_MAGIC:
+            peer = self.peers.get(ip)
+            if self._secret and peer is not None and time.time() - peer[1] <= PEER_TTL_S:
+                _take_time(self._secret, data, ip, self.listen_ip)
+            return False
         if data[:len(HELLO_MAGIC)] == HELLO_MAGIC:
             if ip is None:
                 return False
@@ -219,11 +279,15 @@ class ChainHubInterface(UDPInterface):
                 self._refuse(ip)
                 return False
             self.refused.pop(ip, None)
-            self._learn(ip)
+            peer = self._learn(ip)
             try:
                 # The answer goes back where the hello came from (a PC's
                 # hello script uses its own port; Reticulum is on the chain port).
                 self._socket.sendto(HELLO_MAGIC + b"ACK" + _ack_tag(self._secret, ip, self.listen_ip), addr)
+                # Our time, to its chain port (Reticulum's, where a PC drops it).
+                msg = _time_msg(self._secret, self.listen_ip, ip)
+                if msg:
+                    self._socket.sendto(msg, peer[0])
                 self._socket.settimeout(0)
             except Exception:
                 pass
