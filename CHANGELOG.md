@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-beta.103
+**Never back to 2000 after a power cut** (`urns/transport.py`, `urns/reticulum.py`, `admin_web.py`). A board has no battery for its clock: after a power cut it started at 2000, its lines showed 2000, and its announces looked older than the ones it sent before the cut. Reticulum keeps the newest announce by its sender's clock, so neighbours ignored the Stump until its old route expired.
+- **A board saves its time every 5 minutes** while the clock shows a real date (`Transport.save_clock`, in the table-maintenance pass), and at once when set from /admin. An estimate is saved too, so repeated cuts never go back either.
+- **At boot, before the path table is read, it starts from the saved time plus 5 minutes** (`Transport.restore_clock`): later than anything it sent before the cut, so neighbours keep listening.
+- **Marked as an estimate:** "~" in lines (as Bavard shows), "(estimated after a power cut)" on /admin with a line at the top, "~" in the card's title. The network's time sync keeps listening (it stopped at any date past 2024), and /admin still takes the admin's device time as it opens.
+- **Forward only over an estimate** (Rodrigo's choice A, 8 Dec): after a long cut the real time is ahead and the clock moves to it; after a short one it can be up to 5 minutes behind the estimate, and the clock stays a little ahead rather than step back (stepping back would make the announces sent meanwhile look newer than the next ones). The button on /admin doesn't set it back either; a time typed in with **Override** ticked can.
+- A computer keeps its own time: nothing saved or restored.
+- Known limit: two Stumps both restarted on estimates count for each other in the network's time sync (an announce doesn't say its clock is estimated); forward only, so it costs at most a few minutes ahead.
+- Test: `tests/mp/clock_floor.py`.
+
 ## 1.0.0-beta.102
 **No space lost where a long line was cut** (`rrc_mesh.py`). Bench, 8 Dec, both Stumps on beta.101: long répliques arrived whole, but LaBuche's ORGON line read "passé de bonnesorte?" on qwerty. Beta.101 cut at a space and left it at the end of the first piece; a piece ends its packet, and a message's text is trimmed as it arrives (`on_message`), so that space went. The cut is now just before the space, which starts the next piece. The test now sends every piece through that same trim (it fed them to the receiving code untrimmed, and missed this), with the bench's ORGON line and 40 lines of every word length.
 
