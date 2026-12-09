@@ -7,18 +7,21 @@
 # this bot, no lexicon, no memory to speak of.
 #
 # When it hears another Bavard on another Stump (a Reticulum announce of
-# bavard.bot), the two open a link and play Molière, réplique by
-# réplique, in the original French: each bot takes half the characters
-# and posts its own lines on its own Stump, then passes the turn. Bot
-# lines aren't relayed between Stumps (rrc.post bot=True), so the turn
-# goes over the link and the whole play is in each node's transcript.
-# Plays loop: the default collection lasts well past 72 hours.
+# bavard.bot), the two play Molière, réplique by réplique, in the original
+# French: each bot takes half the characters and posts its own lines in
+# its room on its own Stump. Like two people (1.4): no private link, no
+# pings -- each reads the room, and its turn comes when the partner's line
+# arrives there, through the Stumps' own roads. A line that never arrives
+# shows: the one who spoke last repeats its cue, and after a long silence
+# they part, both counted. The room has to reach the other Stump (-wifi or
+# -lora). Plays loop: the default collection lasts well past 72 hours.
 #
 # Everything goes through BarKeep's plugin posting budget (6 room lines in
 # any rolling minute), with stump.post(..., wait=False): what it refuses is
 # counted, logged as DROP and retried, never worked around. That's the
 # point -- see README.md, "What it measures". A test tool: it starts
-# paused unless BAVARD_ON = "on" (or /admin -> Bavard -> Resume).
+# paused unless BAVARD_ON = "on"; Pause and Resume in /admin are kept
+# across a restart (1.4).
 # Plugin API 4 (stump.post; stump.node / on_announce / connect from 3).
 
 import time
@@ -38,20 +41,18 @@ try:
 except ImportError:
     import asyncio
 
-VERSION = "1.3"
+VERSION = "1.4"
 STUMP_API = 4
 
 APP, ASPECT = "bavard", "bot"
-PROTO = 2              # 1.2: turns acknowledged ("ga"); one duet at a time
-ANNOUNCE_TAG = b"bavard/1"
+ANNOUNCE_TAG = b"bavard/2"   # 1.4: no link; the turn is the partner's line in the room
 
-STALL_S = 90           # no word from the partner on their turn: nudge them
-DEAD_S = 300           # nothing at all for this long: back to numbers
-PING_S = 30
-GO_RESEND_S = 8        # a turn passed and not acknowledged: passed again
+PATIENCE_S = 90        # the partner's line hasn't come: our last line again ("...and then?")
+GIVE_UP_S = 180        # still nothing: back to numbers
+CONFIRM_S = 60         # a bot asked to play that didn't say it too: someone else
+MATCH_AHEAD = 12       # how far ahead in the play a partner's line is looked for
 HOLD_S = 600           # a bot whose duet broke offers its place in the play this long
-FAILED_S = 120         # a bot that didn't answer a call isn't called again for this long
-HELLO_S = 30           # a call (either way) with no hello after this long is given up
+FAILED_S = 120         # a bot that didn't take a duet isn't asked again for this long
 FLUSH_S = 10
 KEEP_DAYS = 7          # transcript files kept on the card
 LOG_DAY_MAX = 16 * 1024 * 1024
@@ -78,13 +79,15 @@ _st = {
     "lines_played": 0, "plays_done": 0,
     "links": 0, "link_drops": 0, "peers_heard": 0,
     "max_gap_ms": 0, "last_post_ms": 0,
-    "rtt_ms": None, "busy": False, "errors": 0, "log_lost": 0,
+    "busy": False, "errors": 0, "log_lost": 0,
+    "reply_ms": None, "reply_max_ms": 0, "reply_sum": 0, "reply_n": 0,
+    "repeats": 0, "stalls": 0, "missed": 0, "paused_set": False,
 }
 _cur = {"p": 0, "i": 0, "n": 0}     # play, line in the play, lines played in all
-_peer = {}                           # the partner: hex, nick, link, side...
-_heard = {}                          # door hex -> [nick, last heard ms, state ("f", "h", "d")]
+_peer = {}                           # the partner: hex, nick, up, seen (room id), waiting, cue...
+_heard = {}                          # door hex -> [nick, last heard ms, state, corpus, (p, i, n)]
 _duets = {}                          # "hexA+hexB" (sorted) -> last heard ms: duets going elsewhere
-_failed = {}                         # door hex -> when a call to it failed
+_failed = {}                         # door hex -> when it didn't take a duet
 _door = [None]
 _plays = []                          # [(slug, title, lines)]
 _play = {}                           # the loaded play
@@ -357,23 +360,36 @@ def _my_side():
 
 # ── the partner ──────────────────────────────────────────────────────
 
-# One duet at a time, among all the Bavards that hear each other (1.2).
-# Each one's announce says what it's doing: "f" free, "h<p>,<i>,<n>" free
-# and holding a place in a play (its duet just broke), "d<hexA><hexB>" in
-# a duet (the two, sorted). It announces again whenever that changes.
-#  - A free bot that knows of a duet elsewhere stays out (no call, no answer).
-#  - Two duets that formed at once: the one with the smaller pair stays,
-#    the other breaks up.
+# Two people reading a play (1.4). No private link, no pings: each Bavard
+# reads the room, and its turn comes when its partner's line arrives there,
+# through the same Stumps and roads as anyone's. A line that doesn't arrive
+# shows: the one who spoke last repeats its cue after PATIENCE_S, and after
+# GIVE_UP_S of silence they part (both counted). Who's around and who plays
+# with whom is told in announces, the way you see who's in the room:
+#   "f"           free;
+#   "h"           free and holding a place in a play (its duet just broke);
+#   "d<hexA><hexB>" in a duet (the two, sorted);
+#   "x"           around but not playing (paused, or its room doesn't
+#                 reach other Stumps).
+# with its corpus ("c") and where it is in the play ("p,i,n"). It announces
+# again whenever that changes.
 #  - Who plays next is worked out the same way by everyone: a bot holding a
 #    place first (the smallest), with the smallest other free bot; else the
-#    two smallest free bots. The smaller of the two calls. So nobody races,
-#    and a duet whose bot dropped goes on, with another, from where it was.
+#    two smallest free bots. Both announce the duet; once each has heard the
+#    other's, they play, from the further of their two places.
+#  - A free bot that knows of a duet elsewhere stays out.
+#  - Two duets that formed at once: the one with the smaller pair stays.
+#  - A partner heard free again (it restarted, or left): the duet is over at
+#    once, and a new one starts from where it was (1.3 waited 5 minutes on a
+#    silent link).
 
 def _state():
-    if _st["mode"] == "duet" and _peer.get("up"):
+    if _st["paused"] or not _room_shared():
+        return "x"
+    if _st["mode"] == "duet" and _peer.get("up") or _peer.get("hex") and _peer.get("asked"):
         return "d" + _pair()
     if _holding():
-        return "h%d,%d,%d" % (_cur["p"], _cur["i"], _cur["n"])
+        return "h"
     return "f"
 
 
@@ -392,12 +408,31 @@ def _seen_s():
     return 2 * int(_api[0].setting("ANNOUNCE", 300) or 300) + 60
 
 
-def _announce():
+def _room_nick():
+    """This bot's name in the room ("Bavard-k7q2": its nick with this
+    Stump's tag), as the other Stumps see its lines."""
+    nick = _api[0].nick or "Bavard"
+    try:
+        import rrc
+        return rrc.bot_nick(nick)
+    except Exception:
+        return nick
+
+
+def _announce(force=False):
     d = _door[0]
-    if d is None or _st["paused"]:
+    if d is None or (_st["paused"] and not force):
         return
-    nick = (_api[0].nick or "Bavard")[:16]
-    d.announce(ANNOUNCE_TAG + b"|" + nick.encode("utf-8") + b"|" + _state().encode())
+    d.announce(b"|".join((ANNOUNCE_TAG, _room_nick()[:24].encode("utf-8"), _state().encode(),
+                          _signature().encode(), ("%d,%d,%d" % (_cur["p"], _cur["i"], _cur["n"])).encode())))
+
+
+def _cur_of(text):
+    try:
+        p, i, n = (int(x) for x in text.split(","))
+        return (p, i, n)
+    except Exception:
+        return None
 
 
 def _announce_heard(dest_hex, app_data):
@@ -405,26 +440,42 @@ def _announce_heard(dest_hex, app_data):
     if not dest_hex or dest_hex == me:
         return
     data = bytes(app_data or b"")
-    if not data.startswith(ANNOUNCE_TAG):
-        return
+    if not data.startswith(ANNOUNCE_TAG + b"|"):
+        return                                   # (1.3 and older: another protocol)
     parts = data.split(b"|")
-    nick = parts[1].decode("utf-8")[:16] if len(parts) > 1 else "?"
-    state = parts[2].decode() if len(parts) > 2 else "f"      # (1.1: no state)
+    try:
+        nick = parts[1].decode("utf-8")[:24]
+        state = parts[2].decode()
+        sig = parts[3].decode() if len(parts) > 3 else ""
+        cur = _cur_of(parts[4].decode()) if len(parts) > 4 else None
+    except Exception:
+        return
     if dest_hex not in _heard:
         _st["peers_heard"] += 1
         _note("heard", "%s (%s)" % (nick, dest_hex[:8]))
     now = _now()
-    _heard[dest_hex] = [nick, now, state]
-    if state.startswith("d") and len(state) == 65:
-        pair = state[1:]
+    _heard[dest_hex] = [nick, now, state, sig, cur]
+    pair = state[1:] if state.startswith("d") and len(state) == 65 else None
+    if pair:
         _duets[pair] = now
-        if _st["mode"] == "duet" and _peer.get("up") and pair != _pair() and pair < _pair():
-            _note("duet", "another duet (%s+%s) was first: ours stops" % (pair[:8], pair[32:40]))
-            _send({"k": "bye"})
-            _solo(hold=False)
     else:
         for pr in [pr for pr in _duets if dest_hex in (pr[:32], pr[32:])]:
             del _duets[pr]                      # its duet is over
+    if _peer.get("hex") == dest_hex:
+        if _peer.get("up"):
+            if pair != _pair():
+                # Heard free (it restarted) or elsewhere: as when someone
+                # walks back in, start again from where we were.
+                _st["link_drops"] += 1
+                _note("duet", "%s is %s now: the duet is over" % (nick, "free" if state in ("f", "h") else "elsewhere"))
+                _solo()
+                return
+        elif pair == _pair():
+            _start_duet()                       # both have said it: we play
+            return
+    if pair and pair != _pair() and _st["mode"] == "duet" and _peer.get("up") and pair < _pair():
+        _note("duet", "another duet (%s+%s) was first: ours stops" % (pair[:8], pair[32:40]))
+        _solo(hold=False)
 
 
 def _duet_elsewhere():
@@ -438,15 +489,21 @@ def _duet_elsewhere():
 
 
 def _next_pair():
-    """(caller, called) for the next duet, the same for every bot that
-    heard the same announces; None if there's none to make."""
+    """(smaller, larger) for the next duet, the same for every bot that
+    heard the same announces; None if there's none to make. A bot that
+    announces a duet with this one (this one restarted) waits for it: it
+    counts as holding its place."""
     me, now, lim = _my_hex() or "", _now(), _seen_s() * 1000
     pin = str(_api[0].setting("PARTNER", "") or "")
     free, holders = [me], ([me] if _holding() else [])
     for h, v in _heard.items():
         st = v[2] if len(v) > 2 else "f"
-        if time.ticks_diff(now, v[1]) > lim or st.startswith("d"):
+        if time.ticks_diff(now, v[1]) > lim or st == "x":
             continue
+        if st.startswith("d"):
+            if me not in (st[1:33], st[33:65]):
+                continue
+            st = "h"
         if h in _failed and time.ticks_diff(now, _failed[h]) < FAILED_S * 1000:
             continue
         if pin and h != pin:
@@ -466,97 +523,71 @@ def _next_pair():
 
 
 def _match():
-    """Called every second while solo: call the partner, or wait for its call."""
-    if _st["paused"] or _st["mode"] == "duet" or _peer.get("link") is not None or _duet_elsewhere():
+    """Every second while solo: say who we'll play with (an announce), and
+    start once the other has said it too."""
+    if _st["paused"] or _st["mode"] == "duet" or not _room_shared():
+        return
+    now = _now()
+    if _peer.get("asked"):
+        if time.ticks_diff(now, _peer["asked"]) > CONFIRM_S * 1000:
+            _failed[_peer["hex"]] = now
+            _note("duet", "%s didn't say it too: someone else" % (_peer.get("nick") or "?"))
+            _peer.clear()
+            _announce()
+        return
+    if _duet_elsewhere():
         return
     pr = _next_pair()
     me = _my_hex()
     if not pr or me not in pr:
-        if _peer.get("waiting_since"):
-            _peer.clear()
         return
     other = pr[1] if pr[0] == me else pr[0]
-    nick = (_heard.get(other) or ["?"])[0]
-    if pr[0] == me:
-        _dial(other, nick)                      # the smaller one calls
-    elif _peer.get("hex") != other:
-        _peer.clear()
-        _peer.update({"hex": other, "nick": nick, "waiting_since": _now()})
-
-
-def _dial(dest_hex, nick):
-    s = _api[0]
-    if _peer.get("link") is not None and _peer.get("hex") == dest_hex:
-        return
-    r = s.connect(dest_hex, APP, (ASPECT,), identify=True)
+    v = _heard.get(other) or ["?"]
     _peer.clear()
-    _peer.update({"hex": dest_hex, "nick": nick, "link": r, "up": False,
-                  "last_rx": _now(), "dialled": _now()})
-    r.on_packet(_rx)
-    r.on_close(_closed)
-    _note("call", "%s (%s)" % (nick, dest_hex[:8]))
-    _hello()
+    _peer.update({"hex": other, "nick": v[0], "asked": now})
+    _note("duet", "asking %s (%s)" % (v[0], other[:8]))
+    _announce()
+    st = v[2] if len(v) > 2 else ""
+    if st == "d" + _pair():
+        _start_duet()                           # it already said it
+
+
+def _start_duet():
+    other = _peer.get("hex")
+    v = _heard.get(other) or []
+    if len(v) > 3 and v[3] != _signature() and _plays and _plays[0][0]:
+        _note("corpus", "the partner's differs (%s vs %s): built-in scene" % (v[3], _signature()))
+        _builtin_only()
+    if len(v) > 4 and v[4]:
+        _adopt(v[4])                            # the further of our two places
+    try:
+        import rrc
+        msgs = rrc.since(_room(), 0)
+        seen = msgs[-1]["id"] if msgs else 0
+    except Exception:
+        seen = 0
+    now = _now()
+    _peer.update({"up": True, "asked": 0, "seen": seen, "last_rx": now, "waiting": now,
+                  "cue": None, "cue_t": 0, "repeated": False})
+    _st["mode"] = "duet"
+    _st["hold_until"] = 0
+    _st["links"] += 1
+    _failed.pop(other, None)
+    _note("duet", "with %s (%s), from line %d of %s" % (_peer.get("nick"), (other or "")[:8], _cur["i"],
+                                                       _plays[_cur["p"]][1] if _cur["p"] < len(_plays) else "?"))
+    _announce()
 
 
 def _incoming(session):
-    """The other bot called us. Who it is, its hello says -- checked
-    against the identity it proved on the link (and BAVARD_PARTNER)."""
-    if _peer.get("up") or _peer.get("link") is not None or _duet_elsewhere() or _st["paused"]:
-        # One partner at a time; a call of ours under way isn't dropped
-        # for it (it used to be, its link left open and still talking);
-        # and no second duet.
+    """1.4 plays without a link: any call is closed."""
+    try:
         session.close()
-        return
-    _peer.clear()
-    _peer.update({"link": session, "last_rx": _now(), "incoming": True})
-    session.on_packet(_rx)
-
-
-def _dest_of(identity_hex):
-    """The bavard.bot destination of a Stump's identity (hex)."""
-    from urns.identity import Identity
-    from urns import const
-    name = Identity.full_hash((APP + "." + ASPECT).encode())[:const.NAME_HASH_LENGTH // 8]
-    return Identity.full_hash(name + bytes.fromhex(identity_hex))[:const.TRUNCATED_HASHLENGTH // 8].hex()
-
-
-def _caller_ok(claimed):
-    """An incoming link's hello: the destination it claims has to be the
-    one of the identity it proved, and the pinned partner if there is one."""
-    link = _peer.get("link")
-    try:
-        rid = link.remote_hex() if link is not None else None
-        real = _dest_of(rid) if rid else None
     except Exception:
-        real = None
-    if not real or real != claimed:
-        _note("refused", "a caller that didn't prove it is %s" % str(claimed)[:8])
-        return False
-    pin = str(_api[0].setting("PARTNER", "") or "")
-    if pin and pin != claimed:
-        _note("refused", "%s isn't BAVARD_PARTNER" % claimed[:8])
-        return False
-    return True
-
-
-def _send(obj):
-    link = _peer.get("link")
-    if link is None:
-        return False
-    try:
-        return link.send(json.dumps(obj).encode("utf-8")) is not False
-    except Exception as e:
-        _api[0].log("send failed:", e)
-        return False
-
-
-def _hello():
-    _send({"k": "hi", "v": PROTO, "d": _my_hex(), "nick": (_api[0].nick or "")[:16],
-           "c": _signature(), "cur": [_cur["p"], _cur["i"], _cur["n"]]})
+        pass
 
 
 def _adopt(cur):
-    """Takes the partner's cursor if it is further along."""
+    """Takes the partner's place if it is further along."""
     try:
         p, i, n = int(cur[0]), int(cur[1]), int(cur[2])
     except Exception:
@@ -570,103 +601,97 @@ def _adopt(cur):
     return True
 
 
-def _rx(data):
-    try:
-        m = json.loads(bytes(data).decode("utf-8"))
-        k = m.get("k")
-    except Exception:
-        return
-    _peer["last_rx"] = _now()
-    if k == "hi":
-        if m.get("v") != PROTO:
-            _note("refused", "protocol %s" % m.get("v"))
-            return
-        if _peer.get("incoming") and not _peer.get("up") and not _caller_ok(m.get("d")):
-            _solo()
-            return
-        if m.get("d") and _peer.get("incoming"):
-            _peer["hex"] = m["d"]               # (proven just above; when we called, we know)
-        _peer["nick"] = str(m.get("nick") or "?")[:16]
-        first = not _peer.get("up")
-        if m.get("c") != _signature() and _plays[0][0]:
-            _note("corpus", "the partner's differs (%s vs %s): built-in scene" % (m.get("c"), _signature()))
-            _builtin_only()
-        _adopt(m.get("cur") or ())
-        if first:
-            if _duet_elsewhere():
-                _note("refused", "a duet is going elsewhere")
-                _send({"k": "bye"})
-                _solo(hold=False)
-                return
-            _peer["up"] = True
-            _st["links"] += 1
-            _st["mode"] = "duet"
-            _st["hold_until"] = 0
-            _failed.pop(_peer.get("hex"), None)
-            _note("duet", "with %s (%s)" % (_peer["nick"], (_peer.get("hex") or "")[:8]))
-            _hello()                            # so they have our cursor too
-            _announce()                         # the others: a duet is going
-        _peer["kick"] = True                    # whoever's turn it is, goes
-    elif k == "go":
-        if not _peer.get("up"):
-            return
-        _send({"k": "ga", "n": (m.get("cur") or (0, 0, 0))[2]})     # got it
-        if not _adopt(m.get("cur") or ()) and int((m.get("cur") or (0, 0, 0))[2]) < _cur["n"]:
-            _peer["resend"] = True              # they're behind: our last turn was lost
-        _peer["kick"] = True
-    elif k == "bye":
-        _note("link", "the partner left; numbers again")
-        _solo()
-    elif k == "ga":
-        _peer["go_acked"] = True
-    elif k == "pg":
-        _send({"k": "po", "t": m.get("t")})
-    elif k == "po":
-        try:
-            _st["rtt_ms"] = time.ticks_diff(_now(), int(m.get("t")))
-        except Exception:
-            pass
-
-
-def _closed():
-    if _peer.get("up"):
-        _st["link_drops"] += 1
-        _note("link", "closed; numbers again")
-    elif _peer.get("dialled") and _peer.get("hex"):
-        _failed[_peer["hex"]] = _now()          # it didn't take the call: someone else next
-    _solo()
-
-
 def _solo(hold=True):
     """Back to numbers. A duet that broke: this bot holds its place in the
-    play for HOLD_S, so another bot takes over from there."""
+    play for HOLD_S, so another (or the same, back) takes over from there."""
     was = _st["mode"] == "duet"
-    link = _peer.get("link")
     _peer.clear()
-    if link is not None:
-        try:
-            link.close()
-        except Exception:
-            pass
     _st["mode"] = "solo"
     _st["next_ms"] = time.ticks_add(_now(), _delay())
     if was:
         _st["hold_until"] = time.ticks_add(_now(), HOLD_S * 1000) if hold else 0
-        try:
-            _announce()                         # the others: free again
-        except Exception:
-            pass
+    try:
+        _announce()                             # the others: free again
+    except Exception:
+        pass
 
 
-def _pass_turn():
-    _send({"k": "go", "cur": [_cur["p"], _cur["i"], _cur["n"]], "t": _now()})
-    _peer["sent_go"] = _now()
-    _peer["go_acked"] = False
+# ── reading the room ─────────────────────────────────────────────────
+
+def _room_lines():
+    """The room's new lines since the last look: [(nick, text)]."""
+    try:
+        import rrc
+        msgs = rrc.since(_room(), _peer.get("seen", 0))
+    except Exception:
+        return []
+    if msgs:
+        _peer["seen"] = msgs[-1]["id"]
+    return [(m.get("nick") or "", m.get("body") or "") for m in msgs if m.get("kind") != "system"]
+
+
+def _who_said(text):
+    """(speaker, words) of a Bavard line: "[stamp] title scene · WHO — words"."""
+    rest = text.partition("] ")[2]
+    if " · " not in rest:
+        return None
+    who, sep, words = rest.partition(" · ")[2].partition(" — ")
+    return (who.strip(), words.strip()) if sep else None
+
+
+def _same(a, b):
+    """The same words, give or take a cut (a line is 400 characters at most
+    in a room, and one whose piece was lost arrives with "…")."""
+    a, b = a.strip(), b.strip()
+    return a == b or (len(a) >= 12 and len(b) >= 12 and a[:40] == b[:40])
+
+
+def _heard_partner(text):
+    """A line of the partner's, arrived in the room: where it is in the
+    play. Lines it said that never arrived here show as a jump (counted)."""
+    said = _who_said(text)
+    if not said or not _play:
+        return
+    who, words = said
+    end = min(_count(), _cur["i"] + MATCH_AHEAD)
+    for j in range(_cur["i"], end):
+        w, t = _line(j)
+        if w == who and _same(t, words):
+            if j > _cur["i"]:
+                _st["missed"] += j - _cur["i"]
+                _note("missed", "%d line(s) never arrived (%d to %d)" % (j - _cur["i"], _cur["i"], j - 1))
+            now = _now()
+            if _peer.get("cue_t"):
+                ms = time.ticks_diff(now, _peer["cue_t"])
+                _st["reply_ms"] = ms
+                _st["reply_n"] += 1
+                _st["reply_sum"] += ms
+                if ms > _st["reply_max_ms"]:
+                    _st["reply_max_ms"] = ms
+                _peer["cue_t"] = 0
+            _cur["n"] += j - _cur["i"] + 1
+            _cur["i"] = j + 1
+            _peer.update({"last_rx": now, "waiting": now, "repeated": False})
+            _dirty[0] = True
+            return
+
+
+async def _partner_lines():
+    nick = _peer.get("nick") or ""
+    for who, text in _room_lines():
+        if who.split("@")[0] == nick:
+            await _ensure_play()                # its last line of a play, then the next play's first
+            _heard_partner(text)
 
 
 # ── the clock ────────────────────────────────────────────────────────
 
 async def _tick():
+    if not _st.get("hello"):
+        # Walking in: the others hear it at once (the regular announce is
+        # minutes away), so a partner whose Bavard restarted starts over now.
+        _st["hello"] = True
+        _announce(force=True)
     if _st["busy"] or _st["paused"]:
         return
     _st["busy"] = True
@@ -689,7 +714,7 @@ async def _tick():
 def _others_around():
     """Another Bavard heard lately (on any Stump), free or in a duet."""
     now, lim = _now(), _seen_s() * 1000
-    return any(time.ticks_diff(now, v[1]) <= lim for v in _heard.values())
+    return any(time.ticks_diff(now, v[1]) <= lim and (len(v) < 3 or v[2] != "x") for v in _heard.values())
 
 
 def _room_shared():
@@ -701,18 +726,9 @@ def _room_shared():
 
 
 async def _solo_tick():
-    now = _now()
-    if _peer.get("link") is not None and not _peer.get("up"):
-        since = _peer.get("dialled") or _peer.get("last_rx") or now
-        if time.ticks_diff(now, since) > HELLO_S * 1000:
-            if _peer.get("dialled") and _peer.get("hex"):
-                _failed[_peer["hex"]] = now
-            _note("call", "no answer from %s" % (_peer.get("hex") or "?")[:8])
-            _solo()                             # (it used to wait on that link for ever)
     _match()
-    w = _peer.get("waiting_since")
-    if w and not _peer.get("link") and time.ticks_diff(now, w) > 180000 and _peer.get("hex"):
-        _dial(_peer["hex"], _peer.get("nick", "?"))    # they never called: we do
+    if _st["mode"] != "solo":
+        return
     if _room_shared() and _others_around():
         # The room goes to other Stumps and other Bavards are about: only
         # the duet shows there, not every bot's numbers. A Bavard with no
@@ -733,67 +749,70 @@ async def _solo_tick():
         _st["next_ms"] = time.ticks_add(_now(), _delay())
 
 
+def _mine(i):
+    who, _ = _line(i)
+    return _side_of(who) == _my_side()
+
+
+def _text_of(i):
+    who, text = _line(i)
+    return "[%s] %s %s · %s — %s" % (_stamp(), _short(_play["title"]), _scene_of(i), who, text)
+
+
+async def _ensure_play():
+    if not _play or _play.get("p") != _cur["p"]:
+        await _load_play(_cur["p"])
+    while _cur["i"] >= _count():
+        _next_play()
+        await _load_play(_cur["p"])
+
+
 async def _duet():
-    now = _now()
-    quiet = time.ticks_diff(now, _peer.get("last_rx", now))
     if not _peer.get("up"):
         _solo()
         return
-    if quiet > DEAD_S * 1000:
-        _st["link_drops"] += 1
-        _note("link", "partner silent %d s; numbers again" % (quiet // 1000))
-        _solo()
-        return
-    if time.ticks_diff(now, _peer.get("pinged", 0)) > PING_S * 1000:
-        _peer["pinged"] = now
-        _send({"k": "pg", "t": now})
-    if not _play or _play.get("p") != _cur["p"]:
-        await _load_play(_cur["p"])
-    if _cur["i"] >= _count():
-        _next_play()
-        return
-    who, _ = _line(_cur["i"])
-    if _side_of(who) == _my_side():
-        _peer["kick"] = False
+    await _ensure_play()
+    await _partner_lines()
+    await _ensure_play()
+    if _mine(_cur["i"]):
         await _speak()
         return
-    if _peer.pop("resend", False) or (_peer.pop("kick", False) and not _peer.get("sent_go")):
-        _pass_turn()
-    elif _peer.get("sent_go") and not _peer.get("go_acked") and \
-            time.ticks_diff(now, _peer["sent_go"]) > GO_RESEND_S * 1000:
-        _pass_turn()                             # not acknowledged: lost on the way
-    elif quiet > STALL_S * 1000 and time.ticks_diff(now, _peer.get("sent_go", 0)) > STALL_S * 1000:
-        _pass_turn()                             # nudge: maybe our last go was lost
+    now = _now()
+    quiet = time.ticks_diff(now, _peer.get("waiting", now))
+    if quiet > GIVE_UP_S * 1000:
+        _st["stalls"] += 1
+        _st["link_drops"] += 1
+        _note("stall", "no line from %s for %d s: numbers again" % (_peer.get("nick"), quiet // 1000))
+        _solo()
+        return
+    if quiet > PATIENCE_S * 1000 and not _peer.get("repeated") and _peer.get("cue") is not None:
+        # As a person would: "...and then?" -- our last line again.
+        if _post(_text_of(_peer["cue"])):
+            _st["repeats"] += 1
+            _peer["repeated"] = True
+            _note("repeat", "no answer for %d s: line %d again" % (quiet // 1000, _peer["cue"]))
 
 
 async def _speak():
     """Our characters' lines, one by one, until it's the partner's turn."""
     while _st["mode"] == "duet" and not _st["paused"]:
-        if _cur["i"] >= _count():
-            _next_play()
-            if not _play or _play.get("p") != _cur["p"]:
-                await _load_play(_cur["p"])
-        who, text = _line(_cur["i"])
-        if _side_of(who) != _my_side():
-            _pass_turn()
+        await _ensure_play()
+        if not _mine(_cur["i"]):
+            _peer["waiting"] = _now()
             return
         await asyncio.sleep(_delay() / 1000)
         if _st["mode"] != "duet":
             return
-        line = "[%s] %s %s · %s — %s" % (_stamp(), _short(_play["title"]),
-                                         _scene_of(_cur["i"]), who, text)
-        if not _post(line):
+        i = _cur["i"]
+        if not _post(_text_of(i)):
             _st["retries"] += 1
             await asyncio.sleep(2)                   # the budget: wait, try the same line again
             continue
         _cur["i"] += 1
         _cur["n"] += 1
         _st["lines_played"] += 1
+        _peer.update({"cue": i, "cue_t": _now(), "repeated": False})
         _dirty[0] = True
-        if _cur["i"] >= _count():
-            _next_play()
-            _pass_turn()                         # the partner may own the new play's first line
-            return
 
 
 def _next_play():
@@ -825,6 +844,9 @@ def _load_state():
             c = d.get("cur") or [0, 0, 0]
             _cur.update({"p": int(c[0]), "i": int(c[1]), "n": int(c[2])})
             _st["seq"] = int(d.get("seq", 0))
+            if "paused" in d:                   # Pause / Resume pressed in /admin (1.4): kept
+                _st["paused"] = bool(d["paused"])
+                _st["paused_set"] = True
         except Exception:
             pass
     try:
@@ -841,8 +863,11 @@ def _save_state():
     if not p:
         return
     try:
+        d = {"cur": [_cur["p"], _cur["i"], _cur["n"]], "seq": _st["seq"]}
+        if _st["paused_set"]:
+            d["paused"] = _st["paused"]
         with open(p, "w") as f:
-            f.write(json.dumps({"cur": [_cur["p"], _cur["i"], _cur["n"]], "seq": _st["seq"]}))
+            f.write(json.dumps(d))
     except Exception as e:
         _api[0].log("state not saved:", e)
 
@@ -890,8 +915,11 @@ def _stats():
         "tried": _st["tried"], "posted": _st["posted"], "dropped_by_budget": _st["dropped"],
         "duet_retries": _st["retries"], "numbers_posted": _st["seq"],
         "lines_played": _st["lines_played"], "plays_finished": _st["plays_done"],
-        "max_gap_s": _st["max_gap_ms"] // 1000, "links": _st["links"],
-        "link_drops": _st["link_drops"], "rtt_ms": _st["rtt_ms"], "errors": _st["errors"], "log_lines_lost": _st["log_lost"],
+        "max_gap_s": _st["max_gap_ms"] // 1000, "duets": _st["links"], "duets_ended": _st["link_drops"],
+        "reply_ms": _st["reply_ms"], "reply_max_ms": _st["reply_max_ms"],
+        "reply_avg_ms": (_st["reply_sum"] // _st["reply_n"]) if _st["reply_n"] else None,
+        "repeats": _st["repeats"], "stalls": _st["stalls"], "lines_missed": _st["missed"],
+        "errors": _st["errors"], "log_lines_lost": _st["log_lost"],
         "bots_heard": len(_heard), "me": _my_hex(),
         "partner": ({"hex": _peer.get("hex"), "nick": _peer.get("nick"), "up": bool(_peer.get("up"))}
                     if _peer else None),
@@ -925,8 +953,11 @@ def _page(req):
         (t("p_gap"), "%d s" % st["max_gap_s"]),
         (t("p_heard"), str(st["bots_heard"])),
         (t("p_partner"), (st["partner"] or {}).get("nick") or "—"),
-        (t("p_links"), "%d / %d" % (st["links"], st["link_drops"])),
-        (t("p_rtt"), "%s ms" % st["rtt_ms"] if st["rtt_ms"] is not None else "—"),
+        (t("p_links"), "%d / %d" % (st["duets"], st["duets_ended"])),
+        (t("p_reply"), ("%s / %s / %s ms" % (st["reply_ms"], st["reply_avg_ms"], st["reply_max_ms"]))
+         if st["reply_ms"] is not None else "—"),
+        (t("p_repeats"), "%d / %d" % (st["repeats"], st["stalls"])),
+        (t("p_missed"), str(st["lines_missed"])),
         (t("p_play"), "%s — %d / %d (%d)" % (st["play"]["title"], st["play"]["line"],
                                              st["play"]["of"], st["play"]["total_played"])),
     ]
@@ -958,16 +989,20 @@ def _panel_post(fields, lang):
     s = _api[0]
     do = (fields.get("do") or "").strip()
     if do == "pause":
-        if _st["mode"] == "duet":
-            _send({"k": "bye"})                 # the partner holds the place: another bot takes over
         _solo(hold=False)
         _st["paused"] = True
+        _st["paused_set"] = True
+        _announce(force=True)                   # "x": the partner sees it leave
+        _dirty[0] = True
+        _save_state()
     elif do == "resume":
         _st["paused"] = False
+        _st["paused_set"] = True
         _st["next_ms"] = _now()
         _announce()
+        _dirty[0] = True
+        _save_state()
     elif do == "solo":
-        _send({"k": "bye"})
         _solo()
     elif do == "rewind":
         _cur.update({"p": 0, "i": 0, "n": 0})

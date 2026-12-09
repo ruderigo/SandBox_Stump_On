@@ -141,6 +141,8 @@ class Transport:
     CLOCK_FLOOR = 1735689600     # 2025-01-01 UTC: a clock set by hand before this is refused
     CLOCK_SAVE_S = 300           # a board's time saved this often; restored this far ahead (1.0.0-beta.103)
     _clock_estimated = False     # started from the saved time after a power cut, not yet confirmed
+    _clock_ahead_s = 0           # an estimate the network found ahead of the real time, by this much
+    CLOCK_CLOSE_S = 2            # within this, an estimate is the real time (1.0.0-beta.104)
     _clock_file = None
     _last_clock_save = 0
     _time_votes = {}             # source_hex -> clock offset (peer_unix - our_unix)
@@ -1164,18 +1166,28 @@ class Transport:
         Rodrigo's choice A): an estimate is at most CLOCK_SAVE_S ahead, and
         stepping back would make the announces sent meanwhile look newer than
         the next ones -- neighbours keep the newest by its sender's clock and
-        would ignore this Stump for a while. A clock a little ahead is kept;
-        /admin's override can still set it back."""
-        if Transport._clock_estimated and unix_ts <= Transport.clock_unix():
-            Transport._clock_estimated = False
-            Transport._clock_synced = True
+        would ignore this Stump for a while. A clock a little ahead is kept,
+        and it stays an estimate ("~", 1.0.0-beta.104: it lost the "~" while
+        a minute or two ahead, Rodrigo, 9 Dec) until /admin's override sets
+        it to the real time. Within CLOCK_CLOSE_S it's the real time."""
+        ahead = Transport.clock_unix() - int(unix_ts)
+        if Transport._clock_estimated and ahead >= 0:
             Transport._time_votes = {}
-            log("Time from network (" + detail + ") is " + str(Transport.clock_unix() - int(unix_ts))
-                + " s behind the estimate: kept, never back", LOG_NOTICE)
+            if ahead <= Transport.CLOCK_CLOSE_S:
+                Transport._clock_estimated = False
+                Transport._clock_synced = True
+                Transport._clock_ahead_s = 0
+                log("Time from network (" + detail + ") agrees with the estimate", LOG_NOTICE)
+                return True
+            if abs(ahead - Transport._clock_ahead_s) > Transport.CLOCK_CLOSE_S:
+                log("Time from network (" + detail + ") is " + str(ahead)
+                    + " s behind the estimate: kept, never back; still estimated", LOG_NOTICE)
+            Transport._clock_ahead_s = ahead
             return True
         ok = Transport._apply_clock(unix_ts, detail)
         if ok:
             Transport._clock_estimated = False
+            Transport._clock_ahead_s = 0
         return ok
 
     @staticmethod
@@ -1284,6 +1296,7 @@ class Transport:
             return False
         if Transport._apply_clock(unix_ts, detail):
             Transport._clock_estimated = False
+            Transport._clock_ahead_s = 0
             Transport.save_clock(force=True)
             return True
         return False
