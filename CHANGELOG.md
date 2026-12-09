@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.0-beta.104
+**A clock kept ahead stays an estimate ("~")** (`urns/transport.py`, `admin_web.py`). Bench, 9 Dec: the WROVER came back from a short power cut on its saved time plus 5 minutes; the network's time was behind it, so the clock was kept (never back, choice A), but it lost its "~": its lines read 15:18:39 at 15:17, as if exact. Now an estimate the network finds ahead of the real time stays an estimate: "~" in lines, "estimated" on /admin, with how far ahead and how to correct it (type the time in with Override). Within 2 seconds of the network's time it's the real time and the "~" goes. The network's time sync keeps listening meanwhile, and the clock still never steps back by itself.
+
 ## 1.0.0-beta.103
 **Never back to 2000 after a power cut** (`urns/transport.py`, `urns/reticulum.py`, `admin_web.py`). A board has no battery for its clock: after a power cut it started at 2000, its lines showed 2000, and its announces looked older than the ones it sent before the cut. Reticulum keeps the newest announce by its sender's clock, so neighbours ignored the Stump until its old route expired.
 - **A board saves its time every 5 minutes** while the clock shows a real date (`Transport.save_clock`, in the table-maintenance pass), and at once when set from /admin. An estimate is saved too, so repeated cuts never go back either.

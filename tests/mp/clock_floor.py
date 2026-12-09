@@ -116,8 +116,25 @@ Transport.sync_clock_from(DEC8 + 120, b"\x01" * 16)
 check("an estimate still listens to the network's time (it stopped at any real-looking date)",
       len(Transport._time_votes) == 1 and Transport._clock_estimated)
 Transport.sync_clock_from(DEC8 + 121, b"\x02" * 16)
-check("a short cut: the real time is behind the estimate -- kept, never back (choice A); now known",
-      not rtc and Transport.clock_unix() == est and not Transport._clock_estimated and Transport._clock_synced, (rtc, Transport.clock_unix() - est))
+check("a short cut: the real time is behind the estimate -- kept, never back (choice A)",
+      not rtc and Transport.clock_unix() == est, (rtc, Transport.clock_unix() - est))
+check("... and it stays an estimate, \"~\" in lines (1.0.0-beta.104: it lost the \"~\" while minutes ahead)",
+      Transport._clock_estimated and not Transport._clock_synced and not Transport.clock_known()
+      and Transport._clock_ahead_s >= 170, (Transport._clock_estimated, Transport._clock_ahead_s))
+Transport.sync_clock_from(DEC8 + 150, b"\x03" * 16)
+Transport.sync_clock_from(DEC8 + 151, b"\x04" * 16)
+check("... it keeps listening, still never back, still \"~\"", not rtc and Transport._clock_estimated)
+s_, ct_, b_ = admin_page()
+check("... /admin says how far ahead, and how to correct it", "s ahead of the network" in b_ and "Override" in b_, b_[:200])
+
+fresh(DEC8 - 300)
+Transport.restore_clock(PATH)
+del rtc[:]
+now_ = Transport.clock_unix()
+Transport.sync_clock_from(now_ - 1, b"\x01" * 16)
+Transport.sync_clock_from(now_ - 1, b"\x02" * 16)
+check("the network's time within 2 s of the estimate: that's the real time, the \"~\" goes",
+      not rtc and not Transport._clock_estimated and Transport._clock_synced)
 
 fresh(DEC8)
 Transport.restore_clock(PATH)
@@ -139,12 +156,13 @@ tok = login()
 del rtc[:]
 est = Transport.clock_unix()
 s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d&auto=1" % (DEC8 + 60)).encode())
-check("... the device's time behind the estimate (a short cut): not set back, and now known",
-      not rtc and Transport.clock_unix() == est and Transport.clock_known() and "go back by itself" in b, (rtc, b[:200]))
+check("... the device's time behind the estimate (a short cut): not set back, still an estimate (\"~\")",
+      not rtc and Transport.clock_unix() == est and not Transport.clock_known() and "go back by itself" in b, (rtc, b[:200]))
 s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d" % (DEC8 + 60)).encode())
 check("... the button doesn't set it back either", not rtc and "go back by itself" in b)
 s, ct, b = req('/admin/clock', body=b"admin_pass=pw&when=2026-12-08T17%3A31&tz=0&override=1")
-check("... typed in with the override ticked, it can", rtc and rtc[-1] == DEC8 + 60 and "Clock set" in b, (rtc, b[:200]))
+check("... typed in with the override ticked, it can, and then it's the real time",
+      rtc and rtc[-1] == DEC8 + 60 and "Clock set" in b and Transport.clock_known() and not Transport._clock_ahead_s, (rtc, b[:200]))
 
 fresh(DEC8)
 Transport.restore_clock(PATH)

@@ -1370,6 +1370,8 @@ def _render_admin_clock_section(lang, pw):
         shown += " <b>" + T("admin_clock_unset") + "</b>"
     elif not Transport.clock_known():
         shown += " <b>" + T("admin_clock_estimated") + "</b>"
+        if Transport._clock_ahead_s:
+            shown += " " + T("admin_clock_ahead", s=str(Transport._clock_ahead_s))
     head = ("<h2 class='sub'>" + T("admin_clock_header") + "</h2>"
             "<p class='sub'>" + T("admin_clock_now", t=shown) + "</p>")
     if not Transport.clock_settable():
