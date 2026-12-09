@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.105
+**Chain siblings share the time** (`urns/interfaces/chain.py`, `urns/transport.py`). A board has no battery for its clock; until now it got the real time from 2 agreeing nodes on the network, an /admin page, or its own saved estimate. Now one sibling with the real time is enough, since the chain secret proves it's one of yours: one Stump set (by a computer Stump, /admin or the network) sets the chain, and a board that restarts gets the time back within seconds.
+- **Sent:** with a chain secret, a Stump whose clock shows the real time sends it after each hello (to the Stump above, once its answer proved the secret) and after each answer (to the Stump below, at its chain port): 35 bytes, signed with the secret and bound to both addresses. Every 20 s per sibling, on Wi-Fi only.
+- **Taken:** only while this Stump's clock isn't the real time (just powered on, or an estimate after a power cut), only from the Stump above once proven or a Stump below whose hello is good. Over an estimate, forward only, as with the network's time (choice A); saved at once.
+- **Not sent:** without a chain secret (anyone could sit on that chain), or while our own clock is unset or only an estimate. A computer keeps its own time but sends it.
+- **Older Stumps:** the message's first byte carries Reticulum's access-code flag, so a Stump before beta.105, or a PC on the chain, drops it quietly.
+- `docs/THREAT_MODEL.md`: the time and its replay limit; and the line saying bots' lines stay on their Stump, out of date since beta.104, corrected.
+- Test: `tests/mp/chain_time.py`.
+
 ## 1.0.0-beta.104
 **A clock kept ahead stays an estimate ("~")** (`urns/transport.py`, `admin_web.py`). Bench, 9 Dec: the WROVER came back from a short power cut on its saved time plus 5 minutes; the network's time was behind it, so the clock was kept (never back, choice A), but it lost its "~": its lines read 15:18:39 at 15:17, as if exact. Now an estimate the network finds ahead of the real time stays an estimate: "~" in lines, "estimated" on /admin, with how far ahead and how to correct it (type the time in with Override). Within 2 seconds of the network's time it's the real time and the "~" goes. The network's time sync keeps listening meanwhile, and the clock still never steps back by itself.
 

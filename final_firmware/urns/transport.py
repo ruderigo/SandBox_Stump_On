@@ -1191,6 +1191,26 @@ class Transport:
         return ok
 
     @staticmethod
+    def take_sibling_time(unix_ts, detail=""):
+        """A chain sibling's time (1.0.0-beta.105). One is enough: the chain
+        secret proves it's one of ours (urns/interfaces/chain.py). Taken only
+        while this clock isn't the real time: unset (a board just powered
+        on), or an estimate after a power cut, which moves forward only, as
+        with the network's time. True when taken."""
+        if Transport.clock_known() or not Transport.clock_settable():
+            return False
+        try:
+            unix_ts = int(unix_ts)
+        except (TypeError, ValueError):
+            return False
+        if unix_ts < Transport.CLOCK_FLOOR:
+            return False
+        ok = Transport._take_network_time(unix_ts, detail)
+        if ok and Transport.clock_known():
+            Transport.save_clock(force=True)
+        return ok
+
+    @staticmethod
     def _rtc_set(unix_ts):
         """The board's RTC set to this Unix time. True when set."""
         import machine
