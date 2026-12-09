@@ -226,14 +226,15 @@ def molière(since=0):
 want = [(w, l) for _, w, l in SCRIPT]
 def in_order(said, start=None):
     """The play in order, nothing skipped: (ok, repeats). A line said again
-    right after (a cue repeated, "...and then?") is a repeat, not a fault."""
+    (a cue repeated, "...and then?": each bot's own last line, a few lines
+    back when the other said several) is a repeat, not a fault."""
     if not said:
         return False, 0
     k = want.index(said[0]) if start is None else start
     reps, recent = 0, []
     for line in said:
         if line == want[k % len(want)]:
-            recent = (recent + [line])[-2:]
+            recent = (recent + [line])[-8:]
             k += 1
         elif line in recent:
             reps += 1
@@ -283,8 +284,8 @@ sides = {}
 for pl, w, _ in molière(t_duet):
     sides.setdefault(w, set()).add(pl)
 check('each character always the same bot', all(len(v) == 1 for v in sides.values()), sides)
-check('characters alternate in order of appearance', sides.get('ALCESTE') == {'bavard'}
-      and sides.get('PHILINTE') == {'bavardb'} and sides.get('ORONTE') == {'bavard'}
+check('the two who answer each other most on different bots (1.5: ORONTE with PHILINTE, both answering ALCESTE)', sides.get('ALCESTE') == {'bavard'}
+      and sides.get('PHILINTE') == {'bavardb'} and sides.get('ORONTE') == {'bavardb'}
       and sides.get('VALÈRE') == {'bavard'} and sides.get('ÉLISE') == {'bavardb'}, sides)
 check('went on to the next play and round again', A._st['plays_done'] + B._st['plays_done'] >= 3,
       (A._st['plays_done'], B._st['plays_done']))
@@ -318,9 +319,9 @@ check('... the play moved on about 90 s after the line was lost, not 5 minutes',
 check('still a duet, no stall', A._st['mode'] == 'duet' and B._st['stalls'] == 0)
 
 # ── 3b. a line lost, but the next one arrives: the jump is counted, no wait ──
-asyncio.run(to_line('a2'))
+asyncio.run(to_line('a4'))
 reps0 = A._st['repeats'] + B._st['repeats']
-LOSE[B] = lose_once('a2')                  # A says a2, o1, a3 in a row; B misses a2
+LOSE[B] = lose_once('a4')                  # A says a4, then v1 of the next play, in a row; B misses a4
 asyncio.run(run(240))
 check('B missed one line and carried on from the next, nobody waited', LOSE[B].hit[0] == 1 and B._st['missed'] == 1
       and A._st['repeats'] + B._st['repeats'] == reps0, (B._st['missed'], A._st['repeats'] + B._st['repeats'] - reps0))

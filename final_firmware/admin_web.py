@@ -1370,8 +1370,6 @@ def _render_admin_clock_section(lang, pw):
         shown += " <b>" + T("admin_clock_unset") + "</b>"
     elif not Transport.clock_known():
         shown += " <b>" + T("admin_clock_estimated") + "</b>"
-        if Transport._clock_ahead_s:
-            shown += " " + T("admin_clock_ahead", s=str(Transport._clock_ahead_s))
     head = ("<h2 class='sub'>" + T("admin_clock_header") + "</h2>"
             "<p class='sub'>" + T("admin_clock_now", t=shown) + "</p>")
     if not Transport.clock_settable():
@@ -1462,12 +1460,17 @@ async def _r_post_admin_clock(reader, writer, method, path, headers, ip, identif
         msg = i18n.t("admin_clock_unreadable", lang)
     elif ts < Transport.CLOCK_FLOOR:
         msg = i18n.t("admin_clock_too_early", lang)
+    elif not typed and Transport.clock_set() and not Transport.clock_known():
+        # Only an estimate (after a power cut): the admin's device gives the
+        # real time, ahead or behind (1.0.0-beta.106, Rodrigo: the real time
+        # fixes a drifting Stump; beta.103 to beta.105 kept an estimate ahead).
+        if Transport._take_network_time(ts, "this device, in /admin"):
+            msg = i18n.t("admin_clock_done", lang, t=_clock_text(Transport.clock_unix()))
+        else:
+            msg = i18n.t("admin_clock_failed", lang)
     elif not typed and Transport.clock_set() and ts < Transport.clock_unix() - 2:
-        # Never back by itself or by the button (1.0.0-beta.103, choice A):
-        # announces sent meanwhile would look newer than the next ones.
-        # Typed in with the override ticked, it can.
-        if fields.get("auto") == "1":
-            Transport._take_network_time(ts, "this device, as /admin opened")    # kept: an estimate becomes known
+        # A clock already on the real time doesn't go back by the button:
+        # typed in with the override ticked, it can.
         msg = i18n.t("admin_clock_behind", lang)
     elif Transport.set_clock(ts, "set by hand in /admin"):
         msg = i18n.t("admin_clock_done", lang, t=_clock_text(Transport.clock_unix()))

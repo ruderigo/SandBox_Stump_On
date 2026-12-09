@@ -2,9 +2,9 @@
 # the real time sends it to its siblings after each hello and each answer,
 # signed with the chain secret; a sibling whose clock isn't the real time
 # (a board just powered on, or an estimate after a power cut) takes it from
-# one sibling: the secret proves it's one of ours. Over an estimate it goes
-# forward only, as with the network's time (Rodrigo's choice A). A Stump
-# before beta.105 drops the message quietly.
+# one sibling: the secret proves it's one of ours. Since beta.106 it replaces
+# an estimate ahead or behind ("a real time stump should fix any stump that
+# is drifting"). A Stump before beta.105 drops the message quietly.
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
 FAIL = []
@@ -59,7 +59,8 @@ def clock(now, estimated=False):
     Transport._clock_synced = False
     Transport._clock_ahead_s = 0
     Transport._time_votes = {}
-    Transport._last_clock_save = 0
+    Transport._clock_step = 0
+    Transport._clock_next_save = 0
     try:
         import os
         os.remove(PATH)
@@ -128,7 +129,7 @@ up.accept(HELLO_MAGIC + b"ACK" + _ack_tag(S, KID, HUB_IP), parent)
 check("the answer proves it", up.parent_verified is True)
 r = up.accept(msg(DEC9, HUB_IP, KID), parent)
 check("then its time: taken, not a Reticulum packet", r is False and FakeTime.now == DEC9 and Transport.clock_known(), FakeTime.now)
-check("... saved at once (a power cut won't send it back to 2000)", open(PATH).read().strip() == str(DEC9))
+check("... saved at once as the real time (a power cut won't send it back to 2000)", open(PATH).read().split() == [str(DEC9), "15", "k"])
 up.accept(msg(DEC9 + 3600, HUB_IP, KID), parent)
 check("our clock now the real time: another sibling's time changes nothing", FakeTime.now == DEC9, FakeTime.now)
 
@@ -144,17 +145,17 @@ check("a broken one: ignored, nothing breaks", FakeTime.now < DEC9)
 up.accept(msg(1700000000, HUB_IP, KID), parent)
 check("a time before 2025: ignored", FakeTime.now < DEC9)
 
-# ── 3. over an estimate (after a power cut): forward only ──
+# ── 3. over an estimate (after a power cut): the real time replaces it ──
 EST = DEC9 + 120
 clock(EST, estimated=True)
 up.accept(msg(DEC9, HUB_IP, KID), parent)
-check("the sibling's time behind our estimate: kept, never back, still \"~\"", FakeTime.now == EST and Transport._clock_estimated
-      and Transport._clock_ahead_s == 120, (FakeTime.now, Transport._clock_estimated, Transport._clock_ahead_s))
+check("the sibling's time behind our estimate: it replaces it (beta.106: a real time Stump fixes a drifting one)",
+      FakeTime.now == DEC9 and Transport.clock_known(), (FakeTime.now, Transport._clock_estimated))
 clock(DEC9 - 3600, estimated=True)
 up.accept(msg(DEC9, HUB_IP, KID), parent)
 check("the sibling's time ahead of our estimate (a long cut): moved forward, the real time", FakeTime.now == DEC9
       and Transport.clock_known(), (FakeTime.now, Transport._clock_estimated))
-check("... and saved", open(PATH).read().strip() == str(DEC9))
+check("... and saved", open(PATH).read().split()[0] == str(DEC9))
 clock(DEC9 + 1, estimated=True)
 up.accept(msg(DEC9, HUB_IP, KID), parent)
 check("within 2 s of the estimate: the real time, the \"~\" goes", Transport.clock_known() and FakeTime.now == DEC9 + 1)

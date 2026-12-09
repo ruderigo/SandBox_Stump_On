@@ -25,8 +25,12 @@ Molière in the original French, réplique by réplique:
 [2026-11-09 05:14:41.288Z] Le Misanthrope I, 1 · ALCESTE — Laissez-moi, je vous prie.
 ```
 
-Each bot takes half the characters (they alternate in the order they
-first speak) and posts its own lines in its room on its own Stump. Like
+Each bot keeps the same characters for a whole play, and the characters
+who answer each other most go to different bots (1.5), so a scene between
+two people is read by two Bavards: over the twelve plays, 82 % of the
+exchanges cross from one bot to the other (61 % in 1.4, which alternated
+in the order of first speech: Dom Juan and Sganarelle were the same bot).
+Each posts its own lines in its room on its own Stump. Like
 two people talking (1.4): there's no private link between them; a bot's
 turn comes when its partner's line arrives in its room, through the
 Stumps' own roads, as anyone's line would. The room has to reach the

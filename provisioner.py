@@ -357,7 +357,7 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 #   [print(f'    {str(f.relative_to(\"final_firmware\"))!r}: {hashlib.sha256(f.read_bytes()).hexdigest()[:16]!r},')
 #    for f in sorted(Path('final_firmware').rglob('*')) if f.is_file()]"
 EXPECTED_FILE_HASHES = {
-    "admin_web.py": "8ebf6f314feb1fdc",
+    "admin_web.py": "0ba5817e5e5e176c",
     "announcer.py": "555c52b729947a67",
     "barkeep.py": "5be2f5d5c85e3c16",
     "billboard.py": "73e95795f9430ea5",
@@ -380,12 +380,12 @@ EXPECTED_FILE_HASHES = {
     "docs/PC.md": "6eeab0ec0b625de8",
     "docs/PI.md": "9e9711862e13f9d7",
     "docs/PLUGINS.md": "8085ca56b773b64a",
-    "example_node.py": "cb2dc9d1ce029071",
+    "example_node.py": "7809428cc22f2a23",
     "features.py": "81e8af361c64a911",
     "fserv.py": "06b87b1d6fb95eb4",
     "fservbot/plugin.json": "12b3c544160411e3",
     "guard.py": "526fac7536abfe7f",
-    "i18n.py": "70fe46d4e47c4520",
+    "i18n.py": "7a828da2ef094232",
     "keepalive.py": "482058c9e1eb17fa",
     "layout.py": "48b030ed144b50fd",
     "lib/bz2_fast_xtensawin.mpy": "ac55d9eda2126432",
@@ -591,7 +591,7 @@ EXPECTED_FILE_HASHES = {
     "urns/reticulum.py": "91f4032f90cb26d9",
     "urns/stamps.py": "1554cdbcc564bf29",
     "urns/stamptab.py": "dd4a02eaed6236c4",
-    "urns/transport.py": "14a874eec6c5f5ad",
+    "urns/transport.py": "89854f97469340bb",
     "urns/umsgpack.py": "b1616a439fa0e915",
     "urns/ztext.py": "edd3ba543a9e3b1b",
     "web/codec2.js": "2caf391c54505c61",

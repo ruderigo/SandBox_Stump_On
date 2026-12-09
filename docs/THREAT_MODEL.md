@@ -56,7 +56,7 @@ an ESP32-S3 CAM (MicroPython) or on a computer (the same code on Python).
 **The chain** (attackers 3 and 4)
 - A Stump joins with a hello carrying an HMAC of the chain secret; only good hellos keep it in (a packet never does); a hello with another secret puts that address out at once; refusals are shown in `/admin` and `/chain.json`. The Stump above answers with an HMAC too. Test: `chain_proto`, `pc_three_stumps`.
 - Profiles (password hashes) cross the chain only with an HMAC of the chain secret: arriving on a chain link isn't enough, since UDP can be made to look like it comes from the Stump above. Test: `chain_proto`.
-- The time crosses the chain only with an HMAC of the chain secret, and a Stump takes it only while its own clock isn't the real time (just powered on, or an estimate after a power cut); over an estimate, forward only. Without a secret no time is sent or taken (1.0.0-beta.105). Test: `chain_time`.
+- The time crosses the chain only with an HMAC of the chain secret, and a Stump takes it only while its own clock isn't the real time (just powered on, or an estimate after a power cut), and then it replaces the estimate, ahead or behind (1.0.0-beta.106). Without a secret no time is sent or taken (1.0.0-beta.105). Test: `chain_time`.
 - Bots' lines cross the chain like a person's (1.0.0-beta.104; before, #wifi-mesh and #lora-mesh left them out), under BarKeep's posting budget for plugins (6 room lines in any minute) and the receiving Stump's flood limits.
 
 **Code that runs** (plugins, packs, updates)
