@@ -1,9 +1,11 @@
 # The Bavard pack (run it with tests/run.py beside this file): two bots in one process, on a fake
-# clock and a fake Reticulum (announces and links are in-memory), through
-# the real plugins.py and its posting budget. Alone they post numbers;
-# once they hear each other they play the corpus turn by turn, losing and
-# repeating nothing; a silent link sends them back to numbers, and they
-# pick the play up where it was when they find each other again.
+# clock and a fake Reticulum (announces in memory), through the real
+# plugins.py, its posting budget and the real room. Alone they post
+# numbers; once they hear each other, in a room that reaches other Stumps,
+# they play the corpus like two people (1.4): no link, each answering when
+# the other's line arrives in the room. A line that never arrives is
+# repeated after a while; a long silence parts them; a partner that walks
+# back in (restarted) starts over at once, from where the play was.
 import sys, os, time, re
 class _M: pass
 _m = _M(); _m.aes = lambda *a, **k: None
@@ -149,21 +151,41 @@ check('both bots loaded', 'bavard' in running and 'bavardb' in running, (running
 import bavard.install as A
 import bavardb.install as B
 for mod in (A, B):
-    mod._dest_of = lambda rid: rid[3:]       # a fake identity -> its bot's destination
     mod.time = CLOCK
     mod.asyncio = FakeAsync()
     mod._st['started'] = 0
     mod._st['next_ms'] = 0
+
+# What each bot sees of the room: LOSE[bot] drops the lines it returns
+# True for, as if they never arrived from the other Stump.
+LOSE = {}
+def view_of(mod):
+    real = mod._room_lines
+    def view():
+        return [(n, t) for n, t in real() if not (LOSE.get(mod) and LOSE[mod](t))]
+    return view
+for mod in (A, B):
+    mod._room_lines = view_of(mod)
+
+class lose_once:
+    """Drops the first line ending in "— words", once."""
+    def __init__(self, words):
+        self.words, self.hit = words, [0]
+    def __call__(self, text):
+        if not self.hit[0] and text.endswith('— ' + self.words):
+            self.hit[0] = 1
+            return True
+        return False
 
 def pump():
     while QUEUE:
         QUEUE.pop(0)()
 
 DUE = {'ann': 0, 'flush': 0}
-async def run(seconds, announce=True):
+async def run(seconds, announce=True, bots=None):
     end = CLOCK.t + seconds * 1000
     while CLOCK.t < end:
-        for mod in (A, B):
+        for mod in (bots or (A, B)):
             await mod._tick()
             pump()
         # The node's other timers, by time gone by (a bot's turn can jump
@@ -188,25 +210,41 @@ def window_max(plugin, span_ms=60000):
     return best
 
 def budget_held(since=0):
-    """BarKeep's budget: 6 lines in ANY rolling minute (plugin API 4; a
-    fixed window let 11 through)."""
-    ok = True
-    for name in ('bavard', 'bavardb'):
-        ok = ok and window_max(name) <= barkeep.PLUGIN_POSTS_PER_MIN
-    return ok
+    """BarKeep's budget: 6 lines in ANY rolling minute (plugin API 4)."""
+    return all(window_max(name) <= barkeep.PLUGIN_POSTS_PER_MIN for name in ('bavard', 'bavardb'))
 
-def molière(plugin, since=0):
-    # (order posted, bot, speaker, line): POSTS is in the order the budget saw them.
+def molière(since=0):
+    """(bot, speaker, line) of the play lines posted since, in order."""
     out = []
-    for k, (t, pl, text, ok) in enumerate(POSTS):
-        if pl == plugin and ok and t >= since and ' · ' in text:
-            title_scene, _, rest = text.partition('] ')[2].partition(' · ')
+    for t, pl, text, ok in POSTS:
+        if ok and t >= since and ' · ' in text:
+            rest = text.partition('] ')[2].partition(' · ')[2]
             who, _, line = rest.partition(' — ')
-            out.append((k, pl, who, line))
+            out.append((pl, who, line))
     return out
 
-# ── 1. alone: numbers ──
-asyncio.run(run(600, announce=False))
+want = [(w, l) for _, w, l in SCRIPT]
+def in_order(said, start=None):
+    """The play in order, nothing skipped: (ok, repeats). A line said again
+    right after (a cue repeated, "...and then?") is a repeat, not a fault."""
+    if not said:
+        return False, 0
+    k = want.index(said[0]) if start is None else start
+    reps, recent = 0, []
+    for line in said:
+        if line == want[k % len(want)]:
+            recent = (recent + [line])[-2:]
+            k += 1
+        elif line in recent:
+            reps += 1
+        else:
+            return False, (reps, line, want[k % len(want)])
+    return True, reps
+
+# ── 1. alone: numbers; and in a room that stays on this Stump, no duet ──
+import rooms
+rooms.reset(os.getcwd() + '/rooms.json')
+asyncio.run(run(600))
 D4 = r'\d\d\d\d'   # MicroPython's re has no {n}
 pat = re.compile(r'^\[~?' + D4 + r'-\d\d-\d\d \d\d:\d\d:\d\d\.\d\d\dZ\] #(\d\d\d\d\d\d) ('
                  + '-'.join([D4] * 4) + ')$')
@@ -228,20 +266,21 @@ for name in ('bavard', 'bavardb'):
 del bad, seqs, seen
 check('the budget refused some (quick pace)', REFUSED[0] > 0 and A._st['dropped'] + B._st['dropped'] == REFUSED[0])
 check('the budget held (alone)', budget_held(), (window_max('bavard'), window_max('bavardb')))
-check('still alone', A._st['mode'] == 'solo' and B._st['mode'] == 'solo')
+check('they heard each other, announced at once', A._heard.get(HEX['bavardb']) and B._heard.get(HEX['bavard']))
+check('... but #bavard stays on this Stump: no duet, each says "x"', A._st['mode'] == 'solo' and B._st['mode'] == 'solo'
+      and A._state() == 'x' and A._heard[HEX['bavardb']][2] == 'x', (A._st['mode'], A._state()))
 
-# ── 2. they hear each other: Molière ──
+# ── 2. the room reaches other Stumps: Molière, like two people ──
+check('#bavard set to wifi', rooms.set_scope('bavard', 'wifi') and rooms.scope('bavard') == 'wifi')
 t_duet = CLOCK.t
 asyncio.run(run(1800))
 check('duet', A._st['mode'] == 'duet' and B._st['mode'] == 'duet', (A._st['mode'], B._st['mode']))
-check('one link, made by the smaller hash', LINKS[0] == 1 and A._peer.get('up') and B._peer.get('up'))
-lines = sorted(molière('bavard', t_duet) + molière('bavardb', t_duet))
-said = [(w, l) for _, _, w, l in lines]
-want = [(w, l) for _, w, l in SCRIPT]
-cycle = (want * (len(said) // len(want) + 2))[:len(said)]
-check('the plays in order, nothing lost or repeated', said == cycle and len(said) > len(want), (said[:12], len(said)))
+check('no link, ever (1.4)', LINKS[0] == 0, LINKS)
+said = [(w, l) for _, w, l in molière(t_duet)]
+ok, reps = in_order(said, 0)
+check('the plays in order from the start, nothing lost or repeated', ok and reps == 0 and len(said) > len(want), (reps, said[:12], len(said)))
 sides = {}
-for _, pl, w, _ in lines:
+for pl, w, _ in molière(t_duet):
     sides.setdefault(w, set()).add(pl)
 check('each character always the same bot', all(len(v) == 1 for v in sides.values()), sides)
 check('characters alternate in order of appearance', sides.get('ALCESTE') == {'bavard'}
@@ -252,56 +291,96 @@ check('went on to the next play and round again', A._st['plays_done'] + B._st['p
 check('scene and play in the line', any('Pièce Une I, 2 · PHILINTE — p2' in p[2] for p in POSTS), '')
 check('numbers stopped during the duet', not [p for p in POSTS if p[0] > t_duet + 120000 and '#' in p[2] and p[3]])
 check('the budget held (duet)', budget_held(t_duet), (window_max('bavard'), window_max('bavardb')))
-check('round trip measured', A._st['rtt_ms'] is not None)
+check('reply time measured (the partner\'s line arriving)', A._st['reply_ms'] is not None and B._st['reply_n'] > 0
+      and A._st['reply_max_ms'] >= A._st['reply_ms'], (A._st['reply_ms'], B._st['reply_n']))
+check('nothing repeated, missed or stalled', A._st['repeats'] + B._st['repeats'] + A._st['missed'] + B._st['missed']
+      + A._st['stalls'] + B._st['stalls'] == 0)
 
-# ── 3. the link goes silent: back to numbers, then resume ──
-where = dict(A._cur)
-WIRE[0] = False
-t_cut = CLOCK.t
-asyncio.run(run(400, announce=False))
-check('silent link: both back to numbers', A._st['mode'] == 'solo' and B._st['mode'] == 'solo',
-      (A._st['mode'], B._st['mode']))
-check('link drop counted', A._st['link_drops'] >= 1 and B._st['link_drops'] >= 1)
-check('numbers again', [p for p in POSTS if p[0] > t_cut and '#' in p[2] and p[3]])
-WIRE[0] = True
+# ── 3. a line that never arrives: its speaker says it again ("...and then?") ──
+async def to_line(words, limit=900):
+    end = CLOCK.t + limit * 1000
+    while CLOCK.t < end and not (A._cur['i'] < A._count() and A._line(A._cur['i'])[1] == words):
+        await run(1)
+asyncio.run(to_line('p1'))
+LOSE[A] = lose_once('p1')                  # B's PHILINTE line never reaches A
+t3 = CLOCK.t
+asyncio.run(run(240))
+check('the line was lost on its way', LOSE[A].hit[0] == 1)
+check('B said it again after the patience (90 s), and only once', B._st['repeats'] == 1 and A._st['missed'] == 0,
+      (B._st['repeats'], A._st['missed']))
+check('... A, waiting too, said its own last line again', A._st['repeats'] == 1, A._st['repeats'])
+ok, reps = in_order([(w, l) for _, w, l in molière(t_duet)], 0)
+check('... and the play went on from there: in order, only those repeats', ok and reps == 2, reps)
+ts = [t for t, pl, x, o in POSTS if t >= t3 - 5000 and x.endswith('— p1')]
+nx = [t for t, pl, x, o in POSTS if ts and t > ts[0] and x.endswith('— a2')]
+check('... the play moved on about 90 s after the line was lost, not 5 minutes', ts and nx and 85000 <= nx[0] - ts[0] <= 100000,
+      (ts[:2], nx[:1]))
+check('still a duet, no stall', A._st['mode'] == 'duet' and B._st['stalls'] == 0)
+
+# ── 3b. a line lost, but the next one arrives: the jump is counted, no wait ──
+asyncio.run(to_line('a2'))
+reps0 = A._st['repeats'] + B._st['repeats']
+LOSE[B] = lose_once('a2')                  # A says a2, o1, a3 in a row; B misses a2
+asyncio.run(run(240))
+check('B missed one line and carried on from the next, nobody waited', LOSE[B].hit[0] == 1 and B._st['missed'] == 1
+      and A._st['repeats'] + B._st['repeats'] == reps0, (B._st['missed'], A._st['repeats'] + B._st['repeats'] - reps0))
+ok, reps = in_order([(w, l) for _, w, l in molière(t_duet)], 0)
+check('... still in order', ok, reps)
+
+# ── 4. a long silence: they part (counted), then meet again where it was ──
+LOSE[A] = LOSE[B] = lambda t: True          # nothing arrives, either way
+stalls0, ends0, duets0 = A._st['stalls'] + B._st['stalls'], A._st['link_drops'], A._st['links']
+asyncio.run(run(200, announce=False))
+check('silence for 3 minutes: the one waiting gives up, a stall counted (1.3: 5 minutes)',
+      A._st['stalls'] + B._st['stalls'] == stalls0 + 1 and A._st['link_drops'] == ends0 + 1, (A._st['stalls'], B._st['stalls']))
+check('... and they start again from where they were (heard each other)', A._st['links'] == duets0 + 1, A._st['links'])
+LOSE.clear()
 t_back = CLOCK.t
-asyncio.run(run(900))
-check('together again', A._st['mode'] == 'duet' and B._st['mode'] == 'duet' and LINKS[0] >= 2, LINKS)
-after = sorted(molière('bavard', t_back) + molière('bavardb', t_back))
-allsaid = [(w, l) for _, _, w, l in sorted(molière('bavard', t_duet) + molière('bavardb', t_duet))]
-check('the play picks up where it was: still nothing lost or repeated',
-      allsaid == (want * (len(allsaid) // len(want) + 2))[:len(allsaid)] and after, (len(allsaid), allsaid[-8:]))
+asyncio.run(run(600))
+check('together again', A._st['mode'] == 'duet' and B._st['mode'] == 'duet', (A._st['mode'], B._st['mode']))
+ok, reps = in_order([(w, l) for _, w, l in molière(t_duet)], 0)
+check('the play picks up where it was: in order, nothing skipped', ok and molière(t_back), reps)
 
-# ── 3b. who may call: the identity proven on the link, and the pin ──
-class Probe(End):
-    pass
-def call_b(claim, ident):
-    """Someone calls B's door claiming to be bot `claim`, having proven `ident`."""
-    a, b = Probe(), Probe(); a.peer, b.peer = b, a; b.ident = ident
-    saved = dict(B._peer)
-    B._peer.clear()
-    NET[HEX['bavardb']]._on_link(b)
-    b.cb(('{"k": "hi", "v": %d, "d": "%s", "nick": "x", "c": "%s", "cur": [0, 0, 0]}'
-          % (B.PROTO, claim, B._signature())).encode())
-    took = B._peer.get('up') is True
-    B._peer.clear(); B._peer.update(saved)
-    return took, b.open
-st_mode = B._st['mode']
-took, still = call_b('cc' * 16, 'id-' + 'dd' * 16)
-check('a caller claiming another bot than the identity it proved: refused, link closed', not took and not still)
-took, still = call_b('cc' * 16, None)
-check('a caller that proved no identity: refused', not took and not still)
-config.BAVARDB_PARTNER = 'ee' * 16
-took, still = call_b('cc' * 16, 'id-' + 'cc' * 16)
-check('BAVARD_PARTNER pinned: an honest caller that isn\'t it is refused', not took and not still)
-took, _ = call_b('ee' * 16, 'id-' + 'ee' * 16)
-check('... the pinned one is taken', took)
-del config.BAVARDB_PARTNER
-B._st['mode'] = st_mode
-check('the real duet carried on', A._peer.get('up') and B._peer.get('up'))
+# ── 5. B restarts: A sees it walk back in and starts over at once ──
+drops = A._st['link_drops']
+B._peer.clear(); B._heard.clear(); B._duets.clear(); B._play.clear()
+B._st.update({'mode': 'solo', 'hello': False, 'hold_until': 0})
+t5 = CLOCK.t
+asyncio.run(run(1, announce=False))
+check('B walked in free: A ended the duet at once', A._st['link_drops'] == drops + 1, (drops, A._st['link_drops']))
+asyncio.run(run(30, announce=False))
+check('... and they are a duet again within seconds (1.3: 5 minutes)', A._st['mode'] == 'duet' and B._st['mode'] == 'duet',
+      (A._st['mode'], B._st['mode']))
+asyncio.run(run(300))
+ok, reps = in_order([(w, l) for _, w, l in molière(t_duet)], 0)
+check('... from where the play was: in order', ok and molière(t5), reps)
 
-# ── 4. what's left on the card and on the page ──
-A._flush(); B._flush(); A._save_state()
+# ── 6. Pause and Resume: the partner sees it leave; kept across a restart ──
+B._panel_post({'do': 'pause'}, 'en')
+pump()
+check('B paused: says "x", A back to numbers', B._state() == 'x' and A._st['mode'] == 'solo', (B._state(), A._st['mode']))
+t6 = CLOCK.t
+asyncio.run(run(120))
+check('... A alone says its numbers', [p for p in POSTS if p[0] > t6 and p[1] == 'bavard' and '#' in p[2] and p[3]])
+check('... pause saved', '"paused": true' in open(SD + '/plugins/bavardb/state.json').read())
+B._st['paused'] = False; B._st['paused_set'] = False
+B._load_state()
+check('... and back after a restart, even with BAVARD_ON = "on"', B._st['paused'] is True)
+B._panel_post({'do': 'resume'}, 'en')
+check('resume saved', '"paused": false' in open(SD + '/plugins/bavardb/state.json').read())
+asyncio.run(run(120))
+check('resumed: a duet again', A._st['mode'] == 'duet' and B._st['mode'] == 'duet')
+
+# ── 7. no link and no older protocol ──
+a, b = End(), End(); a.peer, b.peer = b, a
+NET[HEX['bavardb']]._on_link(b)
+check('a call to a Bavard\'s door is closed', not b.open)
+B._announce_heard('ee' * 16, b'bavard/1|Old|f')
+check('a 1.3 announce is not a partner', 'ee' * 16 not in B._heard)
+check('still no link made by anyone', LINKS[0] == 0, LINKS)
+
+# ── 8. what's left on the card and on the page ──
+A._flush(); B._flush(); A._dirty[0] = True; A._save_state()
 logs = [n for n in os.listdir(SD + '/plugins/bavard') if n.startswith('log-')]
 kinds = set()
 if logs:
@@ -311,17 +390,17 @@ if logs:
 check('transcript on the card, OK and DROP lines', {'OK   [', 'DROP [', '--   ['} <= kinds, (logs, kinds))
 check('state saved', '"cur"' in open(SD + '/plugins/bavard/state.json').read())
 st = A._stats()
-check('stats', st['log_lines_lost'] == 0 and st['mode'] == 'duet' and st['partner']['nick'] == 'Bavard2' and st['posted'] > 0
-      and st['dropped_by_budget'] >= 0 and st['errors'] == 0, st)
+check('stats', st['log_lines_lost'] == 0 and st['mode'] == 'duet' and st['partner']['nick'] == B._room_nick()
+      and st['posted'] > 0 and st['errors'] == 0 and st['reply_avg_ms'] is not None and 'lines_missed' in st, st)
 check('no tick errors on B', B._st['errors'] == 0, B._st['errors'])
 class Req: lang = 'en'
 html = A._page(Req())
-check('page', 'Bavard' in html and 'Pièce' in html, html[:200])
+check('page', 'Bavard' in html and 'Pièce' in html and 'ms' in html, html[:200])
 code, js, ct = A._stats_json(Req())
-check('stats.json', code == 200 and '"lines_played"' in js and ct == 'application/json')
+check('stats.json', code == 200 and '"lines_played"' in js and '"repeats"' in js and ct == 'application/json')
 print('most lines in a sliding minute: %d (budget %d in any minute)' % (
     max(window_max('bavard'), window_max('bavardb')), barkeep.PLUGIN_POSTS_PER_MIN))
-print('lines played: %d, posted %d, refused by the budget %d' % (
-    st['lines_played'] + B._st['lines_played'], A._st['posted'] + B._st['posted'],
-    A._st['dropped'] + B._st['dropped']))
+print('lines played: %d, reply avg %s ms, repeats %d, missed %d, stalls %d' % (
+    st['lines_played'] + B._st['lines_played'], st['reply_avg_ms'], A._st['repeats'] + B._st['repeats'],
+    A._st['missed'] + B._st['missed'], A._st['stalls'] + B._st['stalls']))
 print('FAILURES:', FAIL)

@@ -404,7 +404,7 @@ EXPECTED_FILE_HASHES = {
     "radio.py": "58d21d11c83e1807",
     "rooms.py": "7b0188b528a9084d",
     "rrc.py": "a58c5cd20d889c3c",
-    "rrc_mesh.py": "4941f1c742b5a7ae",
+    "rrc_mesh.py": "0a6b5de0c808871c",
     "rrc_ui.py": "bac6f49ea930a979",
     "settings.py": "32438f0730040da7",
     "store.py": "625ba090410222cf",

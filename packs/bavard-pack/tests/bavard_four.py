@@ -1,9 +1,10 @@
-# The Bavard pack (run it with tests/run.py beside this file): two bots in one process, on a fake
-# clock and a fake Reticulum (announces and links are in-memory), through
-# the real plugins.py and its posting budget. Alone they post numbers;
-# once they hear each other they play the corpus turn by turn, losing and
-# repeating nothing; a silent link sends them back to numbers, and they
-# pick the play up where it was when they find each other again.
+# The Bavard pack (run it with tests/run.py beside this file): four bots in one process, on a
+# fake clock and a fake Reticulum (announces in memory), through the real
+# plugins.py, its posting budget and the real room. One duet at a time,
+# the two smallest; the others stay out and quiet in the shared room. A
+# line lost on the way is said again; one of the two leaving hands its
+# place in the play to the next; two duets at once: the smaller stays.
+# Like two people (1.4): no links, the turn is the other's line arriving.
 import sys, os, time
 class _M: pass
 _m = _M(); _m.aes = lambda *a, **k: None
@@ -152,11 +153,21 @@ import bavardc.install as C
 import bavardd.install as D
 BOTS = (A, B, C, D)
 for mod in BOTS:
-    mod._dest_of = lambda rid: rid[3:]       # a fake identity -> its bot's destination
     mod.time = CLOCK
     mod.asyncio = FakeAsync()
     mod._st['started'] = 0
     mod._st['next_ms'] = 0
+
+# What each bot sees of the room: LOSE[bot] drops the lines it returns
+# True for, as if they never arrived from the other Stump.
+LOSE = {}
+def view_of(mod):
+    real = mod._room_lines
+    def view():
+        return [(n, t) for n, t in real() if not (LOSE.get(mod) and LOSE[mod](t))]
+    return view
+for mod in BOTS:
+    mod._room_lines = view_of(mod)
 
 def pump():
     while QUEUE:
@@ -238,27 +249,30 @@ check('... and they know a duet is going', C._duet_elsewhere() and D._duet_elsew
 heard_at = 60000                           # the first announces (run() sends them every minute)
 nums = [p for p in POSTS if p[1] in ('bavardc', 'bavardd') and '#' in p[2] and p[3] and p[0] > heard_at + 2000]
 check('... no numbers from them in the shared room, once they hear the others', not nums, nums[:3])
-early = [p for p in POSTS if p[1] in ('bavardc', 'bavardd') and '#' in p[2] and p[3] and p[0] < heard_at]
-check('... before that, alone as far as each knows: their numbers (1.3)', early, len(early))
+check('... each heard the three others at once (an announce on walking in)', all(len(m._heard) == 3 for m in BOTS),
+      [len(m._heard) for m in BOTS])
 t1 = CLOCK.t
 asyncio.run(run(300))
 gaps = [b[0] - a[0] for a, b in zip([p for p in POSTS if p[0] > t1 and ' · ' in p[2]], [p for p in POSTS if p[0] > t1 and ' · ' in p[2]][1:])]
 check('the duet goes on steadily (a gap at most a budget minute, never the old 90 s stall)', played(t1) and max(gaps) < 65000, (len(played(t1)), max(gaps) if gaps else None))
 
-# ── 2. a turn pass lost: passed again within seconds, not 90 s ──
-lost = [0]
-real_send = End.send
-def lossy(self, data):
-    if lost[0] == 0 and b'"k": "go"' in bytes(data):
-        lost[0] = 1
-        return True                        # gone
-    return real_send(self, data)
-End.send = lossy
-t2 = CLOCK.t
+# ── 2. a line lost on its way: said again, and the duet carries on ──
+class LoseNext:
+    def __init__(self): self.hit = [0]
+    def __call__(self, text):
+        if not self.hit[0] and ('· PHILINTE —' in text or '· ÉLISE —' in text):     # B's characters
+            self.hit[0] = 1
+            return True
+        return False
+LOSE[A] = LoseNext()                       # B's next line never reaches A
 n2 = len(played())
-asyncio.run(run(60))
-End.send = real_send
-check('a lost turn pass: the duet carries on within a minute', lost[0] == 1 and len(played()) > n2 + 2, (lost, len(played()) - n2))
+reps2 = A._st['repeats'] + B._st['repeats']
+asyncio.run(run(150))
+del LOSE[A]
+check('a line lost: said again, the duet carries on (no link to lean on)', (
+      A._st['repeats'] + B._st['repeats'] > reps2 or A._st['missed'] > 0) and len(played()) > n2 + 4,
+      (A._st['repeats'] + B._st['repeats'] - reps2, A._st['missed'], len(played()) - n2))
+check('... still the same duet', mode(A) == 'duet' and A._peer.get('hex') == HEX['bavardb'])
 
 # ── 3. one of the two drops: another takes over, from where it was ──
 before = played()
@@ -281,7 +295,7 @@ check('never two duets at once', TWO[0] == 0, TWO)
 # ── 4. two duets formed at once (heard late): the one with the smaller pair stays ──
 fake = '00' * 16 + '01' * 16
 for m in (A, C):
-    m._announce_heard('01' * 16, b'bavard/1|Ghost|d' + fake.encode())
+    m._announce_heard('01' * 16, b'bavard/2|Ghost|d' + fake.encode())
 pump()
 asyncio.run(run(5, announce=False))
 check('another duet with a smaller pair heard: ours stops', mode(A) == 'solo' and mode(C) == 'solo', (mode(A), mode(C)))
@@ -289,26 +303,23 @@ check('... and nobody starts one while it goes on', all(mode(m) == 'solo' for m 
 asyncio.run(run(A._seen_s() + 200))
 check('... once it\'s gone quiet, a duet again (one)', len(set(duets())) == 1 and TWO[0] == 0, duets())
 
-# ── 4b. the others go quiet for good: a lone Bavard says its numbers, shared room or not (1.3) ──
+# ── 4b. the others paused: they say so ("x"), and the last Bavard says its numbers ──
 for m in (A, B, C):
     m._panel_post({'do': 'pause'}, 'en')
 pump()
 t4 = CLOCK.t
-asyncio.run(run(D._seen_s() + 120, announce=False))
-alone = [p for p in POSTS if p[1] == 'bavardd' and '#' in p[2] and p[3] and p[0] > t4 + D._seen_s() * 1000]
-check('the others gone quiet: the last Bavard, alone in the shared room, says its numbers', mode(D) == 'solo' and alone, len(alone))
-check('... and not while the others were still heard', not [p for p in POSTS if p[1] == 'bavardd' and '#' in p[2] and p[3]
-                                                        and t4 + 5000 < p[0] < t4 + D._seen_s() * 1000 - 60000])
+asyncio.run(run(60, announce=False))
+alone = [p for p in POSTS if p[1] == 'bavardd' and '#' in p[2] and p[3] and p[0] > t4]
+check('the others paused: the last Bavard, alone in the shared room, says its numbers within a minute',
+      mode(D) == 'solo' and alone, len(alone))
 for m in (A, B, C):
     m._panel_post({'do': 'resume'}, 'en')
 pump()
+asyncio.run(run(120))
+check('resumed: one duet again', len(set(duets())) == 1 and TWO[0] == 0, duets())
 
-# ── 5. a call under way isn't dropped for another one ──
-D._peer.clear(); D._st['mode'] = 'solo'
-D._dial(HEX['bavardb'], 'B')
-link_before = D._peer.get('link')
-other = End(); other.peer = End(); other.peer.peer = other
-D._incoming(other.peer)
-check('a call under way: an incoming one is refused, ours kept', D._peer.get('link') is link_before and not other.peer.open)
+# ── 5. no links, anywhere ──
+check('four bots, all those duets: no link was ever made (1.4)', LINKS[0] == 0, LINKS)
+check('no tick errors', all(m._st['errors'] == 0 for m in BOTS), [m._st['errors'] for m in BOTS])
 
 print('FAILURES:', FAIL)

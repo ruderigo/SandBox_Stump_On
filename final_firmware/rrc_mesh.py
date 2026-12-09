@@ -2058,14 +2058,12 @@ def _flush_to_peer(router, dest_hash_hex, peer):
 
 
 def _stump_lines(msgs, skip_nick=None):
-    """A room's lines for another Stump: its own people's only (not what
-    came from other Stumps, no notices)."""
-    out = []
-    for m in msgs:
-        if m["nick"] == skip_nick or m["kind"] == "system" or m.get("via") or m.get("bot"):
-            continue
-        out.append(("* " + m["nick"] + " " if m["kind"] == "action" else "<" + m["nick"] + "> ") + m["body"])
-    return out
+    """A room's lines for another Stump: this Stump's people and plugin
+    bots, as in every room (_shared_lines; 1.0.0-beta.104: #wifi-mesh and
+    #lora-mesh left plugin bots out, so a Bavard there couldn't talk to
+    another as people do). Not BarKeep, not what came from other Stumps,
+    no notices."""
+    return _shared_lines(msgs, skip_nick)
 
 
 # One radio packet holds about 295 bytes of LXMF content; #lora-mesh lines
