@@ -202,7 +202,7 @@ button:hover{background:var(--ember-bright);}
 """
 
 SCRIPT = """
-var room=ROOM_INIT, lastId=0, nick=NICK_INIT, polling=false, pollAgain=false;
+var room=ROOM_INIT, lastId=0, nick=NICK_INIT, polling=false, pollAgain=false, needClock=false;
 var log=document.getElementById('log');
 (function(){
   // Drag the bar to size the room list; remembered on this device.
@@ -801,9 +801,10 @@ function poll(){
   // out the 2s interval.
   if(polling){ pollAgain=true; return; }
   polling=true;
-  fetch('/rrc/poll?room='+encodeURIComponent(room)+'&since='+lastId)
+  fetch('/rrc/poll?room='+encodeURIComponent(room)+'&since='+lastId+(needClock?'&t='+Date.now():''))
    .then(function(r){return r.json();})
    .then(function(d){
+     needClock=!!d.clk;   // the Stump's clock isn't the real time: lend it this device's (1.0.0-beta.107)
      if(d.room && d.room!==room){
        room=d.room; lastId=0;
        if(!viewingDM){ log.innerHTML=''; }
