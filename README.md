@@ -16,16 +16,69 @@ Download from either repository's Releases and check what you downloaded
 ([docs/RELEASE.md](docs/RELEASE.md)). Which beta is stable right now:
 LaBuche-Stump's newest release.
 
-![demo](demo.gif)
+![A multi-Stump network, from the village to the cliff](docs/stump-network.png)
 
 ## What a Stump is
 
-A Stump is an off-grid community node. Walk up with a phone, join its
-Wi-Fi, and get chat rooms, a bulletin board, a file library and an About
-page, in French, English or Spanish. It also holds a cryptographic
-identity on the [Reticulum](https://reticulum.network) mesh, so people
-reachable only over LoRa radio share the same rooms as the people
-standing in front of it.
+A Stump is an off-grid community node: a hearth that belongs to a place.
+Walk up with a phone, join its Wi-Fi, and get chat rooms, a bulletin
+board, a file library and an About page, in French, English or Spanish,
+with no internet. Every Stump also holds an identity on the
+[Reticulum](https://reticulum.network) mesh, so people reachable only over
+LoRa radio share rooms with the people standing in front of it.
+
+LoRa carries the scent: small packets that travel far. Wi-Fi carries the
+substance: the full content, close to the Stump. The picture above lays a
+network on a landscape, numbered from the village up to the cliff (the
+places are examples, and the distances aren't to scale: LoRa held about
+800 m line of sight in a park test).
+
+**In the village**
+- **A Stump's own Wi-Fi (1, 2).** Anyone nearby joins with a phone, a
+  browser or a FireFly (5) and talks in `#main`, which stays on that Stump.
+- **The chain (1 to 4).** Stumps near each other link over Wi-Fi, their own
+  or the home network they share, with a shared secret, and relay for each
+  other. `#wifi-mesh` is one room across the whole chain. A Stump on a
+  computer (3) joins the same way
+  ([final_firmware/docs/CHAIN.md](final_firmware/docs/CHAIN.md)).
+- **The gateway (4).** A Stump with a Heltec V3 radio takes `#lora-mesh` up
+  the hill. Chained Stumps without a radio reach LoRa through it.
+
+**Up the trail**
+- **Stumps that hear each other over LoRa (4, 6, 8)** share `#lora-mesh`, the
+  radio's room. A Stump along the way (6)
+  passes LoRa traffic on.
+- **Hikers (7)** carry FireFly with their own LoRa radio. They enter
+  `#lora-mesh` with a single packet and get nothing from the past, only what
+  is said from then on.
+
+**At the cliff**
+- **A lookout Stump (8)** can run on solar and be off for days after a storm.
+  When the power comes back it carries on from its own saved clock: a Stump
+  takes the time from no one, and its admin can set the real time from
+  `/admin`. Tourists (9) join its Wi-Fi for what is here and now.
+
+**Rooms.** `#main`, `#wifi-mesh` and `#lora-mesh` are always there and keep
+their reach. Any other room takes one of the same three reaches, set by the
+Stump's admin (`/create` or `/setchan` with `-local`, `-wifi` or `-lora`),
+and travels exactly the same road as the built-in room of that reach
+([COMMANDS.md](final_firmware/docs/COMMANDS.md)). Rooms can have ops and mods
+(`/op`, `/mod`).
+
+**Apps on the Stump's Wi-Fi reach the mesh too** (since beta.90). A computer
+Stump finds Reticulum apps on its network by Reticulum's own local
+discovery. A board can't, so it has **the door**: Reticulum over UDP on port
+4243, nothing to set. Either way, a message sent over LoRa reaches a FireFly
+at home at once, instead of waiting at a propagation node
+([CLIENT_QUICKSTART.md, the door](final_firmware/docs/CLIENT_QUICKSTART.md#the-door-reticulum-over-the-stumps-wi-fi-since-100-beta90)).
+
+**Reticulum stamps** (since beta.92). The Stump makes the proof of work
+Reticulum 1.6 asks on announces and path requests (and on a link when the
+other side asks for one), so nodes on Reticulum
+1.6.2, which enforces it, hear it. By default (*hybrid*, not the access mode
+of that name) it takes other nodes' traffic with or without a stamp;
+*closed* refuses traffic without one (`/admin` → On the air → Stamps and
+announcing). Inside a Stump, once a node is admitted, nothing more is asked.
 
 The same firmware runs on a small board or on a computer, with or
 without a radio:
@@ -38,29 +91,9 @@ without a radio:
 | **macOS / Windows / Linux** | none | A computer with no radio: it reaches LoRa through a Stump it's chained to |
 | **Raspberry Pi** (5, 4, 3B+, Zero 2 W) with **Stump OS** (since beta.87) | Heltec V3 on USB, or none | A ready-made card: write it, plug the Pi in, no terminal ([final_firmware/docs/PI.md](final_firmware/docs/PI.md)) |
 
-**Rooms.** `#main` stays on its Stump. `#lora-mesh` is the radio's room:
-LoRa phones and handhelds land there, and the Stumps share it.
-`#wifi-mesh` is shared by chained Stumps over Wi-Fi. Any other room can be
-shared too, over a chain's Wi-Fi or (with care for airtime) over LoRa
-(`/setchan`), and rooms can have ops and mods (`/op`, `/mod`).
+What a visitor sees in a browser:
 
-**Apps on the Stump's Wi-Fi reach the mesh too** (since beta.90). A computer Stump finds
-Reticulum apps on its network by Reticulum's own local discovery. A board
-can't, so it has **the door**: Reticulum over UDP on port 4243, nothing to
-set. Either way, a message sent over LoRa reaches a FireFly at home at
-once, instead of waiting at a propagation node
-([CLIENT_QUICKSTART.md, the door](final_firmware/docs/CLIENT_QUICKSTART.md#the-door-reticulum-over-the-stumps-wi-fi-since-100-beta90)).
-
-**Reticulum 1.6 stamps** (since beta.92). The Stump makes the proof of work Reticulum 1.6
-asks on announces, path requests and link requests. By default (*hybrid*,
-not the access mode of that name) it takes other nodes' traffic with or
-without one; *closed* refuses traffic without, as Reticulum 1.6.2 is planned to (`/admin` → On the air
-→ Stamps and announcing).
-
-**Chained Stumps** link over Wi-Fi (one's own, or the home Wi-Fi they
-share) and relay for each other, so a Stump without a radio still reaches
-the LoRa mesh through one that has one
-([final_firmware/docs/CHAIN.md](final_firmware/docs/CHAIN.md)).
+![demo](demo.gif)
 
 ## Who connects to a Stump
 
