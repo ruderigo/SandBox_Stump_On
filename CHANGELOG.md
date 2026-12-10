@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-beta.106
+**The clock after a power cut, fixed on the bench's evidence** (`urns/transport.py`, `admin_web.py`). Bench, 9 Dec, both boards on beta.105: both clocks about 7 minutes fast, kept there.
+- **Quick restarts no longer stack minutes.** A board saved its time every 5 minutes and added 5 minutes at every boot, including right after a boot; LaBuche restarted within a minute (safe mode) and was 403 s ahead. Now it saves 10 s after boot or a set, then 30 s later, then every minute, each save naming the gap to the next, and a restore adds that gap: a quick restart adds seconds, an estimate is at most about a minute ahead.
+- **A restart without a power cut keeps the "~".** The clock keeps running through Restart, an update or the watchdog, but the estimate mark wasn't saved, so the estimate passed for the real time (LaBuche's lines lost their "~"), and since beta.105 it was shared with chain siblings as such. The mark is now saved with the time.
+- **The real time replaces an estimate, ahead or behind** (Rodrigo, 9 Dec: "a real time stump should fix any stump that is drifting"): the network's agreed time, a chain sibling's, or the admin's device in /admin. Beta.103 to beta.105 kept an estimate that was ahead (choice A, 8 Dec), which with stacked minutes left both boards fast. A clock already on the real time still goes back only when typed in with Override.
+- **Time votes count nodes, not addresses.** A Stump announces several addresses (LXMF, beacon, packs), and alone it made the "two nodes that agree". Now votes are counted per identity.
+- /admin: no more "ahead of the network" line; the note says where the real time comes from.
+- Known limit, unchanged: two Stumps both on estimates still count for each other in the network's vote (an announce doesn't say its clock is an estimate).
+- Tests: `tests/mp/clock_floor.py` rewritten, `tests/mp/chain_time.py` updated.
+
+**Bavard 1.5: both bots read every dialogue** (`packs/bavard-pack`). Bench, 9 Dec: in L'Avare V, 1–2 and L'École des femmes III, 4 one bot read every line; characters alternated between the bots in the order they first spoke, which put Harpagon, Maître Jacques and the Commissaire, or Arnolphe and Horace, on the same bot. Now the characters who answer each other most go to different bots, worked out the same way by both from the play (each still keeps its characters for the whole play): 82 % of the exchanges in the twelve plays cross bots (61 % before; Dom Juan 29 % to 89 %). A line missed at the end of a play, with the next play's first line arriving, no longer leaves both waiting. "~" now follows the Stump's estimate. Announce tag `bavard/3`: both Stumps need 1.5.
+
 ## 1.0.0-beta.105
 **Chain siblings share the time** (`urns/interfaces/chain.py`, `urns/transport.py`). A board has no battery for its clock; until now it got the real time from 2 agreeing nodes on the network, an /admin page, or its own saved estimate. Now one sibling with the real time is enough, since the chain secret proves it's one of yours: one Stump set (by a computer Stump, /admin or the network) sets the chain, and a board that restarts gets the time back within seconds.
 - **Sent:** with a chain secret, a Stump whose clock shows the real time sends it after each hello (to the Stump above, once its answer proved the secret) and after each answer (to the Stump below, at its chain port): 35 bytes, signed with the secret and bound to both addresses. Every 20 s per sibling, on Wi-Fi only.

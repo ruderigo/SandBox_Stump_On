@@ -295,7 +295,7 @@ check('never two duets at once', TWO[0] == 0, TWO)
 # ── 4. two duets formed at once (heard late): the one with the smaller pair stays ──
 fake = '00' * 16 + '01' * 16
 for m in (A, C):
-    m._announce_heard('01' * 16, b'bavard/2|Ghost|d' + fake.encode())
+    m._announce_heard('01' * 16, b'bavard/3|Ghost|d' + fake.encode())
 pump()
 asyncio.run(run(5, announce=False))
 check('another duet with a smaller pair heard: ours stops', mode(A) == 'solo' and mode(C) == 'solo', (mode(A), mode(C)))

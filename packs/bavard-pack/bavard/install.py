@@ -41,11 +41,11 @@ try:
 except ImportError:
     import asyncio
 
-VERSION = "1.4"
+VERSION = "1.5"
 STUMP_API = 4
 
 APP, ASPECT = "bavard", "bot"
-ANNOUNCE_TAG = b"bavard/2"   # 1.4: no link; the turn is the partner's line in the room
+ANNOUNCE_TAG = b"bavard/3"   # 1.5: who plays whom changed (_split); 1.4 was bavard/2
 
 PATIENCE_S = 90        # the partner's line hasn't come: our last line again ("...and then?")
 GIVE_UP_S = 180        # still nothing: back to numbers
@@ -159,6 +159,9 @@ def _my_hex():
 def _synced():
     try:
         from urns.transport import Transport
+        known = getattr(Transport, "clock_known", None)
+        if known is not None:
+            return bool(known())                # an estimate after a power cut keeps its "~"
         return bool(getattr(Transport, "_clock_synced", True))
     except Exception:
         return True
@@ -298,30 +301,72 @@ async def _load_play(p):
     the text stays on the card). Yields as it goes."""
     slug, title, _ = _plays[p]
     pl = {"p": p, "slug": slug, "title": title, "off": [], "scenes": [], "order": {}}
+    pairs = {}                       # (a, b) -> how often one answers the other, within a scene
+    prev = [None]
+
+    def spoke(who):
+        if who not in pl["order"]:
+            pl["order"][who] = len(pl["order"])
+        if prev[0] is not None and prev[0] != who:
+            k2 = (prev[0], who) if prev[0] < who else (who, prev[0])
+            pairs[k2] = pairs.get(k2, 0) + 1
+        prev[0] = who
+
     if not slug:
         import bavard.scene as scene
         pl["lines"] = scene.LINES
         pl["scenes"] = [(0, scene.SCENE)]
         for who, _t in scene.LINES:
-            if who not in pl["order"]:
-                pl["order"][who] = len(pl["order"])
+            spoke(who)
     else:
         pos, k = 0, 0
         with open(_corpus_dir() + "/" + slug + ".txt", "rb") as f:
             for raw in f:
                 if raw[:2] == b"L\t":
-                    who = raw[2:raw.index(b"\t", 2)].decode("utf-8")
-                    if who not in pl["order"]:
-                        pl["order"][who] = len(pl["order"])
+                    spoke(raw[2:raw.index(b"\t", 2)].decode("utf-8"))
                     pl["off"].append(pos)
                 elif raw[:2] == b"S\t":
                     pl["scenes"].append((len(pl["off"]), raw[2:].decode("utf-8").strip()))
+                    prev[0] = None
                 pos += len(raw)
                 k += 1
                 if k % 64 == 0:
                     await asyncio.sleep(0)
+    pl["side"] = _split(pl["order"], pairs)
     _play.clear()
     _play.update(pl)
+
+
+def _split(order, pairs):
+    """Which bot plays whom (1.5): the characters who answer each other
+    most go to different bots, so a scene between two people is read by
+    two Bavards (1.4 alternated in the order of first speech, and in
+    L'Avare V, 1 or L'Ecole des femmes III, 4 one bot read both sides).
+    Each character stays with one bot for the whole play. Both bots work
+    it out the same way from the same play: in order of first speech, each
+    goes where it answers the others most, then a few passes move anyone
+    who answers its own side more. A tie keeps 1.4's alternation."""
+    names = sorted(order, key=lambda w: order[w])
+
+    def weight(a, b):
+        return pairs.get((a, b) if a < b else (b, a), 0)
+
+    side = {}
+    for n in names:
+        to0 = sum(weight(n, m) for m in side if side[m] == 0)
+        to1 = sum(weight(n, m) for m in side if side[m] == 1)
+        side[n] = 1 if to0 > to1 else 0 if to1 > to0 else order[n] % 2
+    for _ in range(8):
+        moved = False
+        for n in names:
+            same = sum(weight(n, m) for m in names if m != n and side[m] == side[n])
+            other = sum(weight(n, m) for m in names if m != n and side[m] != side[n])
+            if same > other:
+                side[n] ^= 1
+                moved = True
+        if not moved:
+            break
+    return side
 
 
 def _count():
@@ -348,8 +393,10 @@ def _scene_of(i):
 
 
 def _side_of(who):
-    """0: the bot with the smaller destination hash; 1: the other. The
-    characters alternate between them in the order they first speak."""
+    """0: the bot with the smaller destination hash; 1: the other (_split)."""
+    side = _play.get("side")
+    if side is not None and who in side:
+        return side[who]
     return _play["order"].get(who, 0) % 2
 
 
@@ -651,7 +698,7 @@ def _heard_partner(text):
     play. Lines it said that never arrived here show as a jump (counted)."""
     said = _who_said(text)
     if not said or not _play:
-        return
+        return False
     who, words = said
     end = min(_count(), _cur["i"] + MATCH_AHEAD)
     for j in range(_cur["i"], end):
@@ -673,7 +720,16 @@ def _heard_partner(text):
             _cur["i"] = j + 1
             _peer.update({"last_rx": now, "waiting": now, "repeated": False})
             _dirty[0] = True
-            return
+            return True
+    return False
+
+
+def _of_next_play(text):
+    """The line is from the play after this one (its title leads it)."""
+    if not _plays:
+        return False
+    head = text.partition("] ")[2].partition(" · ")[0]
+    return head.startswith(_short(_plays[(_cur["p"] + 1) % len(_plays)][1]) + " ")
 
 
 async def _partner_lines():
@@ -681,7 +737,16 @@ async def _partner_lines():
     for who, text in _room_lines():
         if who.split("@")[0] == nick:
             await _ensure_play()                # its last line of a play, then the next play's first
-            _heard_partner(text)
+            if not _heard_partner(text) and _of_next_play(text):
+                # 1.5: the end of this play never arrived, its next play did
+                # (a missed line across the boundary left both waiting).
+                left = _count() - _cur["i"]
+                _st["missed"] += left
+                _note("missed", "%d line(s) at the end of the play never arrived" % left)
+                _cur["n"] += left
+                _cur["i"] = _count()
+                await _ensure_play()
+                _heard_partner(text)
 
 
 # ── the clock ────────────────────────────────────────────────────────
