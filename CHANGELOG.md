@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0-beta.109
+**The Stump's time doesn't matter** (`urns/transport.py`, `urns/lxmf.py`, `urns/interfaces/chain.py`, `admin_web.py`, `barkeep.py`, `rrc.py`, `rrc_ui.py`). Rodrigo, 10 Dec: time is only as real as the admin says; anything else is an attack surface (spoofed clients, cloned Stumps with a hard-coded time, a domino of drift); "not making the time of the stump matter", shown only in Bavard or for debugging, with clients displaying times on their own clocks.
+- **A Stump takes its time from no one else.** Removed: the vote from announces and signed messages, visitors' devices as votes (beta.107), and time shared between chain siblings (beta.105). A `time_sync` section in an older config is ignored; an older sibling's time message is dropped quietly.
+- **What Reticulum needs stays:** a clock that only moves forward, which the Stump keeps on its own (saved time, announces held after a power cut, beta.108). No more clock jumps from the network either.
+- **The clock is a debugging readout, "~" until the admin sets it** (Rodrigo: "keep tilde until we have set the time from an admin"): in Bavard's lines, on /admin ("This Stump's time (debugging): ~…") and in the log lines' times. Only a time the admin set counts, saved as such ("a"); a "real" time saved by beta.106 to beta.108 may have come from a vote, so it's "~" again, and so is a date on a clock with nothing saved. The warning at the top of /admin while unset is gone.
+- **The admin sets it by pressing:** Set from this device, or a time typed in with Override. /admin no longer sets it by itself as it opens (beta.100 to beta.108); an automatic set from an old page left open is refused.
+- **Times on the reader's own clock:** the chat page shows each line's time (HH:MM, in the reader's time zone) from how long ago the line reached the Stump, counted on its steady clock and sent as `age`; DMs too. DM lifetimes (72 h) are counted on that clock as well: setting the date from /admin used to drop every DM at once.
+- **Bavard pairs right after a power cut:** a destination keeps the data it last announced, so the re-announce after the hold (or after the clock is set) carries Bavard's state instead of going out bare and being ignored by its partner.
+- Other apps (Sideband, MeshChat) still read the time inside each LXMF message the Stump sends, from its clock.
+- Tests: `clock_floor`, `clock_source`, `chain_time` (now: nothing crosses), `admin_clock`.
+
 ## 1.0.0-beta.108
 **After a power cut, behind, never ahead** (`urns/transport.py`, `urns/destination.py`). Rodrigo, 10 Dec: rather than "creating fake time", be behind until the real time comes.
 - **The clock comes back at the time last saved, exactly.** Beta.103 to beta.107 pushed it ahead by the gap to the next save (5 minutes in beta.103), so that its first announces would be later than the last ones before the cut. Now it's behind by however long the power was off, still marked "~".

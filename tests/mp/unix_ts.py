@@ -44,7 +44,11 @@ d = rrc.dms_since(B, 0)
 check("a DM's ts: Unix time", d and abs(d[-1]["ts"] - unix) < 5, d)
 rrc._prune_dms(B)
 check("... and still there after the expiry check (same clock on both sides)", len(rrc.dms_since(B, 0)) == 1, rrc.dms_since(B, 0))
-rrc._dms[B][-1]["ts"] = rrc.unix_now() - rrc.DM_TTL_SECONDS - 60
+# Its age counts on the steady clock since 1.0.0-beta.109 (setting the
+# date from /admin used to drop every DM at once).
+import time as _t
+_age = (rrc.DM_TTL_SECONDS + 60) * 1000
+rrc._dms[B][-1]["t0"] = _t.ticks_add(rrc._steady_ms(), -_age) if hasattr(_t, "ticks_add") else rrc._steady_ms() - _age
 rrc._prune_dms(B)
 check("... one older than the DM lifetime does expire", rrc.dms_since(B, 0) == [], rrc.dms_since(B, 0))
 

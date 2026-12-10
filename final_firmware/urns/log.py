@@ -44,11 +44,24 @@ def sl(level):
     return loglevel >= level
 
 
+def _mark():
+    """"~" in front of a log line's time while the Stump's clock isn't one
+    the admin set (1.0.0-beta.109)."""
+    try:
+        import sys
+        t = sys.modules.get("urns.transport")
+        if t is not None and not t.Transport.clock_known():
+            return "~"
+    except Exception:
+        pass
+    return ""
+
+
 def log(msg, level=LOG_NOTICE):
     if loglevel >= level:
         try:
             ln = _level_names.get(level, "????")
-            line = "[%d][%s] %s" % (time.time(), ln, str(msg))
+            line = "[%s%d][%s] %s" % (_mark(), time.time(), ln, str(msg))
             print(line)
             _LOG_RING.append(line)
             if len(_LOG_RING) > _LOG_RING_MAX:

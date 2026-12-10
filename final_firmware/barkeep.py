@@ -2669,23 +2669,6 @@ async def _r_post_billboard(reader, writer, method, path, headers, ip, identifie
 
 
 
-def _visitor_clock(path, ip):
-    """A visitor's device's time, sent by the chat page with its polls
-    ("t", milliseconds) while this Stump's clock isn't the real time
-    (1.0.0-beta.107): one vote per device, counted with the network's
-    (Transport.visitor_time). True while the time is still wanted."""
-    try:
-        from urns.transport import Transport
-        if Transport.clock_known() or not Transport.clock_settable():
-            return False
-        t = _query(path, "t") or ""
-        if len(t) >= 13 and t.isdigit():
-            Transport.visitor_time(int(t[:-3]), ip)       # no float: a board's are 32-bit
-        return not Transport.clock_known()
-    except Exception:
-        return False
-
-
 async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier, secure):
     # Poll for new messages. The client sends the highest id it
     # already has, so only genuinely new lines come back rather
@@ -2715,7 +2698,6 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
             "banned": True, "topic": no}), "application/json")
         return
     user = rrc.touch_user(identifier)
-    need_clock = _visitor_clock(path, ip)
     # The server's idea of which room this client is in wins --
     # /join from another tab, or a room that has since vanished,
     # both need to be reflected back rather than silently
@@ -2733,7 +2715,7 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
         "nick": user["nick"],
         "topic": rrc.topic(actual, i18n.get_lang(identifier)),
         "rooms": rrc.room_names(),
-        "messages": rrc.since(actual, since_id),
+        "messages": rrc.for_reader(rrc.since(actual, since_id)),
         # Private messages ride the same poll rather than a
         # second endpoint: one request per cycle instead of two
         # on a board where each connection costs real work, and
@@ -2770,8 +2752,6 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
     }
     if hello:
         payload["hello"] = hello
-    if need_clock:
-        payload["clk"] = 1                  # send your device's time with the next polls
     if not _may_read(identifier):
         # Mandatory: nothing to read before /auth -- the room's
         # name and the rooms list stay, so the client still works,

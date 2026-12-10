@@ -1329,10 +1329,7 @@ _CLOCK_JS = """(function(){
 var d=document.getElementById('clk-dev');function p(n){return(n<10?'0':'')+n;}
 function show(){var x=new Date();if(d)d.textContent=x.getFullYear()+'-'+p(x.getMonth()+1)+'-'+p(x.getDate())+' '+p(x.getHours())+':'+p(x.getMinutes())+':'+p(x.getSeconds());}
 show();setInterval(show,1000);
-var a=document.getElementById('clk-auto');if(a){a.addEventListener('submit',function(){a.elements['t'].value=Math.floor(Date.now()/1000);});
- if(a.getAttribute('data-unset')==='1'&&window.fetch&&window.URLSearchParams){a.elements['t'].value=Math.floor(Date.now()/1000);
-  var f=new URLSearchParams();for(var i=0;i<a.elements.length;i++){var e=a.elements[i];if(e.name)f.append(e.name,e.value);}f.append('auto','1');
-  fetch(a.action,{method:'POST',body:f,credentials:'same-origin'}).then(function(r){if(r.ok){var s=document.getElementById('clk-state');if(s)s.textContent=s.getAttribute('data-done');}}).catch(function(){});}}
+var a=document.getElementById('clk-auto');if(a){a.addEventListener('submit',function(){a.elements['t'].value=Math.floor(Date.now()/1000);});}
 var h=document.getElementById('clk-hand');if(h)h.addEventListener('submit',function(){var x=new Date(h.elements['when'].value);if(!isNaN(x.getTime())){h.elements['tz'].value=x.getTimezoneOffset();}});
 })();"""
 
@@ -1352,20 +1349,16 @@ def _clock_peek(lang):
 
 
 def _clock_warning(lang):
-    """At the top of /admin, while a board's clock isn't set (or only
-    estimated after a power cut, 1.0.0-beta.103)."""
-    from urns.transport import Transport
-    if Transport.clock_known() or not Transport.clock_settable():
-        return ""
-    key = "admin_clock_warn_est" if Transport.clock_set() else "admin_clock_warn"
-    return ("<p class='sub'><b>" + i18n.t(key, lang) + "</b> "
-            "<a href='#c-clock'>" + i18n.t("admin_clock_warn_link", lang) + "</a></p>")
+    """Nothing since 1.0.0-beta.109: the Stump's time doesn't matter (it's a
+    debugging readout on the Clock card), so an unset clock isn't a warning
+    at the top of /admin any more (beta.100 to beta.108)."""
+    return ""
 
 
 def _render_admin_clock_section(lang, pw):
     T = lambda k, **kw: i18n.t(k, lang, **kw)
     from urns.transport import Transport
-    shown = "<b>" + _clock_text(Transport.clock_unix()) + "</b>"
+    shown = "<b>" + ("" if Transport.clock_known() else "~") + _clock_text(Transport.clock_unix()) + "</b>"
     if not Transport.clock_set():
         shown += " <b>" + T("admin_clock_unset") + "</b>"
     elif not Transport.clock_known():
@@ -1374,18 +1367,15 @@ def _render_admin_clock_section(lang, pw):
             "<p class='sub'>" + T("admin_clock_now", t=shown) + "</p>")
     if Transport.clock_settable():
         head += "<p class='sub'><small id='clk-from'>" + billboard._esc(_clock_source_text(lang)) + "</small></p>"
-        if not Transport.clock_known():
-            n, need = Transport.clock_votes()
-            head += "<p class='sub'><small>" + T("admin_clock_votes", n=str(n), need=str(need)) + "</small></p>"
     if not Transport.clock_settable():
         return head + "<p class='sub'><small>" + T("admin_clock_computer") + "</small></p>"
     hidden = "<input type='hidden' name='admin_pass' value='" + billboard._esc(pw) + "'>"
-    unset = not Transport.clock_known()
+    # Set only when the admin presses it (1.0.0-beta.109, Rodrigo: "I want
+    # the press set"); beta.100 to beta.108 set it by itself as /admin
+    # opened while the clock wasn't the real time.
     return (head
-            + ("<p class='sub'><small id='clk-state' data-done='" + billboard._esc(T("admin_clock_auto_done")) + "'>"
-               + T("admin_clock_auto") + "</small></p>" if unset else "")
             + "<p class='sub'>" + T("admin_clock_device") + " <b id='clk-dev'>-</b></p>"
-            "<form method='POST' action='/admin/clock' class='row' id='clk-auto' data-unset='" + ("1" if unset else "0") + "'>" + hidden
+            "<form method='POST' action='/admin/clock' class='row' id='clk-auto'>" + hidden
             + "<input type='hidden' name='t' value=''>"
             "<button type='submit'>" + T("admin_clock_set_device") + "</button></form>"
             "<form method='POST' action='/admin/clock' id='clk-hand' autocomplete='off'>" + hidden
@@ -1407,15 +1397,7 @@ def _clock_source_text(lang):
     if not src:
         return T("admin_clock_from_none")
     kind, detail, when = src
-    if kind == "net":
-        try:
-            nodes, visitors = (int(x) for x in detail.split(","))
-        except ValueError:
-            nodes, visitors = 0, 0
-        what = T("admin_clock_from_net", n=str(nodes + visitors), nodes=str(nodes), visitors=str(visitors))
-    elif kind in ("trusted", "sibling"):
-        what = T("admin_clock_from_" + kind, who=detail)
-    elif kind == "estimate":
+    if kind == "estimate":
         what = T("admin_clock_from_estimate")
     elif kind == "kept":
         what = T("admin_clock_from_kept_est" if detail == "e" else "admin_clock_from_kept")
@@ -1481,10 +1463,10 @@ async def _r_post_admin_clock(reader, writer, method, path, headers, ip, identif
     typed = not (fields.get("t") or "").strip()
     if not Transport.clock_settable():
         msg = i18n.t("admin_clock_computer", lang)
-    elif fields.get("auto") == "1" and Transport.clock_known():
-        # Automatic, as an admin opens /admin: only a clock that isn't set
-        # (or is only estimated).
-        msg = i18n.t("admin_clock_already", lang)
+    elif fields.get("auto") == "1":
+        # A beta.100-108 page left open still sends its automatic set: not
+        # taken (1.0.0-beta.109: only a press sets the clock).
+        msg = i18n.t("admin_clock_press", lang)
     elif typed and fields.get("override") != "1":
         msg = i18n.t("admin_clock_tick", lang)
     elif ts is None:
@@ -1495,7 +1477,7 @@ async def _r_post_admin_clock(reader, writer, method, path, headers, ip, identif
         # Only an estimate (after a power cut): the admin's device gives the
         # real time, ahead or behind (1.0.0-beta.106, Rodrigo: the real time
         # fixes a drifting Stump; beta.103 to beta.105 kept an estimate ahead).
-        if Transport._take_network_time(ts, "this device, in /admin", ("admin", "")):
+        if Transport.take_device_time(ts, "this device, in /admin", ("admin", "")):
             msg = i18n.t("admin_clock_done", lang, t=_clock_text(Transport.clock_unix()))
         else:
             msg = i18n.t("admin_clock_failed", lang)

@@ -118,13 +118,6 @@ CONFIG = {
         "announce_interval": 60 * 60,
     },
 
-    "time_sync": {
-        "enabled": True,
-        "trusted_nodes": [],
-        "min_sources": 2,
-        "tolerance": 120,
-    },
-
     "interfaces": [
 
         # ---- SX1262 SPI LoRa -- DISABLED: wrong board preset for the Freenove ----
