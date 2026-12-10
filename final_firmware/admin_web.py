@@ -1372,6 +1372,11 @@ def _render_admin_clock_section(lang, pw):
         shown += " <b>" + T("admin_clock_estimated") + "</b>"
     head = ("<h2 class='sub'>" + T("admin_clock_header") + "</h2>"
             "<p class='sub'>" + T("admin_clock_now", t=shown) + "</p>")
+    if Transport.clock_settable():
+        head += "<p class='sub'><small id='clk-from'>" + billboard._esc(_clock_source_text(lang)) + "</small></p>"
+        if not Transport.clock_known():
+            n, need = Transport.clock_votes()
+            head += "<p class='sub'><small>" + T("admin_clock_votes", n=str(n), need=str(need)) + "</small></p>"
     if not Transport.clock_settable():
         return head + "<p class='sub'><small>" + T("admin_clock_computer") + "</small></p>"
     hidden = "<input type='hidden' name='admin_pass' value='" + billboard._esc(pw) + "'>"
@@ -1391,6 +1396,32 @@ def _render_admin_clock_section(lang, pw):
             "<button type='submit' class='plain'>" + T("admin_clock_set_manual") + "</button></form>"
             "<p class='sub'><small>" + T("admin_clock_note") + "</small></p>"
             "<script>" + _CLOCK_JS + "</script>")
+
+
+def _clock_source_text(lang):
+    """Where this Stump's time came from (1.0.0-beta.107), for testing the
+    clock routes from /admin."""
+    from urns.transport import Transport
+    T = lambda k, **kw: i18n.t(k, lang, **kw)
+    src = Transport._clock_source
+    if not src:
+        return T("admin_clock_from_none")
+    kind, detail, when = src
+    if kind == "net":
+        try:
+            nodes, visitors = (int(x) for x in detail.split(","))
+        except ValueError:
+            nodes, visitors = 0, 0
+        what = T("admin_clock_from_net", n=str(nodes + visitors), nodes=str(nodes), visitors=str(visitors))
+    elif kind in ("trusted", "sibling"):
+        what = T("admin_clock_from_" + kind, who=detail)
+    elif kind == "estimate":
+        what = T("admin_clock_from_estimate", s=detail)
+    elif kind == "kept":
+        what = T("admin_clock_from_kept_est" if detail == "e" else "admin_clock_from_kept")
+    else:
+        what = T("admin_clock_from_" + kind)
+    return T("admin_clock_from", src=what, t=_clock_text(when))
 
 
 def _days_from_civil(y, m, d):
@@ -1464,7 +1495,7 @@ async def _r_post_admin_clock(reader, writer, method, path, headers, ip, identif
         # Only an estimate (after a power cut): the admin's device gives the
         # real time, ahead or behind (1.0.0-beta.106, Rodrigo: the real time
         # fixes a drifting Stump; beta.103 to beta.105 kept an estimate ahead).
-        if Transport._take_network_time(ts, "this device, in /admin"):
+        if Transport._take_network_time(ts, "this device, in /admin", ("admin", "")):
             msg = i18n.t("admin_clock_done", lang, t=_clock_text(Transport.clock_unix()))
         else:
             msg = i18n.t("admin_clock_failed", lang)
@@ -1472,7 +1503,7 @@ async def _r_post_admin_clock(reader, writer, method, path, headers, ip, identif
         # A clock already on the real time doesn't go back by the button:
         # typed in with the override ticked, it can.
         msg = i18n.t("admin_clock_behind", lang)
-    elif Transport.set_clock(ts, "set by hand in /admin"):
+    elif Transport.set_clock(ts, "set by hand in /admin", ("typed", "") if typed else ("admin", "")):
         msg = i18n.t("admin_clock_done", lang, t=_clock_text(Transport.clock_unix()))
     else:
         msg = i18n.t("admin_clock_failed", lang)

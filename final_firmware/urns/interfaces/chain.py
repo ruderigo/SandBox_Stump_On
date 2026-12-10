@@ -123,7 +123,7 @@ def _take_time(secret, data, from_ip, to_ip):
         return False
     try:
         from ..transport import Transport
-        return Transport.take_sibling_time(int.from_bytes(ts8, "big"), "chain sibling " + from_ip)
+        return Transport.take_sibling_time(int.from_bytes(ts8, "big"), from_ip)
     except Exception as e:
         log("Chain: time from " + str(from_ip) + " not taken: " + str(e), LOG_DEBUG)
         return False

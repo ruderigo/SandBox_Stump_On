@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-beta.107
+**Where the time came from, on /admin; and visitors' devices as votes** (`urns/transport.py`, `admin_web.py`, `barkeep.py`, `rrc_ui.py`). Rodrigo, 10 Dec: "we need in /admin a way to tell where is the time from so we can test properly".
+- **The Clock card says where the time came from, and since when:** the network (how many agreeing: nodes and visitors' devices), a trusted node, a chain sibling (its address), the admin's device, typed in with Override, estimated after a power cut (the time it kept plus N s), or kept running through a restart (still the estimate, or not). While the real time is awaited, it shows the votes so far ("1 agreeing of 2 needed").
+- **Visitors' devices count as votes.** While the Stump's clock isn't the real time, the chat answers its polls with `clk`, and the page then sends its device's time with each poll. One vote per device (its address), counted with the network's: two agreeing set the clock, one never does on its own (a visitor could lie). Only from someone the chat lets read (after /hello, not banned); once the clock is on the real time, the page stops sending it.
+- The FireFly handheld's own polls don't send a time yet: that's in the handheld's repository.
+- Test: `tests/mp/clock_source.py`.
+
 ## 1.0.0-beta.106
 **The clock after a power cut, fixed on the bench's evidence** (`urns/transport.py`, `admin_web.py`). Bench, 9 Dec, both boards on beta.105: both clocks about 7 minutes fast, kept there.
 - **Quick restarts no longer stack minutes.** A board saved its time every 5 minutes and added 5 minutes at every boot, including right after a boot; LaBuche restarted within a minute (safe mode) and was 403 s ahead. Now it saves 10 s after boot or a set, then 30 s later, then every minute, each save naming the gap to the next, and a restore adds that gap: a quick restart adds seconds, an estimate is at most about a minute ahead.

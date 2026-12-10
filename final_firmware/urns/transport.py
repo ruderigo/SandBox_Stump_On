@@ -150,6 +150,13 @@ class Transport:
     CLOCK_CLOSE_S = 2            # within this, an estimate is the real time (1.0.0-beta.104)
     _clock_file = None
     _clock_step = 0              # which of CLOCK_SAVE_STEPS comes next
+    # Where this clock's time came from (1.0.0-beta.107, shown on /admin):
+    # (kind, detail, clock time it was set). Kinds: "net" (votes: detail
+    # "nodes,visitors"), "trusted", "sibling" (its address), "admin" (the
+    # admin's device), "typed" (Override), "estimate" (seconds added to the
+    # saved time), "kept" (ran through a restart; detail "e" if still the
+    # estimate). None: not set since boot, or a computer's own clock.
+    _clock_source = None
     _clock_next_save = 0         # clock time the next save is due
     _time_votes = {}             # source_hex -> clock offset (peer_unix - our_unix)
     _announce_after_sync = False # set by _apply_clock; job_loop re-announces
@@ -1141,29 +1148,67 @@ class Transport:
         # Authority mode: a single trusted source is enough.
         if Transport.time_sync_trusted:
             if source_hash is not None and source_hash.hex() in Transport.time_sync_trusted:
-                Transport._take_network_time(unix_ts, "trusted node " + src8)
+                Transport._take_network_time(unix_ts, "trusted node " + src8, ("trusted", src8))
             return
 
         # Corroboration mode: require agreement across distinct peers.
         if source_hash is None:
             return
+        Transport._vote(Transport._voter(source_hash), unix_ts, src8)
+
+    @staticmethod
+    def _vote(key, unix_ts, label):
+        """One vote for the time; enough of them agreeing set it. A node
+        votes by its identity; a visitor's device by "v:" and its address
+        (1.0.0-beta.107)."""
         # Offset is time-invariant (true_time - our_clock), so offsets gathered
         # at different moments are directly comparable.
         offset = unix_ts - int(time.time() + _EPOCH_OFFSET)
-        Transport._time_votes[Transport._voter(source_hash)] = offset
+        Transport._time_votes[key] = offset
         if len(Transport._time_votes) > 16:
             Transport._time_votes.pop(next(iter(Transport._time_votes)))
 
         tol = Transport.time_sync_tolerance
-        agree = sorted(o for o in Transport._time_votes.values() if abs(o - offset) <= tol)
+        agree = sorted((o, k) for k, o in Transport._time_votes.items() if abs(o - offset) <= tol)
         need = Transport.time_sync_min_sources
         if len(agree) >= need:
-            median = agree[len(agree) // 2]
+            median = agree[len(agree) // 2][0]
+            visitors = sum(1 for _o, k in agree if k[:2] == "v:")
             Transport._take_network_time(int(time.time() + _EPOCH_OFFSET) + median,
-                                         str(len(agree)) + " peers agree")
+                                         str(len(agree)) + " peers agree",
+                                         ("net", "%d,%d" % (len(agree) - visitors, visitors)))
         else:
             log("Time sync: vote " + str(len(agree)) + "/" + str(need)
-                + " from " + src8 + " (waiting for more peers)", LOG_NOTICE)
+                + " from " + label + " (waiting for more peers)", LOG_NOTICE)
+
+    @staticmethod
+    def visitor_time(unix_ts, address):
+        """A visitor's device's time (1.0.0-beta.107): the chat page sends
+        its clock with each poll. One vote per device (its address), never
+        an authority -- a visitor could lie: it counts with the network's
+        votes, time_sync_min_sources of them agreeing. Only while this clock
+        isn't the real time, and only on a board."""
+        if Transport.clock_known() or not Transport.clock_settable() or not Transport.time_sync_enabled:
+            return False
+        try:
+            unix_ts = int(unix_ts)
+        except (TypeError, ValueError):
+            return False
+        if unix_ts < Transport.CLOCK_FLOOR:
+            return False
+        Transport._vote("v:" + str(address), unix_ts, "visitor " + str(address))
+        return True
+
+    @staticmethod
+    def clock_votes():
+        """(agreeing, needed) for /admin while the real time is awaited:
+        the largest group of votes that agree."""
+        tol = Transport.time_sync_tolerance
+        vals = list(Transport._time_votes.values())
+        best = 0
+        for o in vals:
+            best = max(best, sum(1 for p in vals if abs(p - o) <= tol))
+        return best, Transport.time_sync_min_sources
 
     @staticmethod
     def _voter(source_hash):
@@ -1181,7 +1226,7 @@ class Transport:
         return bytes(source_hash).hex()
 
     @staticmethod
-    def _take_network_time(unix_ts, detail=""):
+    def _take_network_time(unix_ts, detail="", source=("net", "")):
         """The real time, agreed (the network's votes, a chain sibling, the
         admin's device). It replaces an estimate, ahead or behind
         (1.0.0-beta.106, Rodrigo, 9 Dec: "a real time stump should fix any
@@ -1196,14 +1241,20 @@ class Transport:
                 Transport._clock_synced = True
                 Transport._clock_ahead_s = 0
                 log("Time from network (" + detail + ") agrees with the estimate", LOG_NOTICE)
+                Transport._clock_from(source)
                 Transport._clock_saved_fresh()
                 return True
         ok = Transport._apply_clock(unix_ts, detail)
         if ok:
             Transport._clock_estimated = False
             Transport._clock_ahead_s = 0
+            Transport._clock_from(source)
             Transport._clock_saved_fresh()
         return ok
+
+    @staticmethod
+    def _clock_from(source):
+        Transport._clock_source = (source[0], source[1], Transport.clock_unix())
 
     @staticmethod
     def _clock_saved_fresh():
@@ -1228,7 +1279,7 @@ class Transport:
             return False
         if unix_ts < Transport.CLOCK_FLOOR:
             return False
-        return Transport._take_network_time(unix_ts, detail)
+        return Transport._take_network_time(unix_ts, "chain sibling " + str(detail), ("sibling", str(detail)))
 
     @staticmethod
     def _rtc_set(unix_ts):
@@ -1273,6 +1324,7 @@ class Transport:
         Transport._clock_next_save = 0
         now = Transport.clock_unix()
         if now >= _TIME_FLOOR and now >= saved:
+            Transport._clock_source = ("kept", "e" if was_estimate else "", now)
             if was_estimate:
                 Transport._clock_estimated = True
                 log("Clock kept through the restart; still an estimate (waiting for the real time)", LOG_NOTICE)
@@ -1285,6 +1337,7 @@ class Transport:
             log("Clock not restored: " + str(e), LOG_ERROR)
             return False
         Transport._clock_estimated = True
+        Transport._clock_source = ("estimate", str(gap), est)
         t = time.gmtime(est - _EPOCH_OFFSET)
         log("Clock estimated from the last saved time: %04d-%02d-%02d %02d:%02d:%02d UTC, %d s on (waiting for the real time)"
             % (t[0], t[1], t[2], t[3], t[4], t[5], gap), LOG_NOTICE)
@@ -1342,7 +1395,7 @@ class Transport:
             return False
 
     @staticmethod
-    def set_clock(unix_ts, detail=""):
+    def set_clock(unix_ts, detail="", source=("typed", "")):
         """The clock set by hand from /admin (1.0.0-beta.100): the admin's
         device, or a time typed in. Same path as the network's time sync
         (_apply_clock: tables re-based, a fresh announce), set or not
@@ -1357,6 +1410,7 @@ class Transport:
         if Transport._apply_clock(unix_ts, detail):
             Transport._clock_estimated = False
             Transport._clock_ahead_s = 0
+            Transport._clock_from(source)
             Transport._clock_saved_fresh()
             return True
         return False
