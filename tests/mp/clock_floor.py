@@ -4,11 +4,13 @@
 # so neighbours ignored it. A board saves its time and starts from it after a
 # cut, marked as an estimate ("~") until the real time comes.
 # 1.0.0-beta.106 (bench, 9 Dec: both boards 7 minutes fast): saved 10 s after
-# boot, then 30 s, then every 60 s, each save naming the gap to the next, so
-# a quick restart adds seconds, not 5 minutes; the estimate mark is saved,
-# so a restart without a power cut keeps it; and the real time replaces an
-# estimate, ahead or behind (Rodrigo: "a real time stump should fix any
+# boot, then 30 s, then every 60 s, each save naming the gap to the next; the
+# estimate mark is saved, so a restart without a power cut keeps it; and the
+# real time replaces an estimate (Rodrigo: "a real time stump should fix any
 # stump that is drifting").
+# 1.0.0-beta.108 (Rodrigo: behind, not "fake time"): the clock comes back at
+# the saved time exactly, behind, never ahead, and announces are held until
+# it passes saved + gap, the latest an announce before the cut could carry.
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
 FAIL = []
@@ -68,6 +70,8 @@ def fresh(saved=None, now=946684800 + 60):
     Transport._time_votes = {}
     Transport._clock_step = 0
     Transport._clock_next_save = 0
+    Transport._announce_hold_until = 0
+    Transport._announce_after_hold = False
     try:
         import os
         os.remove(PATH)
@@ -84,20 +88,27 @@ def saved():
 
 fresh("%d 65 k" % DEC8)
 ok = Transport.restore_clock(PATH)
-check("after a power cut: the clock starts from the saved time plus the gap that save named (65 s), not 2000",
-      ok and rtc == [DEC8 + 65] and Transport.clock_unix() == DEC8 + 65, (ok, rtc))
+check("after a power cut: the clock comes back at the saved time exactly, behind, never ahead (beta.103 to beta.107 added a margin)",
+      ok and rtc == [DEC8] and Transport.clock_unix() == DEC8, (ok, rtc))
 check("... marked as an estimate: shows a date, not known as the real time",
       Transport._clock_estimated and Transport.clock_set() and not Transport.clock_known() and not Transport._clock_synced)
-check("... and saved at once as an estimate, the next save 10 s away", saved() == [str(DEC8 + 65), "15", "e"], saved())
+check("... announces held until the clock passes saved + 65 s", Transport.announce_held() and Transport._announce_hold_until == DEC8 + 65)
+FakeTime.now = DEC8 + 10
+Transport.save_clock()
+check("... a save meanwhile keeps the hold (a second cut mustn't shorten it)", saved() == [str(DEC8 + 10), "55", "e"], saved())
 FakeTime.now = 946684800 + 60                  # cut again at once
 del rtc[:]
 Transport.restore_clock(PATH)
-check("quick restarts: each adds seconds, not 5 minutes (beta.103: +300 every boot; the bench's boards were 7 minutes fast)",
-      rtc == [DEC8 + 80] and Transport._clock_estimated, rtc)
+check("quick restarts: back at the last saved time each time, never stacking (the bench's boards were 7 minutes fast)",
+      rtc == [DEC8 + 10] and Transport._announce_hold_until == DEC8 + 65, (rtc, Transport._announce_hold_until))
+FakeTime.now = DEC8 + 65
+check("... still held at the last moment an announce before the cut could carry", Transport.announce_held())
+FakeTime.now = DEC8 + 66
+check("... then free", not Transport.announce_held())
 
 fresh(DEC8)
-check("a file from beta.103 to beta.105 (the time alone): read, 5 minutes on, as it was saved every 5 minutes",
-      Transport.restore_clock(PATH) and rtc == [DEC8 + 300])
+check("a file from beta.103 to beta.105 (the time alone): back at that time, announces held 5 minutes (saved every 5)",
+      Transport.restore_clock(PATH) and rtc == [DEC8] and Transport._announce_hold_until == DEC8 + 300)
 fresh(None)
 check("nothing saved yet: stays at 2000 (unset, as before)", not Transport.restore_clock(PATH) and not rtc)
 fresh("1500000000 15 k")
@@ -204,6 +215,30 @@ del rtc[:]
 s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d&auto=1" % (DEC8 + 7200)).encode())
 check("... the device's time ahead (a long cut): set by itself as the page opens",
       rtc == [DEC8 + 7200] and Transport.clock_known() and saved() == [str(DEC8 + 7200), "15", "k"], (rtc, saved()))
+
+# The hold on a real announce, and the job loop sending it after
+from urns.identity import Identity
+from urns.destination import Destination
+import urns.destination as D_mod
+D_mod.time = FakeTime()
+d = Destination(Identity(), Destination.IN, Destination.SINGLE, "clockfloor", "test")
+fresh("%d 65 k" % DEC8)
+Transport.restore_clock(PATH)
+check("an announce asked while held: not built, remembered for later", d.announce(send=False) is None and Transport._announce_after_hold)
+sent = []
+real_re = Transport._reannounce_local
+Transport._reannounce_local = staticmethod(lambda: sent.append(1))
+FakeTime.now = DEC8 + 66
+src_t = open(sys.argv[1] + '/../../final_firmware/urns/transport.py').read()
+check("... the job loop announces everything once the clock has passed", "if Transport._announce_after_hold and not Transport.announce_held():" in src_t)
+if Transport._announce_after_hold and not Transport.announce_held():
+    Transport._announce_after_hold = False
+    Transport._announce_hold_until = 0
+    Transport._reannounce_local()
+Transport._reannounce_local = real_re
+pk = d.announce(send=False)
+check("... and an announce now carries a time after the last one before the cut", sent == [1] and pk is not None
+      and int.from_bytes(pk.data[64 + 10 + 5:64 + 10 + 10], "big") > DEC8 + 65, sent)
 
 src = open(sys.argv[1] + '/../../final_firmware/urns/reticulum.py').read()
 check("at boot, the clock is restored before the path table is read",

@@ -66,6 +66,8 @@ def fresh(saved=None, now=946684800 + 60):
     Transport._clock_source = None
     Transport._clock_step = 0
     Transport._clock_next_save = 0
+    Transport._announce_hold_until = 0
+    Transport._announce_after_hold = False
     Transport._clock_file = PATH
     try:
         import os
@@ -89,7 +91,7 @@ check("... on the Clock card, with the votes so far: 0 of 2", "not set since boo
 
 fresh("%d 65 k" % DEC10)
 Transport.restore_clock(PATH)
-check("after a power cut: estimated, the time it kept plus 65 s", "estimated after a power cut: the time it kept plus 65 s" in where(), where())
+check("after a power cut: estimated, the last time it kept, behind", "estimated after a power cut: the last time it kept, behind" in where(), where())
 
 fresh("%d 15 k" % DEC10, now=DEC10 + 500)
 Transport.restore_clock(PATH)

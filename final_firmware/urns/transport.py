@@ -150,6 +150,10 @@ class Transport:
     CLOCK_CLOSE_S = 2            # within this, an estimate is the real time (1.0.0-beta.104)
     _clock_file = None
     _clock_step = 0              # which of CLOCK_SAVE_STEPS comes next
+    # After a power cut (1.0.0-beta.108): no announce until the clock passes
+    # this (Unix time): the latest an announce before the cut could carry.
+    _announce_hold_until = 0
+    _announce_after_hold = False
     # Where this clock's time came from (1.0.0-beta.107, shown on /admin):
     # (kind, detail, clock time it was set). Kinds: "net" (votes: detail
     # "nodes,visitors"), "trusted", "sibling" (its address), "admin" (the
@@ -1231,9 +1235,9 @@ class Transport:
         admin's device). It replaces an estimate, ahead or behind
         (1.0.0-beta.106, Rodrigo, 9 Dec: "a real time stump should fix any
         stump that is drifting"; beta.103 to beta.105 kept an estimate that
-        was ahead, and quick restarts had stacked it to 7 minutes). An
-        estimate is now at most about a minute ahead, so a step back is
-        that small. Within CLOCK_CLOSE_S the estimate is the real time."""
+        was ahead, and quick restarts had stacked it to 7 minutes). Since
+        beta.108 an estimate is the saved time, behind, so the real time
+        moves it forward. Within CLOCK_CLOSE_S the estimate is the real time."""
         if Transport._clock_estimated:
             Transport._time_votes = {}
             if abs(Transport.clock_unix() - int(unix_ts)) <= Transport.CLOCK_CLOSE_S:
@@ -1299,10 +1303,11 @@ class Transport:
         its clock: after a power cut it starts at 2000, and its announces
         look older than the ones it sent before -- neighbours ignore them.
         At boot, before the path table is read, the clock starts from the
-        time last saved plus the gap that save named to the next one (a few
-        seconds to a minute, 1.0.0-beta.106): later than anything this Stump
-        sent before the cut. Marked as an estimate ("~" in lines,
-        "estimated" on /admin) until the real time comes.
+        time last saved: behind the real time, never ahead (1.0.0-beta.108;
+        beta.106 added the gap that save named, beta.103 five minutes).
+        Announces are held until the clock passes saved + gap, the latest an
+        announce before the cut could carry (announce_held). Marked as an
+        estimate ("~" in lines, "estimated" on /admin) until the real time.
         A restart without a power cut keeps the clock running; it stays an
         estimate if it was one (1.0.0-beta.106: the mark wasn't saved, so a
         restart turned an estimate into "the real time", and since beta.105
@@ -1322,6 +1327,7 @@ class Transport:
             return False
         Transport._clock_step = 0
         Transport._clock_next_save = 0
+        Transport._announce_hold_until = saved + gap
         now = Transport.clock_unix()
         if now >= _TIME_FLOOR and now >= saved:
             Transport._clock_source = ("kept", "e" if was_estimate else "", now)
@@ -1329,19 +1335,33 @@ class Transport:
                 Transport._clock_estimated = True
                 log("Clock kept through the restart; still an estimate (waiting for the real time)", LOG_NOTICE)
             return False
-        est = saved + gap
+        # Back at the saved time, behind the real time, never ahead
+        # (1.0.0-beta.108, Rodrigo: "being behind or not updated" rather than
+        # "fake time"; beta.103 to beta.107 added the gap to the clock).
         try:
-            if not Transport._rtc_set(est):
+            if not Transport._rtc_set(saved):
                 return False
         except Exception as e:
             log("Clock not restored: " + str(e), LOG_ERROR)
             return False
         Transport._clock_estimated = True
-        Transport._clock_source = ("estimate", str(gap), est)
-        t = time.gmtime(est - _EPOCH_OFFSET)
-        log("Clock estimated from the last saved time: %04d-%02d-%02d %02d:%02d:%02d UTC, %d s on (waiting for the real time)"
-            % (t[0], t[1], t[2], t[3], t[4], t[5], gap), LOG_NOTICE)
-        Transport.save_clock(force=True)
+        Transport._clock_source = ("estimate", "", saved)
+        t = time.gmtime(saved - _EPOCH_OFFSET)
+        log("Clock back at the last saved time: %04d-%02d-%02d %02d:%02d:%02d UTC, behind (waiting for the real time); "
+            "announces held %d s" % (t[0], t[1], t[2], t[3], t[4], t[5], gap), LOG_NOTICE)
+        return True
+
+    @staticmethod
+    def announce_held():
+        """True while this Stump mustn't announce: its clock restarted behind
+        the latest an announce before the power cut could carry
+        (1.0.0-beta.108). The first announce wanted meanwhile is remembered;
+        job_loop announces everything once the clock passes."""
+        if not Transport._announce_hold_until:
+            return False
+        if Transport.clock_unix() > Transport._announce_hold_until:
+            return False
+        Transport._announce_after_hold = True
         return True
 
     @staticmethod
@@ -1360,9 +1380,13 @@ class Transport:
         gap = steps[min(Transport._clock_step, len(steps) - 1)]
         Transport._clock_step += 1
         Transport._clock_next_save = now + gap
+        # The gap written covers the next save and, while announces are
+        # still held, the last one before the cut: a second cut meanwhile
+        # mustn't shorten the hold (1.0.0-beta.108).
+        margin = max(gap + Transport.CLOCK_SAVE_SLACK, Transport._announce_hold_until - now)
         try:
             with open(Transport._clock_file, "w") as f:
-                f.write("%d %d %s" % (now, gap + Transport.CLOCK_SAVE_SLACK,
+                f.write("%d %d %s" % (now, margin,
                                       "e" if Transport._clock_estimated else "k"))
             return True
         except OSError as e:
@@ -2351,8 +2375,15 @@ class Transport:
 
                 # Clock just synced: re-announce our destinations so the mesh
                 # re-learns us (pre-sync announces were freshness-rejected).
-                if Transport._announce_after_sync:
+                if Transport._announce_after_sync and not Transport.announce_held():
                     Transport._announce_after_sync = False
+                    Transport._announce_after_hold = False
+                    Transport._reannounce_local()
+                # The clock passed the last announce before a power cut:
+                # what was held goes out now (1.0.0-beta.108).
+                if Transport._announce_after_hold and not Transport.announce_held():
+                    Transport._announce_after_hold = False
+                    Transport._announce_hold_until = 0
                     Transport._reannounce_local()
 
                 # Check receipt timeouts
