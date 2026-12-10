@@ -1416,7 +1416,7 @@ def _clock_source_text(lang):
     elif kind in ("trusted", "sibling"):
         what = T("admin_clock_from_" + kind, who=detail)
     elif kind == "estimate":
-        what = T("admin_clock_from_estimate", s=detail)
+        what = T("admin_clock_from_estimate")
     elif kind == "kept":
         what = T("admin_clock_from_kept_est" if detail == "e" else "admin_clock_from_kept")
     else:

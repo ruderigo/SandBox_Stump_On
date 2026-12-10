@@ -135,6 +135,16 @@ class Destination:
             raise TypeError("Only IN destinations can be announced")
 
         import sys
+        # After a power cut the clock restarts behind, at the time last saved
+        # (1.0.0-beta.108): an announce now would look older than the last
+        # one sent before the cut, and neighbours would ignore it. Held until
+        # the clock passes that; then every destination announces again.
+        try:
+            from .transport import Transport
+            if Transport.announce_held():
+                return None
+        except ImportError:
+            pass
         ratchet = b""
         destination_hash = self.hash
         t = int(time.time())

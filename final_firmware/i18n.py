@@ -744,7 +744,7 @@ STRINGS = {
     "admin_clock_from_sibling": {"fr": "une Bûche sœur de la chaîne ({who})", "en": "a sibling Stump of the chain ({who})", "es": "un Tronco hermano de la cadena ({who})"},
     "admin_clock_from_admin": {"fr": "l'appareil de l'admin, dans /admin", "en": "the admin's device, in /admin", "es": "el aparato del admin, en /admin"},
     "admin_clock_from_typed": {"fr": "entrée à la main avec « Remplacer l'heure »", "en": "typed in with \u201cOverride\u201d", "es": "escrita a mano con «Reemplazar la hora»"},
-    "admin_clock_from_estimate": {"fr": "estimée après une coupure : l'heure gardée plus {s} s", "en": "estimated after a power cut: the time it kept plus {s} s", "es": "estimada tras un corte: la hora guardada más {s} s"},
+    "admin_clock_from_estimate": {"fr": "estimée après une coupure : la dernière heure gardée, en retard du temps de la coupure", "en": "estimated after a power cut: the last time it kept, behind by however long the power was off", "es": "estimada tras un corte: la última hora guardada, atrasada lo que duró el corte"},
     "admin_clock_from_kept": {"fr": "gardée à travers un redémarrage sans coupure", "en": "kept running through a restart without a power cut", "es": "mantenida a través de un reinicio sin corte"},
     "admin_clock_from_kept_est": {"fr": "gardée à travers un redémarrage sans coupure, toujours l'estimation", "en": "kept running through a restart without a power cut, still the estimate", "es": "mantenida a través de un reinicio sin corte, todavía la estimación"},
     "admin_clock_from_none": {"fr": "D'où vient l'heure : pas encore réglée depuis le démarrage.", "en": "Where the time came from: not set since boot.", "es": "De dónde viene la hora: aún no ajustada desde el arranque."},

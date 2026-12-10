@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-beta.108
+**After a power cut, behind, never ahead** (`urns/transport.py`, `urns/destination.py`). Rodrigo, 10 Dec: rather than "creating fake time", be behind until the real time comes.
+- **The clock comes back at the time last saved, exactly.** Beta.103 to beta.107 pushed it ahead by the gap to the next save (5 minutes in beta.103), so that its first announces would be later than the last ones before the cut. Now it's behind by however long the power was off, still marked "~".
+- **Instead, announces wait.** Until the clock passes the latest time an announce before the cut could carry (the last save plus the gap it named: a minute at most), the Stump doesn't announce, path answers included; then every destination announces at once. Chat, rooms and messages work meanwhile. A second cut during the wait doesn't shorten it.
+- **So an estimate is never ahead,** the real time always moves the clock forward, and the date in the future Reticulum punishes (a week of neighbours ignoring the Stump) can't come from an estimate.
+- /admin: "estimated after a power cut: the last time it kept, behind by however long the power was off".
+- Tests: `tests/mp/clock_floor.py`, `tests/mp/clock_source.py`.
+
 ## 1.0.0-beta.107
 **Where the time came from, on /admin; and visitors' devices as votes** (`urns/transport.py`, `admin_web.py`, `barkeep.py`, `rrc_ui.py`). Rodrigo, 10 Dec: "we need in /admin a way to tell where is the time from so we can test properly".
 - **The Clock card says where the time came from, and since when:** the network (how many agreeing: nodes and visitors' devices), a trusted node, a chain sibling (its address), the admin's device, typed in with Override, estimated after a power cut (the time it kept plus N s), or kept running through a restart (still the estimate, or not). While the real time is awaited, it shows the votes so far ("1 agreeing of 2 needed").
