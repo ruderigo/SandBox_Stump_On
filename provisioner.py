@@ -357,7 +357,7 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 #   [print(f'    {str(f.relative_to(\"final_firmware\"))!r}: {hashlib.sha256(f.read_bytes()).hexdigest()[:16]!r},')
 #    for f in sorted(Path('final_firmware').rglob('*')) if f.is_file()]"
 EXPECTED_FILE_HASHES = {
-    "admin_web.py": "ce0bae7a31c1d463",
+    "admin_web.py": "85cae1e3aa2f314c",
     "announcer.py": "555c52b729947a67",
     "barkeep.py": "7e3e084b6bc97441",
     "billboard.py": "73e95795f9430ea5",
@@ -385,7 +385,7 @@ EXPECTED_FILE_HASHES = {
     "fserv.py": "06b87b1d6fb95eb4",
     "fservbot/plugin.json": "12b3c544160411e3",
     "guard.py": "526fac7536abfe7f",
-    "i18n.py": "007d580108997cc8",
+    "i18n.py": "b3814fb69c1b5578",
     "keepalive.py": "482058c9e1eb17fa",
     "layout.py": "48b030ed144b50fd",
     "lib/bz2_fast_xtensawin.mpy": "ac55d9eda2126432",
@@ -583,7 +583,7 @@ EXPECTED_FILE_HASHES = {
     "urns/interfaces/udp.py": "3710caa38c1d33ae",
     "urns/interfaces/wifi_serial.py": "c4ddb9f873a1753b",
     "urns/link.py": "2455d1c3cdee054c",
-    "urns/log.py": "4b5576693991c7a6",
+    "urns/log.py": "3ab55ba4e4ba5eb2",
     "urns/lxmf.py": "49a84442af243b04",
     "urns/mem.py": "58dc4fbef9aec87c",
     "urns/packet.py": "566baec01a0eeea0",
@@ -591,7 +591,7 @@ EXPECTED_FILE_HASHES = {
     "urns/reticulum.py": "6b9cc9a56dcde137",
     "urns/stamps.py": "1554cdbcc564bf29",
     "urns/stamptab.py": "dd4a02eaed6236c4",
-    "urns/transport.py": "856d93d3af8ea336",
+    "urns/transport.py": "bc8eac28610ad9d0",
     "urns/umsgpack.py": "b1616a439fa0e915",
     "urns/ztext.py": "edd3ba543a9e3b1b",
     "web/codec2.js": "2caf391c54505c61",

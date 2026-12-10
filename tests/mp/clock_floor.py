@@ -113,9 +113,14 @@ fresh(None)
 check("nothing saved yet: stays at 2000 (unset, as before)", not Transport.restore_clock(PATH) and not rtc)
 fresh("1500000000 15 k")
 check("a saved time before 2025: ignored", not Transport.restore_clock(PATH) and not rtc)
-fresh("%d 15 k" % DEC8, now=DEC8 + 9999)
-check("a restart without a power cut, the real time saved: the clock kept running, the real time",
+fresh("%d 15 a" % DEC8, now=DEC8 + 9999)
+check("a restart without a power cut, a time the admin set: the clock kept running, still the real time",
       not Transport.restore_clock(PATH) and not rtc and Transport.clock_known())
+fresh("%d 15 k" % DEC8, now=DEC8 + 9999)
+check("... a \"real\" time saved by beta.106-108 (maybe from a vote): \"~\" until the admin sets it (beta.109)",
+      not Transport.restore_clock(PATH) and not rtc and not Transport.clock_known())
+fresh(None, now=DEC8 + 9999)
+check("... nothing saved, yet a date on the clock: \"~\" all the same", not Transport.restore_clock(PATH) and not Transport.clock_known())
 fresh("%d 15 e" % DEC8, now=DEC8 + 9999)
 check("... an estimate saved: still an estimate, \"~\" (beta.103 to beta.105 took it for the real time, and beta.105 shared it)",
       not Transport.restore_clock(PATH) and not rtc and Transport._clock_estimated and not Transport.clock_known())
@@ -128,17 +133,17 @@ Transport.clock_settable = staticmethod(lambda: True)
 fresh(None, now=DEC8)
 Transport._clock_file = PATH
 check("saved while the clock shows a real date, the next save in 10 s (named with 5 s slack)",
-      Transport.save_clock() and saved() == [str(DEC8), "15", "k"], saved())
+      Transport.save_clock() and saved() == [str(DEC8), "15", "a"], saved())
 FakeTime.now = DEC8 + 5
 check("... not again before then", not Transport.save_clock() and saved()[0] == str(DEC8))
 FakeTime.now = DEC8 + 10
-check("... then, the next in 30 s", Transport.save_clock() and saved() == [str(DEC8 + 10), "35", "k"], saved())
+check("... then, the next in 30 s", Transport.save_clock() and saved() == [str(DEC8 + 10), "35", "a"], saved())
 FakeTime.now = DEC8 + 40
-check("... then every minute", Transport.save_clock() and saved() == [str(DEC8 + 40), "65", "k"], saved())
+check("... then every minute", Transport.save_clock() and saved() == [str(DEC8 + 40), "65", "a"], saved())
 FakeTime.now = DEC8 + 70
 check("... (not before the minute: flash wear)", not Transport.save_clock())
 FakeTime.now = DEC8 + 100
-check("... every minute after", Transport.save_clock() and saved() == [str(DEC8 + 100), "65", "k"], saved())
+check("... every minute after", Transport.save_clock() and saved() == [str(DEC8 + 100), "65", "a"], saved())
 FakeTime.now = 946684800 + 5
 check("never while the clock reads 2000", not Transport.save_clock(force=True) and saved()[0] == str(DEC8 + 100))
 
@@ -156,11 +161,12 @@ Transport.restore_clock(PATH)
 s, ct, b = admin_page()
 check("/admin: the time shown as estimated after a power cut, with no warning at the top (beta.109)",
       "(estimated after a power cut)" in b and "estimated after a power cut (the time it kept" not in b, b[:300])
-check("... and it still takes the admin's device time by itself as the page opens", "data-unset='1'" in b)
+check("... the time itself with \"~\" in front (beta.109: \"~\" wherever it's shown until the admin sets it)",
+      "This Stump's time (debugging): <b>~2026-12-08 17:30 UTC</b>" in b, b[b.find("This Stump's time"):][:120])
 check("... no \"ahead of the network\" any more (beta.104 to beta.105)", "ahead of the network" not in b)
 tok = login()
 del rtc[:]
-s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d&auto=1" % (DEC8 + 20)).encode())
+s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d" % (DEC8 + 20)).encode())
 check("... the device's time behind the estimate (a short cut): it replaces it, and /admin says set",
       rtc == [DEC8 + 20] and Transport.clock_known() and "Clock set" in b, (rtc, b[:200]))
 s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d" % (DEC8 - 600)).encode())
@@ -172,9 +178,9 @@ check("... typed in with the override ticked, it can",
 fresh("%d 65 k" % DEC8)
 Transport.restore_clock(PATH)
 del rtc[:]
-s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d&auto=1" % (DEC8 + 7200)).encode())
-check("... the device's time ahead (a long cut): set by itself as the page opens",
-      rtc == [DEC8 + 7200] and Transport.clock_known() and saved() == [str(DEC8 + 7200), "15", "k"], (rtc, saved()))
+s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d" % (DEC8 + 7200)).encode())
+check("... the device's time ahead (a long cut): set when pressed, saved as the admin's",
+      rtc == [DEC8 + 7200] and Transport.clock_known() and saved() == [str(DEC8 + 7200), "15", "a"], (rtc, saved()))
 
 # The hold on a real announce, and the job loop sending it after
 from urns.identity import Identity

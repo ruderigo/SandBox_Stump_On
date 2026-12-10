@@ -91,7 +91,7 @@ fresh("%d 65 k" % DEC10)
 Transport.restore_clock(PATH)
 check("after a power cut: the last time it kept, behind", "estimated after a power cut: the last time it kept, behind" in where(), where())
 
-fresh("%d 15 k" % DEC10, now=DEC10 + 500)
+fresh("%d 15 a" % DEC10, now=DEC10 + 500)
 Transport.restore_clock(PATH)
 check("a restart without a power cut: kept running", "kept running through a restart without a power cut, since" in where(), where())
 fresh("%d 15 e" % DEC10, now=DEC10 + 500)
@@ -100,8 +100,8 @@ check("... still the estimate when it was one", "still the estimate" in where(),
 
 fresh()
 tok = login()
-s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d&auto=1" % DEC10).encode())
-check("the admin's device in /admin", "the admin's device, in /admin" in where() and rtc == [DEC10], (where(), rtc))
+s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d" % DEC10).encode())
+check("the admin's device in /admin, when pressed", "the admin's device, in /admin" in where() and rtc == [DEC10], (where(), rtc))
 s, ct, b = req('/admin/clock', body=b"admin_pass=pw&when=2026-12-10T18%3A30&tz=0&override=1")
 check("typed in with Override", "typed in with" in where() and rtc[-1] == DEC10 + 3000, (where(), rtc))
 
@@ -119,4 +119,14 @@ check("... the room itself keeps the line untouched (no copy on every read)", "t
       and "age" not in rrc.since("main", m["id"] - 1)[-1])
 check("the page shows that age on its own clock, in its own time zone", "function when(m)" in src
       and "new Date(Date.now()-m.age*1000)" in src and "line(when(m)+'&lt;<span class=\"nick\">'" in src)
+# "~" wherever the Stump's time shows, until the admin sets it
+from urns.log import log, _LOG_RING
+fresh("%d 65 k" % DEC10)
+Transport.restore_clock(PATH)
+log("clock test line")
+check("a log line's time carries \"~\" while the admin hasn't set the clock", _LOG_RING[-1].startswith("[~"), _LOG_RING[-1])
+tok = login()
+req('/admin/clock', body=("admin_pass=pw&t=%d" % (DEC10 + 100)).encode())
+log("clock test line 2")
+check("... and none once the admin pressed Set", _LOG_RING[-1].startswith("[") and not _LOG_RING[-1].startswith("[~"), _LOG_RING[-1])
 print('FAILURES:', FAIL)

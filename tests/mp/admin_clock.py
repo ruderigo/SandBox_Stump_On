@@ -41,13 +41,13 @@ Transport._apply_clock = staticmethod(fake_apply)
 
 s, ct, b = admin_page()
 check("a clock card, with this Stump's time and that it isn't set",
-      "id='c-clock'" in b and "This Stump's time (debugging): <b>2000-01-01 00:06 UTC</b>" in b and "not set: it thinks it's 2000" in b, b[:300])
+      "id='c-clock'" in b and "This Stump's time (debugging): <b>~2000-01-01 00:06 UTC</b>" in b and "not set: it thinks it's 2000" in b, b[:300])
 check("... and no warning at the top any more (1.0.0-beta.109: the Stump's time is for debugging)",
       "This Stump's clock isn't set" not in b and "For debugging only" in b)
 check("... a button for the device's own clock, and a time to type in (the fallback)",
       "id='clk-auto'" in b and "Set from this device" in b and "name='when' type='datetime-local'" in b and "name='tz'" in b)
-check("... set by itself as an admin opens the page (the device's clock), said so",
-      "data-unset='1'" in b and "takes this device's time as this page opens" in b)
+check("... never set by itself as the page opens: only a press (1.0.0-beta.109)",
+      "data-unset" not in b and "takes this device's time" not in b and "f.append('auto'" not in b)
 check("... the typed time needs its override ticked, unticked to start",
       "name='override' value='1'>" in b and "name='override' value='1' checked" not in b and "Override this Stump's time" in b)
 check("... its peek says so", "not set</span>" in b[b.find("id='c-clock'"):b.find("id='c-clock'") + 400])
@@ -55,17 +55,14 @@ check("... its peek says so", "not set</span>" in b[b.find("id='c-clock'"):b.fin
 tok = login()
 DEC8 = 1796751000                            # 2026-12-08 17:30 UTC
 s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d&auto=1" % DEC8).encode())
-check("automatic (the page as it opens), the clock not set: set", set_to and set_to[-1][0] == DEC8, set_to)
-del set_to[:]
-s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d&auto=1" % (DEC8 + 999)).encode())
-check("... and once it's set, never again by itself", not set_to and "already set" in b, (set_to, b[:200]))
+check("an automatic set (a page from beta.100-108 left open): not taken, only a press sets it", not set_to and "only by pressing" in b, (set_to, b[:200]))
 s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d" % DEC8).encode())
 check("set from the device: the clock takes its time, by the network sync's own path (tables re-based, announced again)",
       s.startswith("200") and set_to and set_to[-1] == (DEC8, "set by hand in /admin") and "Clock set: 2026-12-08 17:30 UTC" in b,
       (s, set_to, b[:300]))
 check("... the card shows the time",
       "This Stump's time (debugging): <b>2026-12-08 17:30 UTC</b>" in b)
-check("... nothing set by itself any more", "data-unset='0'" in b and "takes this device's time" not in b)
+check("... nothing set by itself", "takes this device's time" not in b)
 
 n = len(set_to)
 s, ct, b = req('/admin/clock', body=b"admin_pass=pw&t=&when=2026-12-08T13%3A47&tz=300")

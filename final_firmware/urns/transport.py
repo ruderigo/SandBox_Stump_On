@@ -1179,12 +1179,18 @@ class Transport:
         Transport._clock_file = path
         if not Transport.clock_settable():
             return False
+        # A board's clock is "~" until the admin sets it (1.0.0-beta.109,
+        # Rodrigo: "keep tilde until we have set the time from an admin"),
+        # whatever its date says -- even with nothing saved yet.
+        Transport._clock_estimated = True
         try:
             with open(path) as f:
                 parts = f.read().split()
             saved = int(parts[0])
             gap = int(parts[1]) if len(parts) > 1 else 300      # a beta.103 to beta.105 file: saved every 300 s
-            was_estimate = len(parts) > 2 and parts[2] == "e"
+            # Only "a" (set by the admin, 1.0.0-beta.109) is the real time:
+            # "k" from beta.106 to beta.108 may have come from a vote.
+            was_estimate = not (len(parts) > 2 and parts[2] == "a")
         except (OSError, ValueError, IndexError):
             return False
         if saved < Transport.CLOCK_FLOOR:
@@ -1195,9 +1201,9 @@ class Transport:
         now = Transport.clock_unix()
         if now >= _TIME_FLOOR and now >= saved:
             Transport._clock_source = ("kept", "e" if was_estimate else "", now)
+            Transport._clock_estimated = was_estimate
             if was_estimate:
-                Transport._clock_estimated = True
-                log("Clock kept through the restart; still an estimate (waiting for the real time)", LOG_NOTICE)
+                log("Clock kept through the restart; still \"~\" until the admin sets it", LOG_NOTICE)
             return False
         # Back at the saved time, behind the real time, never ahead
         # (1.0.0-beta.108, Rodrigo: "being behind or not updated" rather than
@@ -1251,7 +1257,7 @@ class Transport:
         try:
             with open(Transport._clock_file, "w") as f:
                 f.write("%d %d %s" % (now, margin,
-                                      "e" if Transport._clock_estimated else "k"))
+                                      "e" if Transport._clock_estimated else "a"))
             return True
         except OSError as e:
             log("Clock not saved: " + str(e), LOG_WARNING)
@@ -1259,7 +1265,8 @@ class Transport:
 
     @staticmethod
     def clock_known():
-        """The clock shows the real time: set, and not only estimated."""
+        """The clock shows the real time: on a board, one the admin set from
+        /admin (1.0.0-beta.109; "~" everywhere until then); a computer's own."""
         return Transport.clock_set() and not Transport._clock_estimated
 
     @staticmethod

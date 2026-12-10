@@ -1329,10 +1329,7 @@ _CLOCK_JS = """(function(){
 var d=document.getElementById('clk-dev');function p(n){return(n<10?'0':'')+n;}
 function show(){var x=new Date();if(d)d.textContent=x.getFullYear()+'-'+p(x.getMonth()+1)+'-'+p(x.getDate())+' '+p(x.getHours())+':'+p(x.getMinutes())+':'+p(x.getSeconds());}
 show();setInterval(show,1000);
-var a=document.getElementById('clk-auto');if(a){a.addEventListener('submit',function(){a.elements['t'].value=Math.floor(Date.now()/1000);});
- if(a.getAttribute('data-unset')==='1'&&window.fetch&&window.URLSearchParams){a.elements['t'].value=Math.floor(Date.now()/1000);
-  var f=new URLSearchParams();for(var i=0;i<a.elements.length;i++){var e=a.elements[i];if(e.name)f.append(e.name,e.value);}f.append('auto','1');
-  fetch(a.action,{method:'POST',body:f,credentials:'same-origin'}).then(function(r){if(r.ok){var s=document.getElementById('clk-state');if(s)s.textContent=s.getAttribute('data-done');}}).catch(function(){});}}
+var a=document.getElementById('clk-auto');if(a){a.addEventListener('submit',function(){a.elements['t'].value=Math.floor(Date.now()/1000);});}
 var h=document.getElementById('clk-hand');if(h)h.addEventListener('submit',function(){var x=new Date(h.elements['when'].value);if(!isNaN(x.getTime())){h.elements['tz'].value=x.getTimezoneOffset();}});
 })();"""
 
@@ -1361,7 +1358,7 @@ def _clock_warning(lang):
 def _render_admin_clock_section(lang, pw):
     T = lambda k, **kw: i18n.t(k, lang, **kw)
     from urns.transport import Transport
-    shown = "<b>" + _clock_text(Transport.clock_unix()) + "</b>"
+    shown = "<b>" + ("" if Transport.clock_known() else "~") + _clock_text(Transport.clock_unix()) + "</b>"
     if not Transport.clock_set():
         shown += " <b>" + T("admin_clock_unset") + "</b>"
     elif not Transport.clock_known():
@@ -1373,12 +1370,12 @@ def _render_admin_clock_section(lang, pw):
     if not Transport.clock_settable():
         return head + "<p class='sub'><small>" + T("admin_clock_computer") + "</small></p>"
     hidden = "<input type='hidden' name='admin_pass' value='" + billboard._esc(pw) + "'>"
-    unset = not Transport.clock_known()
+    # Set only when the admin presses it (1.0.0-beta.109, Rodrigo: "I want
+    # the press set"); beta.100 to beta.108 set it by itself as /admin
+    # opened while the clock wasn't the real time.
     return (head
-            + ("<p class='sub'><small id='clk-state' data-done='" + billboard._esc(T("admin_clock_auto_done")) + "'>"
-               + T("admin_clock_auto") + "</small></p>" if unset else "")
             + "<p class='sub'>" + T("admin_clock_device") + " <b id='clk-dev'>-</b></p>"
-            "<form method='POST' action='/admin/clock' class='row' id='clk-auto' data-unset='" + ("1" if unset else "0") + "'>" + hidden
+            "<form method='POST' action='/admin/clock' class='row' id='clk-auto'>" + hidden
             + "<input type='hidden' name='t' value=''>"
             "<button type='submit'>" + T("admin_clock_set_device") + "</button></form>"
             "<form method='POST' action='/admin/clock' id='clk-hand' autocomplete='off'>" + hidden
@@ -1466,10 +1463,10 @@ async def _r_post_admin_clock(reader, writer, method, path, headers, ip, identif
     typed = not (fields.get("t") or "").strip()
     if not Transport.clock_settable():
         msg = i18n.t("admin_clock_computer", lang)
-    elif fields.get("auto") == "1" and Transport.clock_known():
-        # Automatic, as an admin opens /admin: only a clock that isn't set
-        # (or is only estimated).
-        msg = i18n.t("admin_clock_already", lang)
+    elif fields.get("auto") == "1":
+        # A beta.100-108 page left open still sends its automatic set: not
+        # taken (1.0.0-beta.109: only a press sets the clock).
+        msg = i18n.t("admin_clock_press", lang)
     elif typed and fields.get("override") != "1":
         msg = i18n.t("admin_clock_tick", lang)
     elif ts is None:
