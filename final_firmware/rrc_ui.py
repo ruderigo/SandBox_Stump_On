@@ -134,6 +134,7 @@ main{flex:1; display:flex; min-height:0;}
 #log{flex:1; overflow-y:auto; padding:10px 12px; line-height:1.5;}
 #log p{margin:0 0 3px; overflow-wrap:break-word; word-break:break-word;}
 .nick{color:var(--ember);}
+#log .t{color:var(--dim); font-size:.85em; margin-right:.4em; font-variant-numeric:tabular-nums;}
 .self .nick{color:var(--ember-bright);}
 .system{color:var(--dim); font-style:italic;}
 .action{color:var(--action); font-style:italic;}
@@ -202,7 +203,7 @@ button:hover{background:var(--ember-bright);}
 """
 
 SCRIPT = """
-var room=ROOM_INIT, lastId=0, nick=NICK_INIT, polling=false, pollAgain=false, needClock=false;
+var room=ROOM_INIT, lastId=0, nick=NICK_INIT, polling=false, pollAgain=false;
 var log=document.getElementById('log');
 (function(){
   // Drag the bar to size the room list; remembered on this device.
@@ -641,19 +642,30 @@ function labelled(p, glyph){
   return p;
 }
 
+// Each line's time on THIS device's clock (1.0.0-beta.109): the Stump
+// says how long ago the line reached it ("age", from its own steady
+// clock), and the reader's clock does the rest -- the Stump's own date
+// doesn't matter.
+function when(m){
+  if(typeof m.age!=='number') return '';
+  var d=new Date(Date.now()-m.age*1000);
+  var h=d.getHours(), mi=d.getMinutes();
+  return '<span class="t" title="'+d.toLocaleString()+'">'+(h<10?'0':'')+h+':'+(mi<10?'0':'')+mi+'</span>';
+}
+
 function render(m){
   if(m.kind==='dm'){
     // "[DM] <author>: text", always naming who wrote it -- the thread
     // reads as a conversation (rrc.dm_line builds the same line).
     var mine=(m.nick===nick);
-    var p=labelled(line('[DM] <span class="nick">&lt;'+esc(m.nick)+'&gt;</span>: '+esc(m.body),'dm'+(mine?' self':'')), '[DM]');
+    var p=labelled(line(when(m)+'[DM] <span class="nick">&lt;'+esc(m.nick)+'&gt;</span>: '+esc(m.body),'dm'+(mine?' self':'')), '[DM]');
     if(m.voice||m.local) addPlay(p, m);
     return;
   }
   if(m.kind==='system'){ labelled(line(esc(m.body),'system'), m.body.charAt(0)); return; }
-  if(m.kind==='action'){ line('* <span class="nick">'+esc(m.nick)+'</span> '+esc(m.body),'action'); return; }
+  if(m.kind==='action'){ line(when(m)+'* <span class="nick">'+esc(m.nick)+'</span> '+esc(m.body),'action'); return; }
   var self=(m.nick===nick)?' self':'';
-  line('&lt;<span class="nick">'+esc(m.nick)+'</span>&gt; '+esc(m.body), 'msg'+self);
+  line(when(m)+'&lt;<span class="nick">'+esc(m.nick)+'</span>&gt; '+esc(m.body), 'msg'+self);
 }
 
 function setRooms(list, here, users){
@@ -801,10 +813,9 @@ function poll(){
   // out the 2s interval.
   if(polling){ pollAgain=true; return; }
   polling=true;
-  fetch('/rrc/poll?room='+encodeURIComponent(room)+'&since='+lastId+(needClock?'&t='+Date.now():''))
+  fetch('/rrc/poll?room='+encodeURIComponent(room)+'&since='+lastId)
    .then(function(r){return r.json();})
    .then(function(d){
-     needClock=!!d.clk;   // the Stump's clock isn't the real time: lend it this device's (1.0.0-beta.107)
      if(d.room && d.room!==room){
        room=d.room; lastId=0;
        if(!viewingDM){ log.innerHTML=''; }

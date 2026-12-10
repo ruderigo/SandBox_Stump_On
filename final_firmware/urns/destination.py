@@ -135,6 +135,15 @@ class Destination:
             raise TypeError("Only IN destinations can be announced")
 
         import sys
+        # The data this destination last announced with, kept: an announce
+        # asked again without any (the re-announce after the hold below, or
+        # after the clock is set) carries it, instead of going out bare --
+        # a Bavard's then said nothing and its partner ignored it
+        # (1.0.0-beta.109).
+        if app_data is not None:
+            self._last_app_data = app_data
+        elif self.default_app_data is None:
+            app_data = getattr(self, "_last_app_data", None)
         # After a power cut the clock restarts behind, at the time last saved
         # (1.0.0-beta.108): an announce now would look older than the last
         # one sent before the cut, and neighbours would ignore it. Held until

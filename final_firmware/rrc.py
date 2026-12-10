@@ -42,6 +42,21 @@ import guard
 EPOCH_OFFSET = 946684800 if sys.platform == "esp32" else 0
 
 
+def _steady_ms():
+    """A clock that only counts (1.0.0-beta.109): how long ago a line
+    arrived, whatever the Stump's date says or becomes."""
+    t = getattr(time, "ticks_ms", None)
+    if t is not None:
+        return t()
+    return int(time.monotonic() * 1000)
+
+
+def _age_s(t0):
+    d = getattr(time, "ticks_diff", None)
+    ms = d(_steady_ms(), t0) if d is not None else _steady_ms() - t0
+    return max(0, ms // 1000)
+
+
 def unix_now():
     """Now, in Unix time, as every message's "ts" is. (Until a board
     learns the time it reads early 2000.)"""
@@ -338,9 +353,12 @@ def send_voice(client_id, to_nick, mode, audio):
 def dm_public(m):
     """A DM as the web poll sends it: a voice note's audio is replaced by
     {"mode", "bytes", "secs"}; the bytes are fetched from /rrc/voice."""
-    if "audio" not in m:
-        return m
     out = dict(m)
+    t0 = out.pop("t0", None)
+    if t0 is not None:
+        out["age"] = _age_s(t0)        # the reader's clock shows when (1.0.0-beta.109)
+    if "audio" not in out:
+        return out
     mode, audio, ms = out.pop("audio")
     # "ms" is exact; "secs" is the same length as a number, kept for
     # clients that already read it.
@@ -990,7 +1008,7 @@ def post(room, nick, body, kind="msg", via=None, bot=False):
         if mods.remote_hidden(room, nick, via):
             return None
     msg = {"id": _next_id[0], "ts": unix_now(), "nick": nick,
-           "body": body, "kind": kind}
+           "body": body, "kind": kind, "t0": _steady_ms()}
     if via:
         # Relayed from another Stump of the chain (rrc_mesh): never sent
         # on to other Stumps, which hear the original themselves.
@@ -1020,6 +1038,22 @@ def since(room, last_id):
     if room not in _rooms:
         return []
     return [m for m in _rooms[room] if m["id"] > last_id]
+
+
+def for_reader(msgs):
+    """Lines as the web poll sends them (1.0.0-beta.109): each with "age",
+    the seconds since it reached this Stump on its steady clock, so the
+    reader's own clock shows when it was said; the Stump's date doesn't
+    matter. Copies only what's sent (since() itself is called often by
+    the mesh, and copying there would churn a board's memory)."""
+    out = []
+    for m in msgs:
+        c = dict(m)
+        t0 = c.pop("t0", None)
+        if t0 is not None:
+            c["age"] = _age_s(t0)
+        out.append(c)
+    return out
 
 
 def find_client_by_nick(nick):
@@ -1064,8 +1098,12 @@ def _prune_dms(cid, now=None):
     box = _dms.get(cid)
     if not box:
         return
-    now = now if now is not None else unix_now()
-    box[:] = [m for m in box if now - m["ts"] <= DM_TTL_SECONDS]
+    if now is not None:                    # (a test's wall time, as before)
+        box[:] = [m for m in box if now - m["ts"] <= DM_TTL_SECONDS]
+        return
+    # Counted on the steady clock (1.0.0-beta.109): setting the Stump's
+    # date from /admin used to drop every DM at once (26 years "later").
+    box[:] = [m for m in box if "t0" not in m or _age_s(m["t0"]) <= DM_TTL_SECONDS]
 
 
 def send_dm(from_nick, to_nick, body, audio=None):
@@ -1087,9 +1125,9 @@ def send_dm(from_nick, to_nick, body, audio=None):
         return False, "no one here called '%s' -- /names shows who is" % to_nick
     user = _users.get(cid) or _reachable.get(cid)
     now = unix_now()
-    _prune_dms(cid, now)
+    _prune_dms(cid)
     msg = {"id": _next_id[0], "ts": now, "nick": from_nick,
-           "body": body, "kind": "dm"}
+           "body": body, "kind": "dm", "t0": _steady_ms()}
     if audio is not None:
         msg["audio"] = audio
     _next_id[0] += 1

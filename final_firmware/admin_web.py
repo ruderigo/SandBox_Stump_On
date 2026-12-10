@@ -1352,14 +1352,10 @@ def _clock_peek(lang):
 
 
 def _clock_warning(lang):
-    """At the top of /admin, while a board's clock isn't set (or only
-    estimated after a power cut, 1.0.0-beta.103)."""
-    from urns.transport import Transport
-    if Transport.clock_known() or not Transport.clock_settable():
-        return ""
-    key = "admin_clock_warn_est" if Transport.clock_set() else "admin_clock_warn"
-    return ("<p class='sub'><b>" + i18n.t(key, lang) + "</b> "
-            "<a href='#c-clock'>" + i18n.t("admin_clock_warn_link", lang) + "</a></p>")
+    """Nothing since 1.0.0-beta.109: the Stump's time doesn't matter (it's a
+    debugging readout on the Clock card), so an unset clock isn't a warning
+    at the top of /admin any more (beta.100 to beta.108)."""
+    return ""
 
 
 def _render_admin_clock_section(lang, pw):
@@ -1374,9 +1370,6 @@ def _render_admin_clock_section(lang, pw):
             "<p class='sub'>" + T("admin_clock_now", t=shown) + "</p>")
     if Transport.clock_settable():
         head += "<p class='sub'><small id='clk-from'>" + billboard._esc(_clock_source_text(lang)) + "</small></p>"
-        if not Transport.clock_known():
-            n, need = Transport.clock_votes()
-            head += "<p class='sub'><small>" + T("admin_clock_votes", n=str(n), need=str(need)) + "</small></p>"
     if not Transport.clock_settable():
         return head + "<p class='sub'><small>" + T("admin_clock_computer") + "</small></p>"
     hidden = "<input type='hidden' name='admin_pass' value='" + billboard._esc(pw) + "'>"
@@ -1407,15 +1400,7 @@ def _clock_source_text(lang):
     if not src:
         return T("admin_clock_from_none")
     kind, detail, when = src
-    if kind == "net":
-        try:
-            nodes, visitors = (int(x) for x in detail.split(","))
-        except ValueError:
-            nodes, visitors = 0, 0
-        what = T("admin_clock_from_net", n=str(nodes + visitors), nodes=str(nodes), visitors=str(visitors))
-    elif kind in ("trusted", "sibling"):
-        what = T("admin_clock_from_" + kind, who=detail)
-    elif kind == "estimate":
+    if kind == "estimate":
         what = T("admin_clock_from_estimate")
     elif kind == "kept":
         what = T("admin_clock_from_kept_est" if detail == "e" else "admin_clock_from_kept")
@@ -1495,7 +1480,7 @@ async def _r_post_admin_clock(reader, writer, method, path, headers, ip, identif
         # Only an estimate (after a power cut): the admin's device gives the
         # real time, ahead or behind (1.0.0-beta.106, Rodrigo: the real time
         # fixes a drifting Stump; beta.103 to beta.105 kept an estimate ahead).
-        if Transport._take_network_time(ts, "this device, in /admin", ("admin", "")):
+        if Transport.take_device_time(ts, "this device, in /admin", ("admin", "")):
             msg = i18n.t("admin_clock_done", lang, t=_clock_text(Transport.clock_unix()))
         else:
             msg = i18n.t("admin_clock_failed", lang)

@@ -41,9 +41,9 @@ Transport._apply_clock = staticmethod(fake_apply)
 
 s, ct, b = admin_page()
 check("a clock card, with this Stump's time and that it isn't set",
-      "id='c-clock'" in b and "This Stump's time: <b>2000-01-01 00:06 UTC</b>" in b and "not set: it thinks it's 2000" in b, b[:300])
-check("... a warning at the top, linking to it", "This Stump's clock isn't set" in b and "href='#c-clock'" in b
-      and b.find("This Stump's clock isn't set") < b.find("id='c-clock'"))
+      "id='c-clock'" in b and "This Stump's time (debugging): <b>2000-01-01 00:06 UTC</b>" in b and "not set: it thinks it's 2000" in b, b[:300])
+check("... and no warning at the top any more (1.0.0-beta.109: the Stump's time is for debugging)",
+      "This Stump's clock isn't set" not in b and "For debugging only" in b)
 check("... a button for the device's own clock, and a time to type in (the fallback)",
       "id='clk-auto'" in b and "Set from this device" in b and "name='when' type='datetime-local'" in b and "name='tz'" in b)
 check("... set by itself as an admin opens the page (the device's clock), said so",
@@ -63,8 +63,8 @@ s, ct, b = req('/admin/clock', body=("admin_pass=pw&t=%d" % DEC8).encode())
 check("set from the device: the clock takes its time, by the network sync's own path (tables re-based, announced again)",
       s.startswith("200") and set_to and set_to[-1] == (DEC8, "set by hand in /admin") and "Clock set: 2026-12-08 17:30 UTC" in b,
       (s, set_to, b[:300]))
-check("... the warning is gone, the card shows the time",
-      "This Stump's clock isn't set" not in b and "This Stump's time: <b>2026-12-08 17:30 UTC</b>" in b)
+check("... the card shows the time",
+      "This Stump's time (debugging): <b>2026-12-08 17:30 UTC</b>" in b)
 check("... nothing set by itself any more", "data-unset='0'" in b and "takes this device's time" not in b)
 
 n = len(set_to)
