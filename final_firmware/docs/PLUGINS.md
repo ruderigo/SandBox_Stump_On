@@ -28,6 +28,26 @@ written this way too and are good examples. A plugin with only
 `activate()` (the older style, which patched core functions itself) is
 still loaded, but can't be switched off without a restart.
 
+**What a bot says when someone writes to it privately** (Stump
+1.0.0-beta.111). A plugin that speaks in rooms looks like a person, so
+people send it DMs, from this Stump or another. The Stump answers for it,
+once per sender every 10 minutes, as the bot: "I'm a bot on the Stump
+LaBuche, not a person: " followed by the pack's `ABOUT`. Put `ABOUT` in
+`install.py` beside `VERSION`: a sentence or two on what the bot is,
+up to 200 characters, either one string or one per language:
+
+```python
+ABOUT = {
+    "fr": "un outil de test, qui joue Molière avec un autre Bavard.",
+    "en": "a test tool that plays Molière with another Bavard.",
+    "es": "una herramienta de prueba que interpreta a Molière con otro Bavard.",
+}
+```
+
+Without `ABOUT`, the answer says only that it's a bot, not a person,
+and doesn't read private messages. Every pack that speaks in rooms should
+have one.
+
 **A plugin is trusted code.** MicroPython has no sandbox: a plugin can
 do anything on the board. The rules below keep an honest but buggy
 plugin from taking a node down. They can't stop a malicious one, so

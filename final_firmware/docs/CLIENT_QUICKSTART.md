@@ -1027,6 +1027,12 @@ node received your message). If no one has that name you get
 `⊖ <name>` instead; the rarer failures (messaging yourself, no text)
 are a sentence.
 
+A DM to a plugin bot (Bavard, the Tavernier...) is accepted like any
+other, so you get your `[DM]` echo. Then the bot answers once, as itself:
+"I'm a bot on the Stump …, not a person: …" (1.0.0-beta.111; it was
+`⊖ <bot>`). It answers the same sender only once every 10 minutes, so
+more DMs to it in that time get the echo and nothing else.
+
 So over LXMF, a `[DM]` line is either someone writing to you, or the
 confirmation of what you sent. **Tell them apart by the author:** your
 own nick is a confirmation — match it to the message you just sent by

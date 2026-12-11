@@ -41,7 +41,14 @@ try:
 except ImportError:
     import asyncio
 
-VERSION = "1.5"
+VERSION = "1.6"
+# What it answers a private message with (Stump 1.0.0-beta.111): the Stump
+# says it's a bot, not a person, and adds this.
+ABOUT = {
+    "fr": "un outil de test. Seul, je poste des lignes numérotées ; avec un autre Bavard sur une autre Bûche, nous jouons Molière, réplique par réplique.",
+    "en": "a test tool. Alone, I post numbered lines; with another Bavard on another Stump, we play Molière in French, turn by turn.",
+    "es": "una herramienta de prueba. Solo, publico líneas numeradas; con otro Bavard en otro Tronco, interpretamos a Molière en francés, réplica a réplica.",
+}
 STUMP_API = 4
 
 APP, ASPECT = "bavard", "bot"

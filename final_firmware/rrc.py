@@ -200,6 +200,48 @@ def dm_line(author, body):
     return "[DM] <" + author + ">: " + body
 
 
+# A DM to one of this Stump's plugin bots (1.0.0-beta.111, Rodrigo: "have
+# the bot manage that like BarKeep does"): the bot answers, once per sender
+# every BOT_DM_EVERY s, with what it is -- its pack's ABOUT, or that it's a
+# bot, not a person, and doesn't read DMs. It was "⊖ Bavard-jg5d", no one by
+# that name, though the bot was right there talking in the room.
+BOT_DM_EVERY = 600
+_bot_told = {}
+
+
+def bot_dm(to_nick, sender, lang=None):
+    """None if to_nick isn't one of this Stump's bots. Else (the bot's name,
+    its answer), the answer None when this sender was told in the last
+    BOT_DM_EVERY s."""
+    lang = lang or i18n.DEFAULT_LANG
+    found = plugins.bot_about(to_nick, lang)
+    if found is None:
+        return None
+    shown, about = found
+    key = (sender or "").lower() + " " + shown.lower()
+    now = steady.s()
+    if now - _bot_told.get(key, now - BOT_DM_EVERY - 1) < BOT_DM_EVERY:
+        return shown, None
+    if len(_bot_told) > 100:
+        _bot_told.clear()
+    _bot_told[key] = now
+    me = (NODE or {}).get("name") or "?"
+    if about:
+        return shown, i18n.t("bot_dm_about", lang, stump=me, about=about)
+    return shown, i18n.t("bot_dm_noabout", lang, stump=me)
+
+
+def _bot_answers(user, target, lang):
+    """A DM from someone here to one of this Stump's bots: the bot's answer
+    goes in their DM box, from the bot. True if target is a bot here."""
+    bot = bot_dm(target, user["nick"], lang)
+    if bot is None:
+        return False
+    if bot[1]:
+        send_dm(bot[0], user["nick"], bot[1])
+    return True
+
+
 def no_such(nick):
     return "⊖ " + nick
 
@@ -342,6 +384,8 @@ def send_voice(client_id, to_nick, mode, audio):
     label = voice_label_ms(ms)
     ok, info = send_dm(user["nick"], target, label, audio=[mode, audio, ms])
     if not ok:
+        if _bot_answers(user, target, lang):
+            return [dm_line(user["nick"], label)]
         return [no_such(target)]
     recent.append(now)
     _voice_sent[client_id] = recent
@@ -1552,6 +1596,8 @@ def _handle_core(client_id, room, text, user, lang):
             if info == "nothing to send":
                 return [i18n.t("msg_nothing_to_send", lang)], None
             if info.startswith("no one here called"):
+                if _bot_answers(user, target, lang):
+                    return [dm_line(user["nick"], body)], None
                 return [no_such(target)], None
             return [info], None
         # Confirmed to the sender only. Nothing is posted to the room --

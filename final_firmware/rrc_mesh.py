@@ -118,6 +118,13 @@ def _chain_stump(dest_hash_hex):
 # hands it to rod as a DM from "me@thisstump".
 _remote = {}
 MAX_REMOTE = 40
+# How far each contact's DM box has gone to its Stump, kept when the contact
+# is dropped (1.0.0-beta.111). A contact dropped by its Stump's names list
+# and made again by its next room line started at DM 0, and the whole box --
+# 72 hours of it -- went again: a phone got the same bounce every 10 minutes
+# for one DM it sent once (FireFly team's memo, 11 Dec).
+_remote_sent = {}
+MAX_REMOTE_SENT = 100
 
 
 def _remote_seen(h, nick, who, ident=None):
@@ -141,7 +148,7 @@ def _remote_seen(h, nick, who, ident=None):
             old = min(_remote, key=lambda k: _remote[k]["seen"])
             _remote.pop(old)
             rrc.drop_reachable(old)
-        r = _remote[cid] = {"h": h, "nick": nick, "seen": 0, "last_dm": 0}
+        r = _remote[cid] = {"h": h, "nick": nick, "seen": 0, "last_dm": _remote_sent.get(cid, 0)}
     r["seen"] = steady.s()
     if ident:
         r["ident"] = ident
@@ -165,6 +172,9 @@ def _remote_dm_lines(h):
         for m in rrc.dms_since(cid, r["last_dm"]):
             lines.append("[DM>%s] <%s> %s" % (r["nick"], m["nick"], m["body"]))
             r["last_dm"] = max(r["last_dm"], m["id"])
+            if cid not in _remote_sent and len(_remote_sent) >= MAX_REMOTE_SENT:
+                _remote_sent.pop(next(iter(_remote_sent)))
+            _remote_sent[cid] = r["last_dm"]
     return lines
 
 
@@ -547,6 +557,15 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
                 frm = nick + "@" + who
             ok, _ = rrc.send_dm(frm, to, body)
             if not ok and router is not None:
+                bot = rrc.bot_dm(to, frm)
+                if bot is not None:
+                    # One of this Stump's bots: it answers once, as itself,
+                    # who it is -- not "no one by that name" (1.0.0-beta.111).
+                    # Already told this sender in the last 10 min: nothing.
+                    if bot[1]:
+                        _send_queue.append((router, bytes.fromhex(dest_hash_hex),
+                                            "[DM>%s] <%s> %s" % (nick, bot[0], bot[1])))
+                    continue
                 # No one here by that name: say so, as a DM back.
                 _send_queue.append((router, bytes.fromhex(dest_hash_hex),
                                     "[DM>%s] <%s> %s" % (nick, me, rrc.no_such(to))))
