@@ -8,6 +8,7 @@
 # over LoRa again. And a LoRa contact announcing a new name is renamed.
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
+import steady
 import config
 config.AUTH_ADMIN_PASSWORD = 'pw'
 import plugins
@@ -31,7 +32,7 @@ check("an identity's LXMF address: what LXMF itself makes of it", len(H) == 32
           ident, "lxmf", "delivery")).decode(), H)
 
 # The FireFly heard on LoRa (its announce), then its radio off.
-rrc_mesh._reach[H] = {"nick": "rods-cell", "last_seen": time.time(), "last_dm_id": 0, "hinted": False, "name": "rods-cell"}
+rrc_mesh._reach[H] = {"nick": "rods-cell", "last_seen": steady.s(), "last_dm_id": 0, "hinted": False, "name": "rods-cell"}
 rrc.set_reachable(H, "rods-cell")
 ALICE = '192.168.4.60'
 rrc.touch_user(ALICE, nick='alice')
@@ -68,7 +69,7 @@ check("the name isn't 'taken' from itself (the LoRa side can be RodRod too)",
       not rrc.nick_taken('RodRod', H) and rrc.nick_taken('RodRod', ALICE))
 
 # The phone leaves the Wi-Fi: RodRod is reached over LoRa again.
-rrc._users[WEB]['last_seen'] = time.time() - rrc.USER_TIMEOUT - 1
+rrc._users[WEB]['last_seen'] = steady.s() - rrc.USER_TIMEOUT - 1
 rrc._prune_users()
 check("gone from the Wi-Fi: RodRod is the LoRa contact again",
       rrc.find_client_by_nick('RodRod') == H and 'RodRod' in rrc.reachable_nicks(), rrc.reachable_nicks())

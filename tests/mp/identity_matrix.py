@@ -9,6 +9,7 @@
 # else -- no other inbox, no room, no second listing.
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
+import steady
 import config
 config.AUTH_ADMIN_PASSWORD = 'pw'
 config.APP_HELLO = True
@@ -77,11 +78,11 @@ def room_bodies(room):
 
 
 # The phone heard on LoRa: an announce named RodCell (its radio then off).
-rrc_mesh._reach[H] = {"nick": "RodCell", "last_seen": time.time(), "last_dm_id": 0, "hinted": False,
+rrc_mesh._reach[H] = {"nick": "RodCell", "last_seen": steady.s(), "last_dm_id": 0, "hinted": False,
                       "name": "RodCell"}
 rrc.set_reachable(H, "RodCell")
 # Zed: a LoRa user in #lora-mesh.
-rrc_mesh._peers[ZED] = {"nick": "Zed", "room": rrc.MESH_ROOM, "home_room": rrc.MESH_ROOM, "last_seen": time.time(),
+rrc_mesh._peers[ZED] = {"nick": "Zed", "room": rrc.MESH_ROOM, "home_room": rrc.MESH_ROOM, "last_seen": steady.s(),
                         "last_id": 0, "last_dm_id": 0}
 rrc.touch_user(ZED, nick="Zed", room=rrc.MESH_ROOM)
 
@@ -164,7 +165,7 @@ check("a line in #lora-mesh: not in #main", 'radio room' in room_bodies(rrc.MESH
 # ── The chain: other Stumps' lists, with identities ────────────────────
 S2, S3 = 'aa' * 16, 'bb' * 16
 for s, nm in ((S2, 'macOS1'), (S3, 'Third')):
-    rrc_mesh._peers[s] = {"nick": nm, "room": rrc.CHAIN_ROOM, "stump": True, "last_seen": time.time(),
+    rrc_mesh._peers[s] = {"nick": nm, "room": rrc.CHAIN_ROOM, "stump": True, "last_seen": steady.s(),
                           "last_id": 0, "last_dm_id": 0}
 C8 = 'ee' * 4
 rrc_mesh._from_stump(S2, rrc_mesh._peers[S2], "[NAMES] RodCell~%s carol~%s guest-9999 -" % (H[:8], C8), title="#lora-mesh")
@@ -191,7 +192,7 @@ i18n.set_lang(APP2, 'en')
 other = Identity(create_keys=False)
 other.load_private_key(bytes(range(1, 65)))
 H2 = rrc_mesh.lxmf_address(other.hexhash)
-rrc_mesh._reach[H2] = {"nick": "mesh-" + H2[:4], "last_seen": time.time(), "last_dm_id": 0, "hinted": False, "name": None}
+rrc_mesh._reach[H2] = {"nick": "mesh-" + H2[:4], "last_seen": steady.s(), "last_dm_id": 0, "hinted": False, "name": None}
 rrc.set_reachable(H2, "mesh-" + H2[:4])
 w = Wr(APP2)
 
@@ -228,7 +229,7 @@ check("the phone's new name announced: its Wi-Fi side follows, the old name gone
       and rrc.renames().get('RodCell') == 'Rodrigo', (rrc.get_user(APP), everyone()))
 
 # ── The phone leaves the Wi-Fi ─────────────────────────────────────────
-rrc._users[APP]['last_seen'] = time.time() - rrc.USER_TIMEOUT - 1
+rrc._users[APP]['last_seen'] = steady.s() - rrc.USER_TIMEOUT - 1
 rrc._prune_users()
 ok, _ = rrc.send_dm('bob', 'Rodrigo', 'still there?')
 check("gone from the Wi-Fi: a DM waits for LoRa, not in a Wi-Fi inbox", ok and inbox(H)[-1:] == ['still there?']
@@ -243,7 +244,7 @@ rrc.NODE_IDENTITY[0] = stump
 phone = Identity(create_keys=False)
 phone.load_private_key(bytes(range(3, 67)))
 H4 = rrc_mesh.lxmf_address(phone.hexhash)
-rrc_mesh._reach[H4] = {"nick": "mesh-" + H4[:4], "last_seen": time.time(), "last_dm_id": 0, "hinted": False, "name": None}
+rrc_mesh._reach[H4] = {"nick": "mesh-" + H4[:4], "last_seen": steady.s(), "last_dm_id": 0, "hinted": False, "name": None}
 rrc.set_reachable(H4, "mesh-" + H4[:4])
 APP4 = '192.168.4.64'
 i18n.set_lang(APP4, 'en')
