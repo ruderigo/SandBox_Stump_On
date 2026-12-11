@@ -6,6 +6,7 @@
 # dropped meanwhile. /hw.json says so.
 import sys, time
 exec(open(sys.argv[1] + '/harness.py').read())
+import steady
 import rrc, rrc_mesh, radio, discovery, i18n
 FAIL = []
 
@@ -22,10 +23,10 @@ WEB = "192.168.4.77"
 rrc.touch_user(WEB, nick="ann", room="lora-mesh")
 i18n.set_lang(WEB, "en")
 LORA = "cd" * 16
-rrc_mesh._peers[LORA] = {"nick": "bob", "room": "lora-mesh", "home_room": "lora-mesh", "last_seen": time.time(),
+rrc_mesh._peers[LORA] = {"nick": "bob", "room": "lora-mesh", "home_room": "lora-mesh", "last_seen": steady.s(),
                          "last_sent_id": 0, "last_dm_id": 0}
 rrc.touch_user(LORA, nick="bob", room="lora-mesh")
-t0 = time.time()
+t0 = steady.s()
 
 check("radio online: up", rrc_mesh.lora_tick(t0) == "up")
 r, _ = rrc.handle_input(WEB, "lora-mesh", "hello radio")
@@ -36,7 +37,7 @@ check("radio lost: 'connecting' first (its own reconnect)", rrc_mesh.lora_tick(t
 r, _ = rrc.handle_input(WEB, "lora-mesh", "during the grace")
 check("... within the grace (2 min): nothing said yet", not any("radio" in x for x in r), r)
 check("past 2 min: down", rrc_mesh.lora_tick(t0 + 130) == "down")
-rrc_mesh._lora["since"] = time.time() - 130          # the notices use the real clock
+rrc_mesh._lora["since"] = steady.s() - 130          # the notices use the real clock
 r, _ = rrc.handle_input(WEB, "lora-mesh", "while it's down")
 check("a line to #lora-mesh: told the radio is down, and that it waits", any("down for 2 min" in x and "kept up to an hour" in x
                                                                             for x in r), r)
@@ -52,8 +53,8 @@ check("a DM to someone here on Wi-Fi: not told (it isn't going over the radio)",
 
 # The lines wait: the LoRa person's marks don't move, and they aren't dropped.
 check("while it waits, a LoRa person's lines aren't sent", rrc_mesh._lora_waits())
-rrc_mesh._peers[LORA]["last_seen"] = time.time() - 4000
-rrc_mesh._prune_peers(time.time())
+rrc_mesh._peers[LORA]["last_seen"] = steady.s() - 4000
+rrc_mesh._prune_peers(steady.s())
 check("... and nobody on LoRa is dropped for being silent", LORA in rrc_mesh._peers)
 before = rrc_mesh._peers[LORA]["last_sent_id"]
 STATE[0] = "online"

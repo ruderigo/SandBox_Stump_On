@@ -6,6 +6,7 @@
 # line. A piece lost: after a minute, what came is shown with "…".
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
+import steady
 import time
 import rrc, rrc_mesh, discovery
 FAIL = []
@@ -120,9 +121,9 @@ for i, l in enumerate(mflat):
     if i != 1:
         arrive(l)
 check("a piece missing: nothing shown yet (held)", not rrc.since("wifi-mesh", before) and len(rrc_mesh._joins) == 1)
-rrc_mesh.rejoin_tick(time.time() + 30)
+rrc_mesh.rejoin_tick(steady.s() + 30)
 check("... still held at 30 s", not rrc.since("wifi-mesh", before))
-rrc_mesh.rejoin_tick(time.time() + rrc_mesh.JOIN_WAIT_S + 1)
+rrc_mesh.rejoin_tick(steady.s() + rrc_mesh.JOIN_WAIT_S + 1)
 got = rrc.since("wifi-mesh", before)
 first, third = mflat[0].split("] ", 1)[1], mflat[2].split("] ", 1)[1]
 check("... after a minute: what came, \"…\" where the piece is (never vanishes quietly)",
@@ -134,7 +135,7 @@ for k in range(rrc_mesh.JOIN_HELD_MAX + 5):
     t = rrc_mesh._radio_pieces(["<n%d> %s" % (k, LONG)], joined=True)[0]
     rrc_mesh._from_stump(LAPTOP, peer, t, None, "#wifi-mesh")
 check("no more than a few cut lines held at once (the oldest filed as they are)", len(rrc_mesh._joins) <= rrc_mesh.JOIN_HELD_MAX)
-rrc_mesh.rejoin_tick(time.time() + 999)
+rrc_mesh.rejoin_tick(steady.s() + 999)
 
 # Something that only looks like a mark is a line
 before = last_id()

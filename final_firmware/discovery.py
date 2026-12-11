@@ -31,6 +31,7 @@
 # blocks everything else local.
 
 import time
+import steady              # how long since a Stump was heard (1.0.0-beta.110)
 
 try:
     import ujson as json
@@ -164,7 +165,7 @@ def answer(data, asker_ip):
     """The reply to one datagram, or None (not a question, or too many)."""
     if not bytes(data[:len(QUERY)]) == QUERY:
         return None
-    now = time.time()
+    now = steady.s()
     _state["answers"] = [t for t in _state["answers"] if now - t < 1]
     if len(_state["answers"]) >= MAX_ANSWERS_PER_S:
         return None
@@ -373,7 +374,7 @@ def same_place(a, b):
 def heard(lxmf_hex, name, http, c=None):
     if not lxmf_hex:
         return
-    _known[lxmf_hex] = {"name": name or "", "http": [str(u) for u in (http or [])][:6], "at": time.time(),
+    _known[lxmf_hex] = {"name": name or "", "http": [str(u) for u in (http or [])][:6], "at": steady.s(),
                         "caps": c if isinstance(c, dict) else {}}
     if len(_known) > KNOWN_MAX:
         oldest = sorted(_known.items(), key=lambda kv: kv[1]["at"])[0][0]
@@ -414,7 +415,7 @@ def chain_stumps():
     """The other Stumps heard, for /chain.json and /admin: name, LXMF,
     release, chain protocol (1 when their beacon doesn't say: before
     1.0.0-beta.35), access mode, radio, storage, plugins, heard_s."""
-    now = time.time()
+    now = steady.s()
     out = []
     for k, v in sorted(_known.items(), key=lambda kv: -kv[1]["at"]):
         c = v.get("caps") if isinstance(v.get("caps"), dict) else {}
@@ -436,4 +437,4 @@ def directory():
     """GET /stumps.json: this Stump, then the others it heard (newest first)."""
     others = sorted(_known.items(), key=lambda kv: -kv[1]["at"])
     return {"self": card(), "stumps": [{"name": v["name"], "lxmf": k, "http": v["http"],
-                                         "heard_s": int(time.time() - v["at"])} for k, v in others]}
+                                         "heard_s": int(steady.s() - v["at"])} for k, v in others]}

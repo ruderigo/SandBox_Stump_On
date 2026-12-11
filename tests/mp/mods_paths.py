@@ -6,6 +6,7 @@
 # modes (stumpid) on.
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
+import steady
 import time, json
 import rrc, rrc_mesh, mods, guard, i18n
 FAIL = []
@@ -31,7 +32,7 @@ def peer(cid, nick, room="bavard"):
     p = rrc_mesh._peers.get(cid)
     if p is None:
         p = rrc_mesh._peers[cid] = {"nick": nick, "room": room, "home_room": "lora-mesh", "last_sent_id": 0,
-                                    "last_dm_id": 0, "last_seen": time.time()}
+                                    "last_dm_id": 0, "last_seen": steady.s()}
     return p
 
 
@@ -65,7 +66,7 @@ r, pc = mesh(ADA, "Ada", "/kick #bavard Cat too loud")
 check("an op on Sideband: /kick over the mesh: Cat out of #bavard (their mesh room too)",
       rrc._users[CAT]["room"] == "main" and pc is not None and rrc_mesh._peers[CAT]["room"] == "main", (r, rrc_mesh._peers[CAT]["room"]))
 for k in list(mods._kicked):
-    mods._kicked[k] = time.time() - 1
+    mods._kicked[k] = steady.s() - 1
 r, _ = mesh(ADA, "Ada", "/ban #bavard Cat")
 check("an op on Sideband: /ban over the mesh", mods.banned(CAT, "bavard"), r)
 r, pc = mesh(CAT, "Cat", "/join bavard")
@@ -80,7 +81,7 @@ check("/names over the mesh: @ for an op, % for a mod", "@Ada" in r and "%Dee" i
 rrc.touch_user(B1, nick="Bea", room="bavard")
 s, p = web('/rrc/poll?room=bavard&since=0')
 check("(a browser in #bavard)", isinstance(p, dict) and p.get("room") == "bavard", p if not isinstance(p, dict) else p.get("room"))
-mods._kicked[(mods._key(B1), "bavard")] = time.time() + 60
+mods._kicked[(mods._key(B1), "bavard")] = steady.s() + 60
 s, p = web('/rrc/poll?room=bavard&since=0')
 check("the web page, kicked from #bavard: its next refresh is in #main", isinstance(p, dict) and p.get("room") == "main",
       p.get("room") if isinstance(p, dict) else p)

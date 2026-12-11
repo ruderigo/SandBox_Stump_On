@@ -4,6 +4,7 @@
 # password never shown. Modelled on rrcd's rules (see mods.py).
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
+import steady
 import time
 import rrc, mods, guard
 FAIL = []
@@ -95,7 +96,7 @@ check("Ben kicks Cat: back in #main, said with why", rrc._users[CAT]["room"] == 
 r = say(CAT, "/join bavard", room="main")
 check("... not back in for a minute", r.startswith("✗") and rrc._users[CAT]["room"] == "main", r)
 for k in list(mods._kicked):
-    mods._kicked[k] = time.time() - 1
+    mods._kicked[k] = steady.s() - 1
 r = say(CAT, "/join bavard", room="main")
 check("... then back in", "✗" not in r, r)
 rrc.touch_user(CAT, room="bavard")

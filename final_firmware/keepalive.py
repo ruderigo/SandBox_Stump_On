@@ -289,8 +289,10 @@ async def loop():
     except ImportError:
         import asyncio
     _arm()
+    import steady
     while True:
         t = _ms()
+        steady.ms()          # keeps the steady clock's total from wrapping (1.0.0-beta.110)
         _beat()
         await asyncio.sleep(FEED_S)
         check(_diff(_ms(), t) - FEED_S * 1000)

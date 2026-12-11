@@ -12,6 +12,7 @@ except ImportError:
         pass
 from urns.mem import collect as _gc_collect
 import time
+import steady              # durations (1.0.0-beta.110): not the date, which jumps at Set
 import rrc
 import i18n
 import plugins
@@ -40,6 +41,12 @@ except ImportError:
     ANNOUNCE_TIMEOUT = 3600
 MAX_REACHABLE  = 20
 POLL_LIMIT     = 10    # max messages forwarded in one poll cycle per peer
+# To another Stump, the OLDEST POLL_LIMIT lines that wait go each pass, and
+# its mark moves past those only: the rest go next pass (1.0.0-beta.110).
+# It kept the newest 10 and moved the mark past all of them, so anything
+# older that had piled up -- a busy room, a pass skipped while the queue was
+# full -- never reached the other Stump (code review, 10 Dec). To a person,
+# still the newest: a phone joining doesn't need the backlog.
 ROOM_PREFIX    = "#"   # optional room prefix in message body
 
 # dest_hash_hex (str) -> {nick, room, last_seen, last_sent_id}
@@ -135,7 +142,7 @@ def _remote_seen(h, nick, who, ident=None):
             _remote.pop(old)
             rrc.drop_reachable(old)
         r = _remote[cid] = {"h": h, "nick": nick, "seen": 0, "last_dm": 0}
-    r["seen"] = time.time()
+    r["seen"] = steady.s()
     if ident:
         r["ident"] = ident
     rrc.set_reachable(cid, nick + "@" + who)
@@ -220,7 +227,7 @@ _risen = {}
 def _quiet_for(h, now=None):
     """Seconds since Stump h's announces last brought a newer time, or
     None when there's no route to it."""
-    now = now or time.time()
+    now = now or steady.s()
     try:
         from urns.transport import Transport
         from urns import const
@@ -254,7 +261,7 @@ def _tidy_replaced(now=None):
         import discovery
     except Exception:
         return
-    now = now or time.time()
+    now = now or steady.s()
     by = {}
     for h, v in list(discovery._known.items()):
         n = (v.get("name") or "").lower()
@@ -308,7 +315,7 @@ def _take_in_chain_stumps(router):
     while their path is over the chain; other Stumps heard (over LoRa)
     become peers in #lora-mesh. Either way #lora-mesh is shared with them
     (_flush_to_peer)."""
-    now = time.time()
+    now = steady.s()
     _tidy_replaced(now)
     for h in list(rrc._stumps):
         if not _alive(h, now):
@@ -607,7 +614,7 @@ def _rejoin(h, line, ctx=None, now=None):
     key = (h, head, jid)
     e = _joins.get(key)
     if e is None or e[0] != of:
-        e = [of, {}, now if now is not None else time.time(), ctx]
+        e = [of, {}, now if now is not None else steady.s(), ctx]
         _joins[key] = e
         while len(_joins) > JOIN_HELD_MAX:
             _rejoin_file(_joins_oldest(), _joins.pop(_joins_oldest()))
@@ -647,7 +654,7 @@ def _rejoin_file(key, e):
 def rejoin_tick(now=None):
     """Lines whose pieces didn't all come within JOIN_WAIT_S: filed as they
     are (poll_loop, every pass)."""
-    now = now if now is not None else time.time()
+    now = now if now is not None else steady.s()
     for key in [k for k, e in _joins.items() if now - e[2] >= JOIN_WAIT_S]:
         _rejoin_file(key, _joins.pop(key))
 
@@ -669,7 +676,7 @@ def _dm_to_me(dest_hash_hex, nick, body):
         except Exception as e:
             print("[rrc_mesh] BarKeep couldn't answer a DM:", e)
     key = dest_hash_hex + " " + nick
-    now = time.time()
+    now = steady.s()
     if now - _dm_helped.get(key, -DM_HELP_EVERY) < DM_HELP_EVERY:
         return None
     if len(_dm_helped) > 100:
@@ -700,7 +707,7 @@ _was = {}                 # dest hash hex -> (the room it was in, when it went q
 def _still_here(h):
     p = _peers.get(h)
     if p is not None and not p.get("stump"):
-        p["last_seen"] = time.time()
+        p["last_seen"] = steady.s()
 
 
 def _watch_proof(h, msg):
@@ -756,7 +763,7 @@ def _back_room(h, landing, lang):
     """The room a client that went quiet was in, if it comes back within
     BACK_S and may still be there (tiers, bans: as a /join); else None."""
     w = _was.pop(h, None)
-    if w is None or time.time() - w[1] > BACK_S or w[0] == landing or not rrc.room_exists(w[0]):
+    if w is None or steady.s() - w[1] > BACK_S or w[0] == landing or not rrc.room_exists(w[0]):
         return None
     try:
         if _tier_refusal(h, w[0], lang):
@@ -796,7 +803,7 @@ def _prune_peers(now):
 
 def _get_peer(dest_hash_hex, display_name, message=None):
     """Return peer state, creating it on first contact."""
-    now = time.time()
+    now = steady.s()
     if dest_hash_hex not in _peers:
         # Someone already reachable by DM keeps the exact nick people have
         # been using for them, instead of re-deriving it.
@@ -972,7 +979,7 @@ def _setting(name, default):
 
 def lora_status(now=None):
     """{"state": "none"|"up"|"connecting"|"down", "down_s": seconds or None}"""
-    now = time.time() if now is None else now
+    now = steady.s() if now is None else now
     since = _lora["since"]
     return {"state": _lora["state"], "down_s": int(now - since) if since is not None else None}
 
@@ -1015,7 +1022,7 @@ def _lora_paths():
 
 
 def lora_tick(now=None):
-    now = time.time() if now is None else now
+    now = steady.s() if now is None else now
     has, up = _lora_paths()
     before = _lora["state"]
     if not has:
@@ -1071,7 +1078,7 @@ def _lora_notice(client_id, kind, target=None):
             any(r["nick"].lower() == t for r in _reach.values())
         if not on_lora:
             return None
-    now = time.time()
+    now = steady.s()
     if now - _lora["told"].get(client_id, 0) < 60:
         return None
     _lora["told"][client_id] = now
@@ -1168,7 +1175,7 @@ def on_announce(router, dest, app_data, packet):
     if not _is_person(router, dest, packet):
         return
     h = dest.hex()
-    now = time.time()
+    now = steady.s()
     name = None
     try:
         name = router._parse_display_name(app_data) if app_data else None
@@ -1379,7 +1386,7 @@ PROOF_MAX = 64
 
 
 def _note_proof(h, message):
-    now = time.time()
+    now = steady.s()
     if getattr(message, "signature_validated", True):
         _unproved.pop(h, None)
         _proved[h] = now
@@ -1750,7 +1757,7 @@ def _handle(dest_hash_hex, peer, text):
             text[:1] == "/" and (mods.is_command(text) or text[:9].lower().startswith(("/create ", "/setchan", "/chanreq")))):
         # Banned from the chat altogether (mods.py): told so at most every
         # BANNED_TELL_S (each answer is LoRa airtime), nothing else.
-        now = time.time()
+        now = steady.s()
         if now - _banned_told.get(dest_hash_hex, 0) < BANNED_TELL_S:
             return [], None
         _banned_told[dest_hash_hex] = now
@@ -1981,10 +1988,10 @@ def _flush_to_peer(router, dest_hash_hex, peer):
     # was nobody's contact elsewhere.
     names_line = None
     if _names_due:
-        _names_check(time.time())
+        _names_check(steady.s())
     if peer.get("stump") and room == rrc.CHAIN_ROOM:
         roster = " ".join(_room_roster(rrc.CHAIN_ROOM))
-        now = time.time()
+        now = steady.s()
         if roster != peer.get("wifi_roster") or now - peer.get("wifi_roster_at", 0) > NAMES_EVERY:
             peer["wifi_roster"], peer["wifi_roster_at"] = roster, now
             names_line = "[NAMES] " + (roster or "-")
@@ -2006,8 +2013,13 @@ def _flush_to_peer(router, dest_hash_hex, peer):
     except Exception:
         return
 
+    if peer.get("stump") and not last_id and len(msgs) > CATCH_UP:
+        # A Stump just found: the last few lines, as for a room newly shared
+        # (_flush_rooms), not the room's whole history (1.0.0-beta.110: the
+        # oldest go first now, below).
+        msgs = msgs[-CATCH_UP:]
     if len(msgs) > POLL_LIMIT:
-        msgs = msgs[-POLL_LIMIT:]
+        msgs = msgs[:POLL_LIMIT] if peer.get("stump") else msgs[-POLL_LIMIT:]
 
     nick  = peer["nick"]
     stump = peer.get("stump")
@@ -2021,8 +2033,12 @@ def _flush_to_peer(router, dest_hash_hex, peer):
         peer["last_sent_id"] = m["id"]
         if m["nick"] == nick:
             continue
-        if stump and (m["kind"] == "system" or m.get("via") or m.get("bot")):
-            # To another Stump: its own people's lines only, no notices.
+        if stump:
+            # To another Stump: this Stump's people and plugin bots, no
+            # notices, as every other road does (_shared_lines). It left
+            # every bot out here, so a Bavard in #wifi-mesh never crossed,
+            # though beta.104 said #wifi-mesh carries them (1.0.0-beta.110).
+            lines.extend(_shared_lines([m]))
             continue
         if m["kind"] == "system":
             lines.append(m["body"])
@@ -2321,9 +2337,7 @@ def _flush_lora_to_stump(router, dest_hash_hex, peer):
     (the chain): a batch titled "#lora-mesh" -- that Stump files it in
     its #lora-mesh. A short message to a Stump one hop away goes out on
     every interface, the Heltec included."""
-    msgs = rrc.since(rrc.MESH_ROOM, peer.get("lora_sent_id", 0))
-    if len(msgs) > POLL_LIMIT:
-        msgs = msgs[-POLL_LIMIT:]
+    msgs = rrc.since(rrc.MESH_ROOM, peer.get("lora_sent_id", 0))[:POLL_LIMIT]
     lines = []
     if msgs:
         peer["lora_sent_id"] = _lora_marks[dest_hash_hex] = msgs[-1]["id"]
@@ -2331,7 +2345,7 @@ def _flush_lora_to_stump(router, dest_hash_hex, peer):
     # Who's in #lora-mesh here, for that Stump's /names: when it changes,
     # and every NAMES_EVERY s (it forgets after rrc.REMOTE_NAMES_S).
     roster = " ".join(_lora_roster())
-    now = time.time()
+    now = steady.s()
     if roster != peer.get("lora_roster") or now - peer.get("lora_roster_at", 0) > NAMES_EVERY:
         peer["lora_roster"], peer["lora_roster_at"] = roster, now
         lines.append("[NAMES] " + (roster or "-"))
@@ -2352,7 +2366,7 @@ _names_due = {}           # Stump LXMF hex -> when to send its names list again
 
 def _names_soon(h):
     _names_resend(h)
-    _names_due[h] = time.time() + NAMES_AGAIN_S
+    _names_due[h] = steady.s() + NAMES_AGAIN_S
     if len(_names_due) > 32:
         _names_due.pop(min(_names_due, key=_names_due.get))
 
@@ -2390,7 +2404,7 @@ _my_chain = [None, -999]      # this Stump's chain id, and when it was read
 
 
 def _my_chain_id():
-    now = time.time()
+    now = steady.s()
     if now - _my_chain[1] > 60:
         try:
             import chain
@@ -2530,7 +2544,7 @@ def _room_ctl(h, peer, line):
         if rooms.scope(room) == "lora":
             rooms.share(room, h)
     elif parts[0] == "[ROOMNO]":
-        peer.setdefault("rno", {})[room] = time.time()
+        peer.setdefault("rno", {})[room] = steady.s()
         rooms.unshare(room, h)
 
 
@@ -2557,7 +2571,7 @@ def _flush_rooms(router, h, peer):
     if not _rs_capable(h):
         return
     on = _room_chain(h, peer)
-    now = time.time()
+    now = steady.s()
     sent = peer.setdefault("rsent", {})
     rno = peer.setdefault("rno", {})
     cur = peer.setdefault("rcur", {})
@@ -2598,11 +2612,11 @@ def _flush_rooms(router, h, peer):
             # -- then on from there.
             msgs = rrc.since(room, 0)
             cur[room] = msgs[-CATCH_UP - 1]["id"] if len(msgs) > CATCH_UP else 0
-        msgs = rrc.since(room, cur[room])
+        msgs = rrc.since(room, cur[room])[:POLL_LIMIT]
         if not msgs:
             continue
         cur[room] = msgs[-1]["id"]
-        lines = _shared_lines(msgs[-POLL_LIMIT:], peer["nick"])
+        lines = _shared_lines(msgs, peer["nick"])
         if not lines:
             continue
         if sc == "wifi":
@@ -2708,12 +2722,10 @@ def _flush_lora_broadcast(router):
         # their own sends (any line they'd get twice shows once).
         _lb["sent"] = max(_peers[h].get("lora_sent_id", 0) for h in hs)
     start = _lb["sent"]
-    msgs = rrc.since(rrc.MESH_ROOM, start)
-    if len(msgs) > POLL_LIMIT:
-        msgs = msgs[-POLL_LIMIT:]
+    msgs = rrc.since(rrc.MESH_ROOM, start)[:POLL_LIMIT]
     lines = _stump_lines(msgs) if msgs else []
     roster = " ".join(_lora_roster())
-    now = time.time()
+    now = steady.s()
     if roster != _lb["roster"] or now - _lb["roster_at"] > NAMES_EVERY:
         _lb["roster"], _lb["roster_at"] = roster, now
         lines.append("[NAMES] " + (roster or "-"))
@@ -2761,7 +2773,7 @@ LB_HOLD_FROM = 8
 
 
 def _lb_hold(h, data):
-    now = time.time()
+    now = steady.s()
     for k in [k for k, v in _lb_held.items() if now - v[-1][0] > LB_HOLD_S]:
         del _lb_held[k]
     q = _lb_held.get(h)
@@ -2779,7 +2791,7 @@ def _lb_release(h):
     q = _lb_held.pop(h, None)
     if not q:
         return
-    now = time.time()
+    now = steady.s()
     for t, data in q:
         if now - t <= LB_HOLD_S:
             _lb_in(data, None)
@@ -2833,7 +2845,7 @@ def _lb_in(data, packet):
         if p is None:
             p = _get_peer(h, _known_name(router, h))
         else:
-            p["last_seen"] = time.time()
+            p["last_seen"] = steady.s()
         _from_stump(h, p, text, router, "#" + rrc.MESH_ROOM)
     except Exception as e:
         print("[rrc_mesh] a LoRa broadcast unreadable:", e)
@@ -2846,7 +2858,7 @@ _seen = {}
 
 
 def _seen_line(h, line):
-    now = time.time()
+    now = steady.s()
     if len(_seen) > 200:
         for k in [k for k, t in _seen.items() if now - t > SEEN_LINE_S]:
             del _seen[k]
@@ -2915,7 +2927,7 @@ def _gc_ms(ms):
     """How long a memory clean-up takes on this board, said when slow
     (at most once a minute). Only when memory is low since beta.56
     (urns/mem.py): on a WROVER one takes about 2 s."""
-    now = time.time()
+    now = steady.s()
     if ms > 300 and now - _gc_said[0] > 60:
         _gc_said[0] = now
         try:
@@ -2931,7 +2943,8 @@ def _gc_ms(ms):
 # and encrypts without letting anything else run, so a burst of them held
 # the pages and the portal (1.0.0-beta.58). What's left goes next pass, 5 s
 # later; a peer's lines aren't even gathered while QUEUE_HIGH wait (its
-# marks don't move, nothing is lost).
+# marks don't move, nothing is lost -- true for Stumps since 1.0.0-beta.110,
+# POLL_LIMIT).
 SENDS_PER_PASS = 8
 SEND_GAP_S = 0.03
 QUEUE_HIGH = 16
@@ -3031,7 +3044,7 @@ async def poll_loop(router):
                 _take_in_chain_stumps(router)
             except Exception as e:
                 print("[rrc_mesh] chain peers:", e)
-            now = time.time()
+            now = steady.s()
             rejoin_tick(now)
             _prune_peers(now)
             _prune_reach(now)

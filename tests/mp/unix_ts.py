@@ -48,7 +48,7 @@ check("... and still there after the expiry check (same clock on both sides)", l
 # date from /admin used to drop every DM at once).
 import time as _t
 _age = (rrc.DM_TTL_SECONDS + 60) * 1000
-rrc._dms[B][-1]["t0"] = _t.ticks_add(rrc._steady_ms(), -_age) if hasattr(_t, "ticks_add") else rrc._steady_ms() - _age
+rrc._dms[B][-1]["t0"] = rrc._steady_ms() - _age     # the steady clock counts up from the start, never wraps (beta.110)
 rrc._prune_dms(B)
 check("... one older than the DM lifetime does expire", rrc.dms_since(B, 0) == [], rrc.dms_since(B, 0))
 

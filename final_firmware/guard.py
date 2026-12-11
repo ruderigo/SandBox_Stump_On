@@ -48,11 +48,12 @@ def _k(key):
 
 def _clock():
     """Milliseconds, as an integer: the ESP32's floats are single
-    precision, which can't even hold today's time to the second."""
-    try:
-        return time.time_ns() // 1000000
-    except AttributeError:
-        return int(time.time()) * 1000
+    precision, which can't even hold today's time to the second. On the
+    steady clock (1.0.0-beta.110): a lockout timed on the date ended at
+    once when the admin pressed Set, and would last years after Override
+    set it back."""
+    import steady
+    return steady.ms()
 
 
 def _bound(table):

@@ -31,6 +31,7 @@
 # are taken before plugins and before the room sees them.
 
 import time
+import steady
 
 try:
     import ujson as json
@@ -233,7 +234,7 @@ def muted(cid, room, now=None):
 
 
 def kicked(cid, room, now=None):
-    now = time.time() if now is None else now
+    now = steady.s() if now is None else now
     room = rrc.canon(room)
     for k in _keys_of(cid):
         t = _kicked.get((k, room))
@@ -582,9 +583,9 @@ def _kick(key, label, cid, scope, by, reason, lang):
         return [i18n.t("mod_kick_room", lang)]
     if scope == rrc.DEFAULT_ROOM:
         return [i18n.t("mod_kick_main", lang)]
-    _kicked[(key, scope)] = time.time() + KICK_S
+    _kicked[(key, scope)] = steady.s() + KICK_S      # steady: the date jumps at Set (1.0.0-beta.110)
     if len(_kicked) > 200:
-        now = time.time()
+        now = steady.s()
         for k in [k for k, t in _kicked.items() if t <= now]:
             del _kicked[k]
     if cid is not None:
