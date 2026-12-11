@@ -1197,9 +1197,13 @@ class Transport:
             return False
         Transport._clock_step = 0
         Transport._clock_next_save = 0
-        Transport._announce_hold_until = saved + gap
         now = Transport.clock_unix()
         if now >= _TIME_FLOOR and now >= saved:
+            # No hold here (1.0.0-beta.110): the clock ran through the
+            # restart, so nothing sent before it is newer than now. It was
+            # set before this check, and held every announce, path answers
+            # included, up to about a minute after each Restart, update,
+            # safe-mode start or watchdog reset (measured: 45 s).
             Transport._clock_source = ("kept", "e" if was_estimate else "", now)
             Transport._clock_estimated = was_estimate
             if was_estimate:
@@ -1214,6 +1218,9 @@ class Transport:
         except Exception as e:
             log("Clock not restored: " + str(e), LOG_ERROR)
             return False
+        # Held only once the clock is back (a hold over a clock still at
+        # 2000 would last until the admin sets it).
+        Transport._announce_hold_until = saved + gap
         Transport._clock_estimated = True
         Transport._clock_source = ("estimate", "", saved)
         t = time.gmtime(saved - _EPOCH_OFFSET)

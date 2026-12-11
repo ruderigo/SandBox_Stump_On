@@ -4,6 +4,7 @@
 # once the beacon says it's a Stump -- still checked (signature, played once).
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
+import steady
 import time
 import rrc, rrc_mesh
 from urns import umsgpack
@@ -74,7 +75,7 @@ for i in range(20):
 check("from a few senders", len(rrc_mesh._lb_held) <= rrc_mesh.LB_HOLD_FROM, len(rrc_mesh._lb_held))
 rrc_mesh._lb_held.clear()
 rrc_mesh._lb_hold(H, b"old")
-rrc_mesh._lb_held[H][0] = (time.time() - rrc_mesh.LB_HOLD_S - 1, b"old")
+rrc_mesh._lb_held[H][0] = (steady.s() - rrc_mesh.LB_HOLD_S - 1, b"old")
 rrc_mesh._lb_hold("8a" * 16, b"new")
 check("too old: let go", H not in rrc_mesh._lb_held)
 

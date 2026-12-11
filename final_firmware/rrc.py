@@ -30,6 +30,7 @@
 
 import sys
 import time
+import steady              # durations and ages (1.0.0-beta.110)
 import i18n
 import plugins
 import guard
@@ -44,17 +45,14 @@ EPOCH_OFFSET = 946684800 if sys.platform == "esp32" else 0
 
 def _steady_ms():
     """A clock that only counts (1.0.0-beta.109): how long ago a line
-    arrived, whatever the Stump's date says or becomes."""
-    t = getattr(time, "ticks_ms", None)
-    if t is not None:
-        return t()
-    return int(time.monotonic() * 1000)
+    arrived, whatever the Stump's date says or becomes. steady.py since
+    1.0.0-beta.110: ticks_ms alone wrapped after 6.2 days of uptime, and
+    old lines and DMs then read as new."""
+    return steady.ms()
 
 
 def _age_s(t0):
-    d = getattr(time, "ticks_diff", None)
-    ms = d(_steady_ms(), t0) if d is not None else _steady_ms() - t0
-    return max(0, ms // 1000)
+    return max(0, (_steady_ms() - t0) // 1000)
 
 
 def unix_now():
@@ -329,7 +327,7 @@ def send_voice(client_id, to_nick, mode, audio):
     limit = VOICE_MAX_MS_OPUS if mode == OPUS_OGG else VOICE_MAX_MS_CODEC2
     if ms < VOICE_MIN_MS or ms > limit:
         return [i18n.t("voice_length", lang)]
-    now = time.time()
+    now = steady.s()
     recent = [t for t in _voice_sent.get(client_id, []) if now - t < 3600]
     if (recent and now - recent[-1] < VOICE_MIN_GAP) or len(recent) >= VOICE_PER_HOUR:
         _voice_sent[client_id] = recent
@@ -546,7 +544,7 @@ RENAME_S = 1800
 def note_rename(old, new):
     if not old or not new or old == new:
         return
-    now = time.time()
+    now = steady.s()
     _renames[:] = [r for r in _renames if now - r[0] < RENAME_S and r[1] != old][-31:]
     _renames.append((now, old, new))
 
@@ -554,7 +552,7 @@ def note_rename(old, new):
 def renames():
     """{old nick: new nick} for recent renames (chains followed: a -> b -> c
     gives a: c)."""
-    now = time.time()
+    now = steady.s()
     out = {}
     for t, old, new in _renames:
         if now - t < RENAME_S:
@@ -788,7 +786,7 @@ def _prune_users(now=None):
     grows: every phone that ever joined would be listed forever as
     present, which makes /names actively misleading."""
     if now is None:
-        now = time.time()
+        now = steady.s()
     stale = [cid for cid, u in _users.items() if now - u["last_seen"] > USER_TIMEOUT]
     for cid in stale:
         del _users[cid]
@@ -802,7 +800,7 @@ def _prune_users(now=None):
 
 def touch_user(client_id, nick=None, room=None):
     """Records that a client is present and active. Returns their state."""
-    now = time.time()
+    now = steady.s()
     u = _users.get(client_id)
     if u is None:
         u = {"nick": nick or default_nick(client_id),
@@ -896,7 +894,7 @@ def set_remote_names(stump_id, who, room, nicks):
             _remote_names.pop(min(_remote_names, key=lambda k: _remote_names[k]["at"]))
         e = _remote_names[stump_id] = {"who": who, "rooms": {}, "at": 0}
     _remote_seq[0] += 1
-    e["who"], e["at"], e["seq"] = who, time.time(), _remote_seq[0]
+    e["who"], e["at"], e["seq"] = who, steady.s(), _remote_seq[0]
     # Each one a nick, or (nick, identity): the identity (8 hex) lets this
     # Stump see it's someone who is here too, and not list them twice.
     e["rooms"][room] = [n if isinstance(n, tuple) else (n, None) for n in nicks if n][:60]
@@ -905,7 +903,7 @@ def set_remote_names(stump_id, who, room, nicks):
 def remote_names(room):
     """"nick@stump" for everyone the other Stumps say is in this room."""
     room = canon(room)
-    now = time.time()
+    now = steady.s()
     out, seen = [], set()
     # Newest first: someone on two other Stumps is listed once, where they
     # were heard last; someone who is here too, not at all (they're here).

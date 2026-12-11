@@ -38,6 +38,7 @@ me = LXMRouter(identity=Identity())
 me.register_delivery_identity(me.identity, display_name="LaBuche10")
 T = [1_000_000.0]                       # this test's clock
 rrc_mesh.time.time = lambda: T[0]
+rrc_mesh.steady.s = lambda: T[0]       # durations are on the steady clock (1.0.0-beta.110)
 
 
 def stump(h, name, http, emitted, heard=None):

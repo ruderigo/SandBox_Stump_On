@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0-beta.110
+**Stable fixes from the code review** (`steady.py`, `rrc_mesh.py`, `rrc.py`, `discovery.py`, `barkeep.py`, `guard.py`, `mods.py`, `keepalive.py`, `urns/transport.py`). Rodrigo, 10 Dec: the review's fixes before stable, in one beta (`claude/review-code-2026-12-10.md`).
+- **Durations on a steady clock, not the date** (`steady.py`, new). The date moves only when the admin presses Set or uses Override, but then it jumps: minutes after a power cut, 26 years on a new board. Everything timed on it saw that much time pass at once:
+  - After a jump of more than 5 minutes, every person on LoRa or an app left the rooms. After more than 30 minutes, sibling Stumps went quiet.
+  - A new board's first Set logged the admin out.
+  - A kick or a login lockout ended at once (and Override back would have stretched them).
+
+  Now presence, sibling quiet time, the rejoin of cut lines, admin sessions, login lockouts and kicks count on a clock that only counts. Timed mutes and bans are kept with their date, because they're saved across restarts.
+- **Line and DM ages no longer wrap after 6.2 days of uptime.** `ticks_ms` wraps there. The steady clock folds it into a running total, read every few seconds by the bridge's loop and the keepalive loop. A DM older than 72 hours could read as new, and an old line showed the wrong time, on a board up for more than 6.2 days.
+- **No lines dropped between Stumps.** To another Stump, the oldest 10 lines that wait go each pass, and its mark moves past those only; the rest go next pass. It sent the newest 10 and moved the mark past everything, so a burst (more than 10 lines in 5 s, or a pass skipped while the queue was full) lost the older lines. This applies to #wifi-mesh, #lora-mesh to a Stump, the LoRa broadcast, and rooms set `-wifi` or `-lora`. A Stump just found still gets only the last 5 lines of #wifi-mesh. A person joining still gets the newest only.
+- **#wifi-mesh carries plugin bots' lines,** as every other road does. It left every bot out, though beta.104 said it carries them, so a Bavard in #wifi-mesh never crossed.
+- **No announce hold after a restart without a power cut.** After a Restart, an update, a safe-mode start or a watchdog reset, the clock kept running, yet announces and path answers were held up to about a minute (measured: 45 s). The hold now applies only after a power cut, and only once the clock is back.
+- Test: `tests/mp/steady_clock.py` (fails on beta.109 on each point). Tests that timed durations with `time.time()` now use the steady clock.
+
 ## 1.0.0-beta.109
 **The Stump's time doesn't matter** (`urns/transport.py`, `urns/lxmf.py`, `urns/interfaces/chain.py`, `admin_web.py`, `barkeep.py`, `rrc.py`, `rrc_ui.py`). Rodrigo, 10 Dec: time is only as real as the admin says; anything else is an attack surface (spoofed clients, cloned Stumps with a hard-coded time, a domino of drift); "not making the time of the stump matter", shown only in Bavard or for debugging, with clients displaying times on their own clocks.
 - **A Stump takes its time from no one else.** Removed: the vote from announces and signed messages, visitors' devices as votes (beta.107), and time shared between chain siblings (beta.105). A `time_sync` section in an older config is ignored; an older sibling's time message is dropped quietly.

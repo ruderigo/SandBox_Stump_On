@@ -102,6 +102,7 @@ TESTS = [
     ("admin_clock", "assert", []),
     ("clock_floor", "assert", []),
     ("clock_source", "assert", []),
+    ("steady_clock", "assert", []),
     ("chain_time", "assert", []),
     ("gate", "assert", []),
     ("marcopolo_pack", "assert", MARCOPOLO),

@@ -5,6 +5,7 @@
 # an hour returns to the room it was in, not to #lora-mesh.
 import sys, time
 exec(open(sys.argv[1] + '/harness.py').read())
+import steady
 import rrc, rrc_mesh, i18n, mods
 FAIL = []
 
@@ -59,12 +60,12 @@ class Router:
         return m
 
 
-p["last_seen"] = time.time() - 290         # quiet for almost PEER_TIMEOUT
+p["last_seen"] = steady.s() - 290         # quiet for almost PEER_TIMEOUT
 rrc_mesh._send_item((Router(), bytes.fromhex(FF), "a line of #bavard", "#bavard"))
 check("a line pushed to it: its proof watched", SENT and SENT[-1].packet.receipt.cb is not None)
 SENT[-1].packet.receipt.cb(SENT[-1].packet.receipt)
-check("... its proof back: still here (its time refreshed)", time.time() - p["last_seen"] < 5, time.time() - p["last_seen"])
-rrc_mesh._prune_peers(time.time() + 200)
+check("... its proof back: still here (its time refreshed)", steady.s() - p["last_seen"] < 5, steady.s() - p["last_seen"])
+rrc_mesh._prune_peers(steady.s() + 200)
 check("... so not dropped 5 minutes after its last message", FF in rrc_mesh._peers)
 SENT.clear()
 rrc_mesh._send_item((Router(), bytes.fromhex("ab" * 16), "to someone not in a room", ""))
@@ -81,20 +82,20 @@ class AnnRouter:
         return "bob"
 
 
-p["last_seen"] = time.time() - 290
+p["last_seen"] = steady.s() - 290
 rrc_mesh.on_announce(AnnRouter(), bytes.fromhex(FF), b"\x91\xa3bob", None)
-check("its announce: still here", time.time() - p["last_seen"] < 5)
+check("its announce: still here", steady.s() - p["last_seen"] < 5)
 ST = "ef" * 16
 rrc_mesh._peers[ST] = {"nick": "Gearn", "room": rrc.MESH_ROOM, "home_room": rrc.MESH_ROOM, "stump": True,
-                       "last_seen": time.time() - 100, "last_sent_id": 0, "last_dm_id": 0}
+                       "last_seen": steady.s() - 100, "last_sent_id": 0, "last_dm_id": 0}
 rrc_mesh._still_here(ST)
-check("... (a Stump's presence is its beacon's business: untouched)", time.time() - rrc_mesh._peers[ST]["last_seen"] > 90)
+check("... (a Stump's presence is its beacon's business: untouched)", steady.s() - rrc_mesh._peers[ST]["last_seen"] > 90)
 del rrc_mesh._peers[ST]
 rrc_mesh._note_stump_beacon, rrc_mesh._is_person = real
 
 # -- gone quiet anyway: back to the room it was in ---------------------------------
-p["last_seen"] = time.time() - 400
-rrc_mesh._prune_peers(time.time())
+p["last_seen"] = steady.s() - 400
+rrc_mesh._prune_peers(steady.s())
 check("quiet past PEER_TIMEOUT (no proof, no announce): it leaves, as before", FF not in rrc_mesh._peers)
 check("... the room it was in remembered", rrc_mesh._was.get(FF, ("",))[0] == "bavard", rrc_mesh._was)
 back = rrc_mesh._get_peer(FF, "bob")
@@ -104,8 +105,8 @@ check("... and /part still takes it home, to #lora-mesh", rrc_mesh._handle(FF, b
 # Back before its name is heard again (beta.81): its join under the name
 # it had, so its app sees "✓ ~bob" and switches to that room.
 back["room"] = "bavard"
-back["last_seen"] = time.time() - 400
-rrc_mesh._prune_peers(time.time())
+back["last_seen"] = steady.s() - 400
+rrc_mesh._prune_peers(steady.s())
 rrc_mesh._reach.pop(FF, None)
 nameless = rrc_mesh._get_peer(FF, None)
 check("back with no name heard yet: its join in #bavard under the name it had (its app switches on it)",
@@ -114,8 +115,8 @@ check("back with no name heard yet: its join in #bavard under the name it had (i
 back = nameless
 
 back["room"] = "bavard"
-back["last_seen"] = time.time() - 400
-rrc_mesh._prune_peers(time.time())
+back["last_seen"] = steady.s() - 400
+rrc_mesh._prune_peers(steady.s())
 real_jr = mods.join_refusal
 mods.join_refusal = lambda h, room, lang: "banned from #bavard" if room == "bavard" else ""
 again = rrc_mesh._get_peer(FF, "bob")
@@ -123,14 +124,14 @@ mods.join_refusal = real_jr
 check("banned from it meanwhile: not put back there (#lora-mesh)", again["room"] == rrc.MESH_ROOM, again)
 
 again["room"] = "bavard"
-again["last_seen"] = time.time() - 400
-rrc_mesh._prune_peers(time.time())
-rrc_mesh._was[FF] = ("bavard", time.time() - rrc_mesh.BACK_S - 1)
+again["last_seen"] = steady.s() - 400
+rrc_mesh._prune_peers(steady.s())
+rrc_mesh._was[FF] = ("bavard", steady.s() - rrc_mesh.BACK_S - 1)
 late = rrc_mesh._get_peer(FF, "bob")
 check("back after more than an hour: #lora-mesh, as a newcomer", late["room"] == rrc.MESH_ROOM, late)
 
-late["last_seen"] = time.time() - 400
-rrc_mesh._prune_peers(time.time())
+late["last_seen"] = steady.s() - 400
+rrc_mesh._prune_peers(steady.s())
 check("quiet in #lora-mesh itself: nothing to remember", FF not in rrc_mesh._was)
 
 print("FAILURES", FAIL)

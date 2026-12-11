@@ -1157,13 +1157,13 @@ except ImportError:
 POST_MAX, POST_PER_S = BILLBOARD_POSTS_PER_MIN, 60
 SESSION_IDLE_S = 1800
 SESSION_MAX = 8
-_sessions = {}          # token -> last used (time.time())
+_sessions = {}          # token -> last used (steady.s(): the date jumps at Set, 1.0.0-beta.110)
 ADMIN_COOKIE = "stump_admin"
 
 
 def _new_session():
-    import os, time, ubinascii
-    now = time.time()
+    import os, ubinascii, steady
+    now = steady.s()
     for t in [t for t, seen in _sessions.items() if now - seen > SESSION_IDLE_S]:
         del _sessions[t]
     while len(_sessions) >= SESSION_MAX:
@@ -1174,10 +1174,10 @@ def _new_session():
 
 
 def _session_ok(tok):
-    import time
+    import steady
     if not tok or tok not in _sessions:
         return False
-    now = time.time()
+    now = steady.s()
     if now - _sessions[tok] > SESSION_IDLE_S:
         del _sessions[tok]
         return False
