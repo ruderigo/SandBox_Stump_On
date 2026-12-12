@@ -1,6 +1,8 @@
 # Changelog
 
 ## 1.0.0-beta.113
+**/names in a room set -wifi or -lora lists the other Stumps' people** (`rrc_mesh._room_names`; Rodrigo's bench, 12 Dec: "/names only render local stump users"). #wifi-mesh sent its names list to the chain, but a room people make didn't ("airtime"), so /names in #bavard showed only this Stump's people. Now a shared room's list goes to the chain's Stumps over Wi-Fi with its lines, when someone comes or goes and every 10 minutes, as #wifi-mesh's does. It never goes over the radio. Its people are DM contacts there too. Stumps from beta.62 on already read such a list, so only the sending Stump needs this beta. Test: `tests/mp/room_names.py` (fails on beta.112).
+
 **Flaky CI, then the fat** (code review, 10 Dec, items 8 and part of the clean-up). Nothing changes in how a Stump behaves.
 - **Tests that say why they failed.** The AutoInterface reference test, which caused 9 of the 16 failed CI jobs since 7 Dec, and the chain test, which failed now and then in the frozen job, now print what they saw when they fail:
   - **AutoInterface:** the reference app's AutoInterface state (which peers it found, its own echoes) and its log. In every failure, the app never found the Stump as a peer, and it takes data only from peers it found.
