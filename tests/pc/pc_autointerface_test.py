@@ -72,6 +72,13 @@ def role_ref(work):
     enabled = Yes
 """)
     RNS.Reticulum(configdir=cdir)
+    # Its own log, to a file, shown if the Stump isn't found (CI, 12 Dec).
+    try:
+        RNS.logfile = os.path.join(cdir, "rns.log")
+        RNS.logdest = RNS.LOG_FILE
+        RNS.loglevel = RNS.LOG_DEBUG
+    except Exception:
+        pass
 
     # Reticulum 1.6.1 stamps announces, and waits for the stamp before sending
     # one (16 s or more on CI): a cheap one here, so the test never hangs on it.
@@ -101,6 +108,26 @@ def role_ref(work):
             RNS.Transport.request_path(stump)
         time.sleep(1)
     check("found with no setup: a path to the Stump over AutoInterface", RNS.Transport.has_path(stump))
+    if not RNS.Transport.has_path(stump):
+        # What the reference app's AutoInterface saw: whether it ever found
+        # the Stump as a peer (it takes data only from peers it found), and
+        # its echoes of its own discovery.
+        for i in RNS.Transport.interfaces:
+            if type(i).__name__ != "AutoInterface":
+                continue
+            st = {}
+            for k in ("peers", "adopted_interfaces", "link_local_addresses", "multicast_echoes",
+                      "initial_echoes", "timed_out_interfaces", "online"):
+                st[k] = getattr(i, k, None)
+            st["spawned"] = list(getattr(i, "spawned_interfaces", {}) or {})
+            st["now"] = time.time()
+            print("ref AutoInterface:", st, flush=True)
+        try:
+            print(open(os.path.join(cdir, "rns.log")).read()[-6000:], flush=True)
+        except Exception as e:
+            print("no ref log:", e, flush=True)
+        print("FAILURES", FAIL, flush=True)
+        sys.exit(1)
     ident = RNS.Identity.recall(stump)
     dest = RNS.Destination(ident, RNS.Destination.OUT, RNS.Destination.SINGLE, "lxmf", "delivery")
     m = LXMF.LXMessage(dest, src, "hello over the local network", desired_method=LXMF.LXMessage.DIRECT)

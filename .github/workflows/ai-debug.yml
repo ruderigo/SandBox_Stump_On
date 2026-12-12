@@ -1,0 +1,26 @@
+name: AutoInterface debug (temporary, never merged)
+on:
+  push:
+    branches: [ci-debug-autointerface]
+jobs:
+  ai:
+    name: ai ${{ matrix.rns }} ${{ matrix.after }} ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        rns: ["1.5.5", "latest"]
+        after: ["alone", "after-nomadnet"]
+        n: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install pytest cryptography ${{ matrix.rns == '1.5.5' && 'rns==1.5.5 lxmf==1.2.0' || 'rns lxmf' }}
+      - if: matrix.after == 'after-nomadnet'
+        run: |
+          pip install pyserial cbor2 nomadnet "git+https://github.com/kc1awv/rrcd@f6d7e9d72bf83c70d7a9373ae8c5edaa052a7bf2"
+          python tests/pc/pc_nomadnet_test.py
+      - run: sudo "$(which python)" tests/pc/pc_autointerface_test.py
