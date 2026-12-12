@@ -202,12 +202,21 @@ if all(up(x) for x in ALL):
     names = lambda who: " ".join(json.loads(get(who, "/rrc/send", b"/names"))["replies"])
     for who in ALL:
         get(who, "/rrc/send", b"/join lora-mesh")
-    for who in ALL:
-        get(who, "/rrc/send", ("hello from " + who[2]).encode())
+    # A Stump sees what's said from when it comes in, nothing from before
+    # (1.0.0-beta.114): each one says hello until the others have met it.
+    heard = lambda who, other: any(m["body"] == "hello from " + other[2] for m in lora(who))
+    def all_heard():
+        return all(heard(w, o) for w in ALL for o in ALL if o is not w)
+    t0 = time.time()
+    while time.time() - t0 < 150 and not all_heard():
+        for who in ALL:
+            if not all(heard(o, who) for o in ALL if o is not who):
+                get(who, "/rrc/send", ("hello from " + who[2]).encode())
+        wait(all_heard, 15)
     for who in ALL:
         for other in ALL:
             if other is not who:
-                got = wait(lambda: any(m["body"] == "hello from " + other[2] for m in lora(who)), 150)
+                got = heard(who, other)
                 check("#lora-mesh on %s: %s's line" % (who[2], other[2]), got, [m["nick"] + ": " + m["body"] for m in lora(who)][-6:])
     def everyone(who, secs):
         others = [o[2] for o in ALL if o is not who]
