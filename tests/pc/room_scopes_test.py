@@ -145,6 +145,10 @@ barkeep.plugin_posts_reset()
 barkeep.plugin_post("bavard", "Bavard", "bavard", "Qu'est-ce donc? Qu'avez-vous?")
 rrc.post("bavard", barkeep.BOT_NAME, "a BarKeep answer", bot=True)
 out = flushed(LB)
+names = [o for o in out if o[1].startswith("[NAMES")]
+check("its names list, titled #bavard, over the chain (1.0.0-beta.113: /names there lists this Stump's people)",
+      names and names[0][0] == "#bavard" and names[0][1] == "[NAMES] rod" and names[0][2] is chain_if, names)
+out = [o for o in out if not o[1].startswith("[NAMES")]
 body = out[0][1] if out else ""
 check("its lines, titled #bavard, over the chain only", out and out[0][0] == "#bavard" and out[0][2] is chain_if, out)
 check("... a person's and a plugin bot's (tagged), not BarKeep's", "<rod> bonjour la chaîne" in body
