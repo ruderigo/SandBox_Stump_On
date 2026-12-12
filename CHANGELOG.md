@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0-beta.113
+**Flaky CI, then the fat** (code review, 10 Dec, items 8 and part of the clean-up). Nothing changes in how a Stump behaves.
+- **Tests that say why they failed.** The AutoInterface reference test, which caused 9 of the 16 failed CI jobs since 7 Dec, and the chain test, which failed now and then in the frozen job, now print what they saw when they fail:
+  - **AutoInterface:** the reference app's AutoInterface state (which peers it found, its own echoes) and its log. In every failure, the app never found the Stump as a peer, and it takes data only from peers it found.
+  - **Chain:** the test CAM's output and the computer Stump's log.
+
+  Forty extra runs of the AutoInterface test on GitHub all passed, so the cause isn't found yet; the next failure will show it.
+- **Dead code removed:** X25519 helpers left from before the combined ladder (`_point_add`, `_point_double`, `_const_time_swap`, `curve25519`, `curve25519_base`, `_fix_base_point`), `bz2dec._reverse_bits`, /admin's empty clock warning, and an unused import in `scripts/make_stamptab.py`. Kept on purpose: the Reticulum API that urns mirrors for plugins (`Transport.deregister_destination` and others), the vendored pure25519, and the micropython stubs for computers.
+- **Duplicated helpers kept once:** `hdlc_escape` (TCP and serial) and `ip_of` (chain, door, discovery) now live in `urns/interfaces`, and the SD-or-flash file rule (moderation, profiles) in `store.data_path`.
+- **Comments say what the code does now:** the clock's history (seven betas' worth in `urns/transport.py` and /admin) and a few others are cut down; the CHANGELOG keeps the history.
+
 ## 1.0.0-beta.112
 **Long lines of wide characters cut by bytes** (`rrc_mesh._radio_pieces`; code review, 10 Dec, item 5). A line too long for one packet is cut into pieces. The cut took half the room in characters, as if no character were over 2 bytes, so a line of emoji (4 bytes each) came out in pieces of up to 372 bytes, and CJK (3 bytes) in 285. With the room's title, that's over the 295 a packet holds, and such a piece sent on the chain was dropped. Now each piece is cut to the room it has in bytes, still at a space where there is one. Plain letters fill the room too: a 400-character line now goes in 3 pieces, not 5. Test: `tests/mp/wide_lines.py` (fails on beta.111).
 

@@ -132,24 +132,22 @@ class Transport:
     # from anyone else.
     CLOCK_FLOOR = 1735689600     # 2025-01-01 UTC: a clock set by hand before this is refused
     # A board's time is saved 10 s after boot (or after being set), then 30 s
-    # later, then every 60 s; each save says when the next one is due, and a
-    # restore starts that far ahead (1.0.0-beta.106; beta.103 saved every
-    # 300 s and added 300 s at every boot, so quick restarts stacked minutes).
+    # later, then every 60 s; each save says when the next one is due.
     CLOCK_SAVE_STEPS = (10, 30, 60)
     CLOCK_SAVE_SLACK = 5         # the save rides the 5 s table pass: it can be that late
     _clock_estimated = False     # started from the saved time after a power cut, not yet confirmed
-    CLOCK_CLOSE_S = 2            # within this, an estimate is the real time (1.0.0-beta.104)
+    CLOCK_CLOSE_S = 2            # within this, an estimate is the real time
     _clock_file = None
     _clock_step = 0              # which of CLOCK_SAVE_STEPS comes next
-    # After a power cut (1.0.0-beta.108): no announce until the clock passes
-    # this (Unix time): the latest an announce before the cut could carry.
+    # After a power cut: no announce until the clock passes this (Unix
+    # time), the latest an announce before the cut could carry.
     _announce_hold_until = 0
     _announce_after_hold = False
-    # Where this clock's time came from (1.0.0-beta.107, shown on /admin):
-    # (kind, detail, clock time it was set). Kinds (1.0.0-beta.109): "admin"
-    # (the admin's device), "typed" (Override), "estimate" (the saved time
-    # after a power cut), "kept" (ran through a restart; detail "e" if still
-    # the estimate). None: not set since boot, or a computer's own clock.
+    # Where this clock's time came from, shown on /admin: (kind, detail,
+    # clock time it was set). Kinds: "admin" (the admin's device), "typed"
+    # (Override), "estimate" (the saved time after a power cut), "kept" (ran
+    # through a restart; detail "e" if still the estimate). None: not set
+    # since boot, or a computer's own clock.
     _clock_source = None
     _clock_next_save = 0         # clock time the next save is due
     _announce_after_sync = False # set by _apply_clock; job_loop re-announces
@@ -1110,13 +1108,11 @@ class Transport:
 
     @staticmethod
     def take_device_time(unix_ts, detail="", source=("admin", "")):
-        """The admin's device's time, from /admin (1.0.0-beta.100). Since
-        1.0.0-beta.109 the only way a Stump's clock is set apart from
-        Override: it takes no time from the network, visitors or siblings
-        (Rodrigo, 10 Dec: the Stump's time doesn't matter; people see times
-        on their own clocks). Over an estimate (after a power cut, behind
-        since beta.108) it moves forward; within CLOCK_CLOSE_S the estimate
-        is simply confirmed."""
+        """The admin's device's time, from /admin: with Override, the only
+        way a Stump's clock is set. It takes no time from the network,
+        visitors or siblings (people see times on their own clocks). Over
+        an estimate (after a power cut, behind) it moves forward; within
+        CLOCK_CLOSE_S the estimate is simply confirmed."""
         if Transport._clock_estimated and abs(Transport.clock_unix() - int(unix_ts)) <= Transport.CLOCK_CLOSE_S:
             Transport._clock_estimated = False
             log("Clock: the admin's device agrees with the estimate", LOG_NOTICE)
@@ -1156,33 +1152,29 @@ class Transport:
 
     @staticmethod
     def restore_clock(path):
-        """Never back to 2000 (1.0.0-beta.103). A board has no battery for
-        its clock: after a power cut it starts at 2000, and its announces
-        look older than the ones it sent before -- neighbours ignore them.
-        At boot, before the path table is read, the clock starts from the
-        time last saved: behind the real time, never ahead (1.0.0-beta.108;
-        beta.106 added the gap that save named, beta.103 five minutes).
-        Announces are held until the clock passes saved + gap, the latest an
-        announce before the cut could carry (announce_held). Marked as an
-        estimate ("~" in lines, "estimated" on /admin) until the real time.
-        A restart without a power cut keeps the clock running; it stays an
-        estimate if it was one (1.0.0-beta.106: the mark wasn't saved, so a
-        restart turned an estimate into "the real time", and since beta.105
-        it was even shared with chain siblings). True when restored."""
+        """Never back to 2000. A board has no battery for its clock: after a
+        power cut it would start at 2000, and its announces would look older
+        than the ones it sent before -- neighbours ignore those. At boot,
+        before the path table is read, the clock starts from the time last
+        saved: behind the real time, never ahead. Announces are held until
+        the clock passes saved + gap, the latest an announce before the cut
+        could carry (announce_held). Marked as an estimate ("~" in lines,
+        "estimated" on /admin) until the admin sets it. A restart without a
+        power cut keeps the clock running, and its mark. True when
+        restored."""
         Transport._clock_file = path
         if not Transport.clock_settable():
             return False
-        # A board's clock is "~" until the admin sets it (1.0.0-beta.109,
-        # Rodrigo: "keep tilde until we have set the time from an admin"),
-        # whatever its date says -- even with nothing saved yet.
+        # A board's clock is "~" until the admin sets it, whatever its date
+        # says -- even with nothing saved yet.
         Transport._clock_estimated = True
         try:
             with open(path) as f:
                 parts = f.read().split()
             saved = int(parts[0])
-            gap = int(parts[1]) if len(parts) > 1 else 300      # a beta.103 to beta.105 file: saved every 300 s
-            # Only "a" (set by the admin, 1.0.0-beta.109) is the real time:
-            # "k" from beta.106 to beta.108 may have come from a vote.
+            gap = int(parts[1]) if len(parts) > 1 else 300      # an older file: saved every 300 s
+            # Only "a" (set by the admin) is the real time; "e", or an older
+            # "k" that may have come from a network vote, is an estimate.
             was_estimate = not (len(parts) > 2 and parts[2] == "a")
         except (OSError, ValueError, IndexError):
             return False
@@ -1192,19 +1184,14 @@ class Transport:
         Transport._clock_next_save = 0
         now = Transport.clock_unix()
         if now >= _TIME_FLOOR and now >= saved:
-            # No hold here (1.0.0-beta.110): the clock ran through the
-            # restart, so nothing sent before it is newer than now. It was
-            # set before this check, and held every announce, path answers
-            # included, up to about a minute after each Restart, update,
-            # safe-mode start or watchdog reset (measured: 45 s).
+            # No hold: the clock ran through the restart, so nothing sent
+            # before it is newer than now.
             Transport._clock_source = ("kept", "e" if was_estimate else "", now)
             Transport._clock_estimated = was_estimate
             if was_estimate:
                 log("Clock kept through the restart; still \"~\" until the admin sets it", LOG_NOTICE)
             return False
-        # Back at the saved time, behind the real time, never ahead
-        # (1.0.0-beta.108, Rodrigo: "being behind or not updated" rather than
-        # "fake time"; beta.103 to beta.107 added the gap to the clock).
+        # Back at the saved time: behind the real time, never ahead.
         try:
             if not Transport._rtc_set(saved):
                 return False

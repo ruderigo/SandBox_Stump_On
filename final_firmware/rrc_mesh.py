@@ -2054,9 +2054,7 @@ def _flush_to_peer(router, dest_hash_hex, peer):
             continue
         if stump:
             # To another Stump: this Stump's people and plugin bots, no
-            # notices, as every other road does (_shared_lines). It left
-            # every bot out here, so a Bavard in #wifi-mesh never crossed,
-            # though beta.104 said #wifi-mesh carries them (1.0.0-beta.110).
+            # notices, as every other road does (_shared_lines).
             lines.extend(_shared_lines([m]))
             continue
         if m["kind"] == "system":
@@ -2972,11 +2970,10 @@ def _gc_ms(ms):
 
 
 # Sends per pass of the loop, and a pause between them: each one signs
-# and encrypts without letting anything else run, so a burst of them held
-# the pages and the portal (1.0.0-beta.58). What's left goes next pass, 5 s
-# later; a peer's lines aren't even gathered while QUEUE_HIGH wait (its
-# marks don't move, nothing is lost -- true for Stumps since 1.0.0-beta.110,
-# POLL_LIMIT).
+# and encrypts without letting anything else run, so a burst of them would
+# hold the pages and the portal. What's left goes next pass, 5 s later; a
+# peer's lines aren't even gathered while QUEUE_HIGH wait (its marks don't
+# move: for a Stump nothing is lost, POLL_LIMIT).
 SENDS_PER_PASS = 8
 SEND_GAP_S = 0.03
 QUEUE_HIGH = 16

@@ -30,6 +30,7 @@
 
 import time
 from .udp import UDPInterface, _resolve_addr
+from . import ip_of
 from ..log import log, LOG_NOTICE, LOG_WARNING, LOG_DEBUG
 
 HELLO_MAGIC = b"STUMPCHAIN1"
@@ -38,17 +39,6 @@ UNANSWERED_HELLOS = 4  # ... and says so after this many go unanswered (about a 
 PEER_TTL_S = 75       # a child whose last good hello is older than this is dropped
 REFUSED_KEEP_S = 600  # refused hellos are remembered this long (for /chain.json)
 REFUSED_MAX = 16
-
-
-def _ip_of(addr):
-    """The sender's address as text: a tuple on the ESP32, a raw sockaddr
-    (family, port, 4 address bytes) on the Unix port the tests run on."""
-    if isinstance(addr, tuple):
-        return addr[0]
-    try:
-        return "%d.%d.%d.%d" % tuple(addr[4:8])
-    except Exception:
-        return None
 
 
 def _link_event():
@@ -103,7 +93,7 @@ class ChainUplinkInterface(UDPInterface):
 
     def accept(self, data, addr):
         # Only the parent, whose address we send to, talks on this link.
-        if _ip_of(addr) != self.forward_ip:
+        if ip_of(addr) != self.forward_ip:
             return False
         if data[:len(HELLO_MAGIC)] == HELLO_MAGIC:
             tail = bytes(data[len(HELLO_MAGIC):])
@@ -215,7 +205,7 @@ class ChainHubInterface(UDPInterface):
         return self.peers[ip]
 
     def accept(self, data, addr):
-        ip = _ip_of(addr)
+        ip = ip_of(addr)
         if data[:len(HELLO_MAGIC)] == HELLO_MAGIC:
             if ip is None:
                 return False

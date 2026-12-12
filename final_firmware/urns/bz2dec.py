@@ -74,18 +74,6 @@ class _Bitfield:
             self.readbits(skip)
 
 
-def _reverse_bits(v, n):
-    a = 1
-    b = 1 << (n - 1)
-    z = 0
-    for i in range(n - 1, -1, -2):
-        z |= (v >> i) & a
-        z |= (v << i) & b
-        a <<= 1
-        b >>= 1
-    return z
-
-
 class _HL:
     __slots__ = ('code', 'bits', 'symbol')
 

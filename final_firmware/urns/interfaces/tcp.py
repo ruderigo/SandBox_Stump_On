@@ -3,7 +3,7 @@
 
 import time
 import socket
-from . import Interface
+from . import Interface, hdlc_escape
 from ..log import log, LOG_VERBOSE, LOG_DEBUG, LOG_ERROR, LOG_NOTICE
 
 # HDLC framing constants (inlined to keep module self-contained)
@@ -16,21 +16,6 @@ _FLAG_BYTES = b"\x7e"
 # Millisecond monotonic clock: MicroPython ticks_ms, host-CPython fallback.
 _ticks_ms = getattr(time, "ticks_ms", None) or (lambda: int(time.time() * 1000))
 _ticks_diff = getattr(time, "ticks_diff", None) or (lambda a, b: a - b)
-
-
-def hdlc_escape(data):
-    """Escape FLAG and ESC bytes in data"""
-    out = bytearray()
-    for b in data:
-        if b == FLAG:
-            out.append(ESC)
-            out.append(FLAG ^ ESC_MASK)
-        elif b == ESC:
-            out.append(ESC)
-            out.append(ESC ^ ESC_MASK)
-        else:
-            out.append(b)
-    return bytes(out)
 
 
 class TCPClientInterface(Interface):
