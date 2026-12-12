@@ -25,8 +25,7 @@ _ticks_ms = getattr(time, "ticks_ms", None) or (lambda: int(time.time() * 1000))
 _ticks_diff = getattr(time, "ticks_diff", None) or (lambda a, b: a - b)
 # Single sanity floor: a clock/timestamp at/above this is considered "real".
 # Below it, the source (or our own clock) is still unset. This also keeps the
-# 2000-epoch conversion non-negative. The upper bound is handled by requiring
-# corroboration from multiple nodes rather than a hardcoded max.
+# 2000-epoch conversion non-negative.
 _TIME_FLOOR = 1704067200       # 2024-01-01 UTC
 
 # Path requests (wire-compatible with reference RNS). A leaf cannot relay, but it
@@ -128,12 +127,9 @@ class Transport:
 
     transport_enabled = False
 
-    # Time sync (for nodes with no RTC/NTP, e.g. pure-LoRa). Set from config
-    # in Reticulum.setup_interfaces(). trusted set holds lowercase hex LXMF
-    # delivery hashes. With trusted nodes set, one matching source is enough
-    # (authority mode). With no trusted nodes, require min_sources distinct
-    # peers whose clock offsets agree within tolerance (corroboration mode).
-    _clock_synced = False
+    # The clock (1.0.0-beta.109): it only counts forward, and becomes the
+    # real time only when the admin sets it from /admin. It takes no time
+    # from anyone else.
     CLOCK_FLOOR = 1735689600     # 2025-01-01 UTC: a clock set by hand before this is refused
     # A board's time is saved 10 s after boot (or after being set), then 30 s
     # later, then every 60 s; each save says when the next one is due, and a
@@ -142,7 +138,6 @@ class Transport:
     CLOCK_SAVE_STEPS = (10, 30, 60)
     CLOCK_SAVE_SLACK = 5         # the save rides the 5 s table pass: it can be that late
     _clock_estimated = False     # started from the saved time after a power cut, not yet confirmed
-    _clock_ahead_s = 0           # (unused since 1.0.0-beta.106: the real time replaces an estimate)
     CLOCK_CLOSE_S = 2            # within this, an estimate is the real time (1.0.0-beta.104)
     _clock_file = None
     _clock_step = 0              # which of CLOCK_SAVE_STEPS comes next
@@ -157,7 +152,6 @@ class Transport:
     # the estimate). None: not set since boot, or a computer's own clock.
     _clock_source = None
     _clock_next_save = 0         # clock time the next save is due
-    _time_votes = {}             # source_hex -> clock offset (peer_unix - our_unix)
     _announce_after_sync = False # set by _apply_clock; job_loop re-announces
 
     _jobs_running = False
@@ -1125,7 +1119,6 @@ class Transport:
         is simply confirmed."""
         if Transport._clock_estimated and abs(Transport.clock_unix() - int(unix_ts)) <= Transport.CLOCK_CLOSE_S:
             Transport._clock_estimated = False
-            Transport._clock_synced = True
             log("Clock: the admin's device agrees with the estimate", LOG_NOTICE)
             Transport._clock_from(source)
             Transport._clock_saved_fresh()
@@ -1299,9 +1292,9 @@ class Transport:
     @staticmethod
     def set_clock(unix_ts, detail="", source=("typed", "")):
         """The clock set by hand from /admin (1.0.0-beta.100): the admin's
-        device, or a time typed in. Same path as the network's time sync
-        (_apply_clock: tables re-based, a fresh announce), set or not
-        before, so a wrong clock can be corrected. Refused before 2025 and
+        device, or a time typed in, through _apply_clock (tables re-based, a
+        fresh announce), set or not before, so a wrong clock can be
+        corrected. Refused before 2025 and
         on a computer. True when set."""
         try:
             unix_ts = int(unix_ts)
@@ -1311,7 +1304,6 @@ class Transport:
             return False
         if Transport._apply_clock(unix_ts, detail):
             Transport._clock_estimated = False
-            Transport._clock_ahead_s = 0
             Transport._clock_from(source)
             Transport._clock_saved_fresh()
             return True
@@ -1324,9 +1316,7 @@ class Transport:
             if not Transport._rtc_set(unix_ts):
                 return False
             t = time.gmtime(unix_ts - _EPOCH_OFFSET)
-            Transport._clock_synced = True
             Transport._clock_estimated = False
-            Transport._time_votes = {}
             # Re-base every table stamp taken with the pre-sync clock. The RTC
             # just jumped forward ~26 years; without this, a path entry born
             # seconds ago has an expiry ~26 years in the past and the next

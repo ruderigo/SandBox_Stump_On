@@ -41,7 +41,7 @@ try:
 except ImportError:
     import asyncio
 
-VERSION = "1.6"
+VERSION = "1.6.1"
 # What it answers a private message with (Stump 1.0.0-beta.111): the Stump
 # says it's a bot, not a person, and adds this.
 ABOUT = {
@@ -175,8 +175,8 @@ def _synced():
 
 
 def _stamp():
-    """2026-11-09 05:12:03.417Z (UTC; "~" in front while the node's clock
-    hasn't been set by the network yet)."""
+    """2026-11-09 05:12:03.417Z (UTC; "~" in front until the Stump's admin
+    has set its clock: Stump 1.0.0-beta.109)."""
     try:
         ns = time.time_ns()
         s, ms = ns // 1000000000, (ns // 1000000) % 1000

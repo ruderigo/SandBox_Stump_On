@@ -13,7 +13,8 @@ swings from near-instant to a minute and a half of silence:
 ```
 
 Date and time in UTC, to the millisecond (a `~` in front means the
-node's clock hasn't been set by the network yet), the line's number, and
+Stump's admin hasn't set its clock: the Stump's own time is only a
+readout, and people see times on their own devices), the line's number, and
 16 digits that are a scramble of that number: never the same twice for
 this bot, and no lexicon or table to carry.
 
@@ -34,7 +35,7 @@ Each posts its own lines in its room on its own Stump. Like
 two people talking (1.4): there's no private link between them; a bot's
 turn comes when its partner's line arrives in its room, through the
 Stumps' own roads, as anyone's line would. The room has to reach the
-other Stump (`/setchan bavard -wifi` or `-lora`). The twelve plays of the collection
+other Stump (`/setchan <password> #bavard -wifi` or `-lora`). The twelve plays of the collection
 come round in a loop, so a duet doesn't run out: a simulated 72 hours at
 the default pace played about 21,000 répliques, the collection twice
 over, with the bots' memory flat.

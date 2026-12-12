@@ -45,6 +45,24 @@ rest reach the LoRa mesh through the chain.
   secret, and a Stump only sends to, and accepts from, those that have.
   Visitors on the Wi-Fi can't join it. Use the same secret on every
   Stump.
+- **Rooms people create** reach the chain only if the Stump's admin sets
+  them to (`/setchan <password> #room -wifi`, or `-lora`), and then they
+  travel exactly the road of `#wifi-mesh` (or `#lora-mesh`)
+  (1.0.0-beta.99). A room left `-local` stays on its Stump.
+- **Lines between Stumps go one packet at a time.** A line longer than
+  one packet is cut into pieces, between words, and a Stump from
+  1.0.0-beta.101 puts them back together into one line before showing it
+  (a piece that never comes shows as "…" after a minute). The oldest
+  lines waiting go first, a few each pass, so a burst isn't lost
+  (1.0.0-beta.110). A Stump just found gets the last 5 lines of a room,
+  not its history.
+- **Closed Stumps keep the gate on the chain too** (1.0.0-beta.94): the
+  chain secret lets a Stump onto the chain, not past the gate. A Stump
+  set *closed* takes messages only from Stumps (and people) it knows
+  from a stamped announce, as anywhere else (`docs/REFERENCE.md`,
+  *Reticulum 1.6 stamps*). A Stump stamps its own announces (a board's
+  stamps are made at flashing since 1.0.0-beta.95), so two Stumps pass
+  each other's gate.
 
 ## Big transfers stay off LoRa
 

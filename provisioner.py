@@ -357,7 +357,7 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 #   [print(f'    {str(f.relative_to(\"final_firmware\"))!r}: {hashlib.sha256(f.read_bytes()).hexdigest()[:16]!r},')
 #    for f in sorted(Path('final_firmware').rglob('*')) if f.is_file()]"
 EXPECTED_FILE_HASHES = {
-    "admin_web.py": "85cae1e3aa2f314c",
+    "admin_web.py": "42ba91388efc1d14",
     "announcer.py": "555c52b729947a67",
     "barkeep.py": "4991fd941e4f7814",
     "billboard.py": "73e95795f9430ea5",
@@ -368,7 +368,7 @@ EXPECTED_FILE_HASHES = {
     "conn.py": "b17cf4fb4f80fbbf",
     "discovery.py": "38b00cc476cfb467",
     "docs/ARBORIST.md": "e74851e28c49612f",
-    "docs/CHAIN.md": "ef67046589363f45",
+    "docs/CHAIN.md": "fefdcc30a9f7f60f",
     "docs/CLIENT_QUICKSTART.md": "07da3ec835779eaa",
     "docs/COMMANDS.md": "db4e97f67afc3f96",
     "docs/ENGINEERING_NOTES.md": "fd0a74b25e799a26",
@@ -380,7 +380,7 @@ EXPECTED_FILE_HASHES = {
     "docs/PC.md": "6eeab0ec0b625de8",
     "docs/PI.md": "9e9711862e13f9d7",
     "docs/PLUGINS.md": "27c4a1c9ff31a5a2",
-    "example_node.py": "c6c7a7b8f9650faf",
+    "example_node.py": "42ac54e254ae3735",
     "features.py": "81e8af361c64a911",
     "fserv.py": "06b87b1d6fb95eb4",
     "fservbot/plugin.json": "12b3c544160411e3",
@@ -404,7 +404,7 @@ EXPECTED_FILE_HASHES = {
     "radio.py": "58d21d11c83e1807",
     "rooms.py": "7b0188b528a9084d",
     "rrc.py": "7f3fe793aac1b6aa",
-    "rrc_mesh.py": "08b936ee66b06189",
+    "rrc_mesh.py": "bea4116356f30c70",
     "rrc_ui.py": "3ad3424261fc24be",
     "settings.py": "32438f0730040da7",
     "steady.py": "e6f40196d9b7b8e5",
@@ -592,7 +592,7 @@ EXPECTED_FILE_HASHES = {
     "urns/reticulum.py": "6b9cc9a56dcde137",
     "urns/stamps.py": "1554cdbcc564bf29",
     "urns/stamptab.py": "dd4a02eaed6236c4",
-    "urns/transport.py": "9303e9c1fbfd8341",
+    "urns/transport.py": "a249f8dc2b599c20",
     "urns/umsgpack.py": "b1616a439fa0e915",
     "urns/ztext.py": "edd3ba543a9e3b1b",
     "web/codec2.js": "2caf391c54505c61",
@@ -7740,8 +7740,7 @@ def _pc_config_block(profile):
            "PC_STORAGE_MB = %d%s# the \"card\": the sd/ folder (shared files fill it to 75%%)\n"
            % (int(profile.get("pc_storage_mb") or PC_STORAGE_DEFAULT_MB),
               " " * max(1, 8 - len(str(int(profile.get("pc_storage_mb") or PC_STORAGE_DEFAULT_MB))))),
-           "PC_HOTSPOT_NAME = %r\n" % profile.get("pc_hotspot_name", ""),
-           "CONFIG['time_sync'] = {'enabled': False}   # the computer keeps its own time\n"]
+           "PC_HOTSPOT_NAME = %r\n" % profile.get("pc_hotspot_name", "")]
     chain = profile.get("chain") or {}
     if chain.get("parent_ip"):
         out.append("PC_CHAIN_PARENT_IP = %r   # the Stump this one joins\n" % chain["parent_ip"])

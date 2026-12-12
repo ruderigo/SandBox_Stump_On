@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-beta.112
+**Long lines of wide characters cut by bytes** (`rrc_mesh._radio_pieces`; code review, 10 Dec, item 5). A line too long for one packet is cut into pieces. The cut took half the room in characters, as if no character were over 2 bytes, so a line of emoji (4 bytes each) came out in pieces of up to 372 bytes, and CJK (3 bytes) in 285. With the room's title, that's over the 295 a packet holds, and such a piece sent on the chain was dropped. Now each piece is cut to the room it has in bytes, still at a space where there is one. Plain letters fill the room too: a 400-character line now goes in 3 pieces, not 5. Test: `tests/mp/wide_lines.py` (fails on beta.111).
+
+**Leftovers cleaned up** (code review, 10 Dec, item 6 and part of 7; Rodrigo: "clean up after ourselves first"). Nothing changes in how a Stump behaves.
+- **The removed time sync, gone from the code** (`urns/transport.py`): its comment blocks, `_clock_synced`, `_time_votes`, `_clock_ahead_s`, and the "network's time sync" wording in `set_clock` and in /admin's clock section. A computer Stump's config no longer gets `CONFIG['time_sync']` from the Provisioner (ignored since beta.109).
+- **Bavard 1.6.1:** its "~" is now explained as "the admin hasn't set the Stump's clock", not "the network hasn't". Its README gives the real command, `/setchan <password> #bavard -wifi`. Its `plugin.json` said 1.5 while the pack was 1.6; both now say 1.6.1. Re-hashed.
+- **CHAIN.md** caught up with a month of betas: rooms people create and their reach (beta.99), lines cut into one-packet pieces and put back together (beta.101), the oldest lines first (beta.110), and the gate, which applies on the chain too (beta.94).
+
 ## 1.0.0-beta.111
 **A DM to a bot: one answer, from the bot, and never the same DM twice** (`rrc_mesh.py`, `rrc.py`, `plugins.py`, `i18n.py`; Bavard 1.6). From the FireFly team's memo of 11 Dec (`claude/memo-bavard-dm-bounce.md`, answered in `claude/answer-bavard-dm-bounce.md`). A phone left in a pocket got `⊖ Bavard-jg5d` from qwerty every 10 minutes, for one DM it had sent once.
 - **A contact made again keeps its place in its DM box.** LaBuche made the bot a DM contact from its room lines, then dropped it at each of qwerty's names lists (bots aren't on them) and made it again at its next line. Each time, the contact's DM box started from 0, so the one DM went to qwerty again, and qwerty bounced it again. Now how far each contact's box has gone is kept when it's dropped (`_remote_sent`).

@@ -104,6 +104,7 @@ TESTS = [
     ("clock_source", "assert", []),
     ("steady_clock", "assert", []),
     ("bot_dm", "assert", []),
+    ("wide_lines", "assert", []),
     ("chain_time", "assert", []),
     ("gate", "assert", []),
     ("marcopolo_pack", "assert", MARCOPOLO),

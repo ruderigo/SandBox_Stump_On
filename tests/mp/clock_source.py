@@ -58,7 +58,6 @@ def fresh(saved=None, now=946684800 + 60):
     FakeTime.now = now
     del rtc[:]
     Transport._clock_estimated = False
-    Transport._clock_synced = False
     Transport._clock_source = None
     Transport._clock_step = 0
     Transport._clock_next_save = 0
