@@ -1320,10 +1320,10 @@ def _ago(s, lang):
 
 
 # ── The clock (1.0.0-beta.100) ────────────────────────────────────────
-# A board has no clock battery that keeps the time through a power cut
-# (2000-01-01 at every start), and the network's time sync needs two nodes
-# with a real clock that agree. The admin sets it here: from the device
-# /admin is open on, or typed in. A computer keeps its own time.
+# A board has no clock battery: after a power cut its clock carries on from
+# the time it last saved, behind. Only the admin makes it the real time,
+# here, by pressing Set (the device /admin is open on) or typing it in
+# (1.0.0-beta.109). A computer keeps its own time.
 
 _CLOCK_JS = """(function(){
 var d=document.getElementById('clk-dev');function p(n){return(n<10?'0':'')+n;}

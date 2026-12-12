@@ -66,8 +66,6 @@ def fresh(saved=None, now=946684800 + 60):
     FakeTime.now = now
     del rtc[:]
     Transport._clock_estimated = False
-    Transport._clock_synced = False
-    Transport._time_votes = {}
     Transport._clock_step = 0
     Transport._clock_next_save = 0
     Transport._announce_hold_until = 0
@@ -91,7 +89,7 @@ ok = Transport.restore_clock(PATH)
 check("after a power cut: the clock comes back at the saved time exactly, behind, never ahead (beta.103 to beta.107 added a margin)",
       ok and rtc == [DEC8] and Transport.clock_unix() == DEC8, (ok, rtc))
 check("... marked as an estimate: shows a date, not known as the real time",
-      Transport._clock_estimated and Transport.clock_set() and not Transport.clock_known() and not Transport._clock_synced)
+      Transport._clock_estimated and Transport.clock_set() and not Transport.clock_known())
 check("... announces held until the clock passes saved + 65 s", Transport.announce_held() and Transport._announce_hold_until == DEC8 + 65)
 FakeTime.now = DEC8 + 10
 Transport.save_clock()

@@ -1,8 +1,7 @@
 # /admin's clock (1.0.0-beta.100): a board has no battery to keep the time
-# through a power cut (2000 at every start), and the network's time sync
-# needs two nodes with a real clock that agree -- on Rodrigo's bench there
-# was one, so both Stumps stayed in 2000. The admin sets it: from the
-# device /admin is open on, or typed in. Refused before 2025, and on a
+# through a power cut. The admin sets it (since 1.0.0-beta.109 the only
+# way it becomes the real time): from the device /admin is open on, or
+# typed in. Refused before 2025, and on a
 # computer (it keeps its own time).
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
