@@ -171,24 +171,27 @@ check("a LoRa phone's message is still a person's", not rrc.is_stump(plain.hex()
 
 # The radio blinked offline: every path through it is gone, and the other
 # Stump would drop out until it spoke first. With the radio back and its
-# keys known, it stays a #lora-mesh destination; lines written while it
-# was missing still go (recent ones).
+# keys known, it stays a #lora-mesh destination. What was said while it
+# was missing doesn't go (no catch-up, 1.0.0-beta.114); what's said once
+# it's back does.
 oh = other.hash.hex()
 rrc.mark_stump(oh)
 rrc_mesh._peers.pop(oh, None)
 Transport.path_table.pop(other.hash, None)
 radio_if.online = True
 rrc.touch_user("127.0.0.1", nick="rod", room=rrc.MESH_ROOM)
-rrc.post(rrc.MESH_ROOM, "rod", "written while it was away")
+rrc.post(rrc.MESH_ROOM, "rod", "said while it was away")
 rrc_mesh._take_in_chain_stumps(me)
 p = rrc_mesh._peers.get(oh)
 check("no path, radio online, keys known: still a Stump to send to", p is not None and p.get("stump"), p)
+rrc.post(rrc.MESH_ROOM, "rod", "written while it was away")
 del rrc_mesh._send_queue[:]
 radio_if.sent.clear()
 rrc_mesh._flush_to_peer(me, oh, p)
 q = list(rrc_mesh._send_queue)
-check("... the line written while it was away goes, over the radio", any("written while it was away" in i[2]
+check("... a line written once it's back goes, over the radio", any("written while it was away" in i[2]
       and len(i) == 6 and i[5] is radio_if for i in q), q)
+check("... but not what was said while it was away (no catch-up)", not any("said while it was away" in i[2] for i in q), q)
 del rrc_mesh._send_queue[:]
 rrc_mesh._flush_to_peer(me, oh, p)
 check("... once", not any("written while it was away" in i[2] for i in rrc_mesh._send_queue), rrc_mesh._send_queue)
