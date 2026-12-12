@@ -44,10 +44,9 @@ EPOCH_OFFSET = 946684800 if sys.platform == "esp32" else 0
 
 
 def _steady_ms():
-    """A clock that only counts (1.0.0-beta.109): how long ago a line
-    arrived, whatever the Stump's date says or becomes. steady.py since
-    1.0.0-beta.110: ticks_ms alone wrapped after 6.2 days of uptime, and
-    old lines and DMs then read as new."""
+    """A clock that only counts (steady.py): how long ago a line arrived,
+    whatever the Stump's date says or becomes, and past 6.2 days of
+    uptime, where ticks_ms alone wraps."""
     return steady.ms()
 
 

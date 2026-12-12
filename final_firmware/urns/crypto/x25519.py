@@ -19,31 +19,6 @@ _a24 = (_A - 2) >> 2  # = 121665 per RFC 7748
 _gc_mask = 7
 
 
-def _point_add(point_n, point_m, point_diff):
-    (xn, zn) = point_n
-    (xm, zm) = point_m
-    (x_diff, z_diff) = point_diff
-    x = (z_diff << 2) * (xm * xn - zm * zn) ** 2
-    z = (x_diff << 2) * (xm * zn - zm * xn) ** 2
-    return x % P, z % P
-
-
-def _point_double(point_n):
-    (xn, zn) = point_n
-    xn2 = xn ** 2
-    zn2 = zn ** 2
-    x = (xn2 - zn2) ** 2
-    xzn = xn * zn
-    z = 4 * xzn * (xn2 + _A * xzn + zn2)
-    return x % P, z % P
-
-
-def _const_time_swap(a, b, swap):
-    index = int(swap) * 2
-    temp = (a, b, b, a)
-    return temp[index:index + 2]
-
-
 @native
 def _raw_curve25519(base, n):
     """RFC 7748 Montgomery ladder with combined double-and-add.
@@ -111,22 +86,6 @@ def _fix_secret(n):
     n &= ~(128 << 8 * 31)
     n |= 64 << 8 * 31
     return n
-
-
-def _fix_base_point(n):
-    n &= ~(2**255)
-    return n
-
-
-def curve25519(base_point_raw, secret_raw):
-    base_point = _fix_base_point(_unpack_number(base_point_raw))
-    secret = _fix_secret(_unpack_number(secret_raw))
-    return _pack_number(_raw_curve25519(base_point, secret))
-
-
-def curve25519_base(secret_raw):
-    secret = _fix_secret(_unpack_number(secret_raw))
-    return _pack_number(_raw_curve25519(9, secret))
 
 
 # Native module set by crypto/__init__.py after ed25519 loads it

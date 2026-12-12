@@ -2,7 +2,7 @@
 # HDLC-framed serial communication, wire-compatible with RNS SerialInterface
 
 import time
-from . import Interface
+from . import Interface, hdlc_escape
 from ..log import log, LOG_VERBOSE, LOG_ERROR, LOG_NOTICE
 
 
@@ -10,21 +10,6 @@ from ..log import log, LOG_VERBOSE, LOG_ERROR, LOG_NOTICE
 FLAG     = 0x7E
 ESC      = 0x7D
 ESC_MASK = 0x20
-
-
-def hdlc_escape(data):
-    """Escape FLAG and ESC bytes in data"""
-    out = bytearray()
-    for b in data:
-        if b == FLAG:
-            out.append(ESC)
-            out.append(FLAG ^ ESC_MASK)
-        elif b == ESC:
-            out.append(ESC)
-            out.append(ESC ^ ESC_MASK)
-        else:
-            out.append(b)
-    return bytes(out)
 
 
 class SerialInterface(Interface):

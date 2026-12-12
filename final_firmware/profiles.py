@@ -58,13 +58,8 @@ def _rand_hex(n):
 def _file():
     if _path:
         return _path
-    try:
-        import fserv
-        if fserv.sd_ok:
-            return fserv.SD_MOUNT + "/" + FILE_NAME
-    except Exception:
-        pass
-    return "/" + FILE_NAME
+    import store
+    return store.data_path(FILE_NAME)
 
 
 def _load():

@@ -2054,9 +2054,7 @@ def _flush_to_peer(router, dest_hash_hex, peer):
             continue
         if stump:
             # To another Stump: this Stump's people and plugin bots, no
-            # notices, as every other road does (_shared_lines). It left
-            # every bot out here, so a Bavard in #wifi-mesh never crossed,
-            # though beta.104 said #wifi-mesh carries them (1.0.0-beta.110).
+            # notices, as every other road does (_shared_lines).
             lines.extend(_shared_lines([m]))
             continue
         if m["kind"] == "system":
@@ -2425,7 +2423,10 @@ def _names_check(now):
 # "#room": a Wi-Fi room over the chain's Wi-Fi only, a LoRa room the
 # #lora-mesh way (the chain's Wi-Fi where it reaches, else the radio).
 # Plugin bots' lines go too (tagged "Bavard-k7q2", rrc.bot_nick), BarKeep's
-# don't. No [NAMES] for these rooms: airtime.
+# don't. The room's names list goes with them, by the same road, as
+# #wifi-mesh's and #lora-mesh's do, so /names there lists the other Stumps'
+# people and they're DM contacts (1.0.0-beta.113: /names in #bavard listed
+# only this Stump's).
 ROOM_EVERY = 120              # the scopes again to the chain (Wi-Fi: cheap)
 OFFER_EVERY = 1800            # a LoRa room offered again outside it, until answered
 REFUSED_S = 86400
@@ -2638,6 +2639,7 @@ def _flush_rooms(router, h, peer):
             continue
         if not rooms.shares(room, h, on):
             continue                          # (its mark kept: back, it gets what it missed)
+        _room_names(router, h, peer, room, sc, now)
         if room not in cur:
             # Newly shared with it (it just joined, or was just updated): the
             # last few lines, so it doesn't start in the middle of a dialogue
@@ -2659,6 +2661,25 @@ def _flush_rooms(router, h, peer):
 
 def _lora_roster():
     return _room_roster(rrc.MESH_ROOM)
+
+
+def _room_names(router, h, peer, room, sc, now):
+    """Who's in a room set -wifi or -lora, to a Stump sharing it: when it
+    changes, and every NAMES_EVERY s, as for #wifi-mesh and #lora-mesh. The
+    room's own road: the chain's Wi-Fi, or for a -lora room the radio where
+    the chain doesn't reach -- a names list is no bigger than the room's
+    chatter, and it's how people there find whom they can DM (Rodrigo,
+    12 Dec)."""
+    rr = peer.setdefault("rroster", {})
+    roster = " ".join(_room_roster(room))
+    last = rr.get(room)
+    if last is None or last[0] != roster or now - last[1] > NAMES_EVERY:
+        rr[room] = (roster, now)
+        line = ["[NAMES] " + (roster or "-")]
+        if sc == "lora":
+            _queue_lora(router, h, line, "#" + room)
+        else:
+            _queue_wifi(router, h, line, "#" + room)
 
 
 def _room_roster(room):
@@ -2972,11 +2993,10 @@ def _gc_ms(ms):
 
 
 # Sends per pass of the loop, and a pause between them: each one signs
-# and encrypts without letting anything else run, so a burst of them held
-# the pages and the portal (1.0.0-beta.58). What's left goes next pass, 5 s
-# later; a peer's lines aren't even gathered while QUEUE_HIGH wait (its
-# marks don't move, nothing is lost -- true for Stumps since 1.0.0-beta.110,
-# POLL_LIMIT).
+# and encrypts without letting anything else run, so a burst of them would
+# hold the pages and the portal. What's left goes next pass, 5 s later; a
+# peer's lines aren't even gathered while QUEUE_HIGH wait (its marks don't
+# move: for a Stump nothing is lost, POLL_LIMIT).
 SENDS_PER_PASS = 8
 SEND_GAP_S = 0.03
 QUEUE_HIGH = 16

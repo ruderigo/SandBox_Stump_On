@@ -35,22 +35,12 @@
 
 import time
 from .udp import UDPInterface, _resolve_addr
+from . import ip_of
 from ..log import log, LOG_DEBUG, LOG_NOTICE
 
 PORT = 4243
 HELLO = b"STUMPDOOR1"
 MAX_PEERS = 16        # a board's memory; the quietest goes when a 17th comes, and only then
-
-
-def _ip_of(addr):
-    """The sender's address as text: a tuple on the ESP32, a raw sockaddr
-    (family, port, 4 address bytes) on the Unix port the tests run on."""
-    if isinstance(addr, tuple):
-        return addr[0]
-    try:
-        return "%d.%d.%d.%d" % tuple(addr[4:8])
-    except Exception:
-        return None
 
 
 class DoorInterface(UDPInterface):
@@ -84,7 +74,7 @@ class DoorInterface(UDPInterface):
             p[1] = now
 
     def accept(self, data, addr):
-        ip = _ip_of(addr)
+        ip = ip_of(addr)
         if ip is None:
             return False
         self._learn(ip)

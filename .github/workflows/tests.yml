@@ -21,9 +21,9 @@ jobs:
     runs-on: ubuntu-24.04   # Playwright 1.56 has no Chromium for 26.04 yet (Arborist's test)
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -32,7 +32,7 @@ jobs:
 
       - name: MicroPython (cached)
         id: mp-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/micropython-f32
           key: micropython-f32-${{ hashFiles('scripts/build_micropython.sh') }}
@@ -48,9 +48,10 @@ jobs:
             ~/micropython-f32/micropython -c "compile(open('$f').read(), '$f', 'exec')" || exit 1
           done
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
+          package-manager-cache: false     # v5 caches by default; nothing to cache here
 
       - name: Playwright's Chromium (Arborist's test)
         run: |
@@ -82,7 +83,7 @@ jobs:
         run: python3 scripts/build_arborist.py dist-arborist
 
       - name: Keep Arborist
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Arborist
           path: dist-arborist/*.html
@@ -105,8 +106,8 @@ jobs:
           - rns: "latest"
             pip: "rns lxmf"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
       - name: The reference Reticulum and LXMF
@@ -135,8 +136,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Packages
@@ -186,9 +187,9 @@ jobs:
     runs-on: ubuntu-24.04   # Playwright 1.56 has no Chromium for 26.04 yet (Arborist's test)
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -198,9 +199,10 @@ jobs:
       - name: MicroPython with the Stump frozen in
         run: sh scripts/build_micropython_frozen.sh ~/micropython-frozen
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
+          package-manager-cache: false     # v5 caches by default; nothing to cache here
 
       - name: Playwright's Chromium (Arborist's test)
         run: |

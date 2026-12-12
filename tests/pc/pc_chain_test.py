@@ -124,11 +124,13 @@ if lxmf and HAVE_MP:
         time.sleep(3)
         poll = json.loads(get("/rrc/poll?room=wifi-mesh&since=0")[1])
         arrived = any(m["body"] == "hello from the CAM" and m["nick"] == "camtest" for m in poll["messages"])
-    check("a CAM joins it over the chain, and its chat line arrives in #wifi-mesh (not #lora-mesh)", arrived)
     below = json.loads(get("/chain.json")[1])["below"]
-    check("the CAM is listed below the computer", "127.0.5.2" in below, below)
     cam.kill()
     out = cam.communicate()[0]
+    # On a failure, what the CAM saw: it fails now and then on CI only (12 Dec).
+    check("a CAM joins it over the chain, and its chat line arrives in #wifi-mesh (not #lora-mesh)", arrived,
+          out[-1500:])
+    check("the CAM is listed below the computer", "127.0.5.2" in below, below)
     check("the CAM's hello was answered", "uplink answered" in out, out[-500:])
 
 if early_log is not None:
@@ -141,6 +143,8 @@ else:
         node.kill()
         log = node.communicate()[0]
 check("no tracebacks in the computer Stump's log", "Traceback" not in log, log[log.find("Traceback"):][:1500])
+if any(f.startswith("a CAM joins it") for f in FAIL):
+    print("computer Stump log (tail):\n" + log[-4000:])
 shutil.rmtree(work, ignore_errors=True)
 print("FAILURES", FAIL)
 sys.exit(1 if FAIL else 0)

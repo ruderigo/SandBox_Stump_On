@@ -53,3 +53,15 @@ def load_json(path, default=None):
             return json.load(f)
     except Exception:
         return default
+
+
+def data_path(name):
+    """Where a Stump file called name lives: on the SD card when one is
+    mounted, else in flash (moderation, profiles; one rule, 1.0.0-beta.113)."""
+    try:
+        import fserv
+        if fserv.sd_ok:
+            return fserv.SD_MOUNT + "/" + name
+    except Exception:
+        pass
+    return "/" + name

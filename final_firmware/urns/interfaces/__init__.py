@@ -32,6 +32,40 @@ def slow_ifac(what, t0):
         _ifac_said[0] = time.time()
         print("[chain secret] %s took %d ms" % (what, ms))
 
+
+# ── Helpers the interfaces share (kept once here, 1.0.0-beta.113) ──
+
+HDLC_FLAG     = 0x7E
+HDLC_ESC      = 0x7D
+HDLC_ESC_MASK = 0x20
+
+
+def hdlc_escape(data):
+    """Escape FLAG and ESC bytes in data (HDLC framing, as reference RNS)."""
+    out = bytearray()
+    for b in data:
+        if b == HDLC_FLAG:
+            out.append(HDLC_ESC)
+            out.append(HDLC_FLAG ^ HDLC_ESC_MASK)
+        elif b == HDLC_ESC:
+            out.append(HDLC_ESC)
+            out.append(HDLC_ESC ^ HDLC_ESC_MASK)
+        else:
+            out.append(b)
+    return bytes(out)
+
+
+def ip_of(addr):
+    """The sender's address as text: a tuple on the ESP32, a raw sockaddr
+    (family, port, 4 address bytes) on the Unix port the tests run on."""
+    if isinstance(addr, tuple):
+        return addr[0]
+    try:
+        return "%d.%d.%d.%d" % tuple(addr[4:8])
+    except Exception:
+        return None
+
+
 class Interface:
     # Interface modes
     MODE_FULL = 0x01

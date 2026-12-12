@@ -4,7 +4,6 @@ stamp's fractional cost with. Entry f is floor(2^33 * 2^(f/256)), f = 0..255,
 five bytes each. tests/reference checks it against Reticulum's own table.
 A board's floats are 32 bits: it can't work these out itself."""
 import os
-from fractions import Fraction
 
 def entry(f):
     # floor(2^33 * 2^(f/256)), exactly: the largest n with n^256 <= 2^(33*256 + f).

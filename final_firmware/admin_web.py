@@ -830,8 +830,8 @@ def _render_admin_health(lang, pw):
                     T("admin_setup_restart") + "</button>", T("admin_rescue_try") + "</button>")
                 + "</div>")
     if st["cause"] == "watchdog":
-        return "<p class='sub'><b>" + T("admin_watchdog_note") + "</b></p>" + _clock_warning(lang)
-    return _clock_warning(lang)
+        return "<p class='sub'><b>" + T("admin_watchdog_note") + "</b></p>"
+    return ""
 
 
 async def _power_off_soon():
@@ -1322,8 +1322,8 @@ def _ago(s, lang):
 # ── The clock (1.0.0-beta.100) ────────────────────────────────────────
 # A board has no clock battery: after a power cut its clock carries on from
 # the time it last saved, behind. Only the admin makes it the real time,
-# here, by pressing Set (the device /admin is open on) or typing it in
-# (1.0.0-beta.109). A computer keeps its own time.
+# here, by pressing Set (the device /admin is open on) or typing it in. A
+# computer keeps its own time.
 
 _CLOCK_JS = """(function(){
 var d=document.getElementById('clk-dev');function p(n){return(n<10?'0':'')+n;}
@@ -1348,13 +1348,6 @@ def _clock_peek(lang):
     return _clock_text(Transport.clock_unix())
 
 
-def _clock_warning(lang):
-    """Nothing since 1.0.0-beta.109: the Stump's time doesn't matter (it's a
-    debugging readout on the Clock card), so an unset clock isn't a warning
-    at the top of /admin any more (beta.100 to beta.108)."""
-    return ""
-
-
 def _render_admin_clock_section(lang, pw):
     T = lambda k, **kw: i18n.t(k, lang, **kw)
     from urns.transport import Transport
@@ -1370,9 +1363,7 @@ def _render_admin_clock_section(lang, pw):
     if not Transport.clock_settable():
         return head + "<p class='sub'><small>" + T("admin_clock_computer") + "</small></p>"
     hidden = "<input type='hidden' name='admin_pass' value='" + billboard._esc(pw) + "'>"
-    # Set only when the admin presses it (1.0.0-beta.109, Rodrigo: "I want
-    # the press set"); beta.100 to beta.108 set it by itself as /admin
-    # opened while the clock wasn't the real time.
+    # Set only when the admin presses it.
     return (head
             + "<p class='sub'>" + T("admin_clock_device") + " <b id='clk-dev'>-</b></p>"
             "<form method='POST' action='/admin/clock' class='row' id='clk-auto'>" + hidden
@@ -1464,8 +1455,8 @@ async def _r_post_admin_clock(reader, writer, method, path, headers, ip, identif
     if not Transport.clock_settable():
         msg = i18n.t("admin_clock_computer", lang)
     elif fields.get("auto") == "1":
-        # A beta.100-108 page left open still sends its automatic set: not
-        # taken (1.0.0-beta.109: only a press sets the clock).
+        # An older /admin page left open still sends an automatic set: not
+        # taken, only a press sets the clock.
         msg = i18n.t("admin_clock_press", lang)
     elif typed and fields.get("override") != "1":
         msg = i18n.t("admin_clock_tick", lang)
@@ -1475,8 +1466,7 @@ async def _r_post_admin_clock(reader, writer, method, path, headers, ip, identif
         msg = i18n.t("admin_clock_too_early", lang)
     elif not typed and Transport.clock_set() and not Transport.clock_known():
         # Only an estimate (after a power cut): the admin's device gives the
-        # real time, ahead or behind (1.0.0-beta.106, Rodrigo: the real time
-        # fixes a drifting Stump; beta.103 to beta.105 kept an estimate ahead).
+        # real time, ahead or behind.
         if Transport.take_device_time(ts, "this device, in /admin", ("admin", "")):
             msg = i18n.t("admin_clock_done", lang, t=_clock_text(Transport.clock_unix()))
         else:

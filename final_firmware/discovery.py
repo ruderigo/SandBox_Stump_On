@@ -191,12 +191,8 @@ def _open():
 
 
 def _ip_of(addr):
-    if isinstance(addr, tuple):
-        return addr[0]
-    try:
-        return "%d.%d.%d.%d" % tuple(addr[4:8])       # MicroPython's raw sockaddr
-    except Exception:
-        return None
+    from urns.interfaces import ip_of          # one copy, shared with the chain and the door
+    return ip_of(addr)
 
 
 async def loop():
