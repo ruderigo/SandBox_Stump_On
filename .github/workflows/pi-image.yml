@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Version
         id: v
@@ -56,7 +56,7 @@ jobs:
           python3 pi/os_list.py "dist/stump-os-${{ steps.v.outputs.version }}.img.xz" "${{ steps.v.outputs.version }}" > dist/os_list.json
 
       - name: Keep it as a build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: stump-os-${{ steps.v.outputs.version }}
           path: dist/

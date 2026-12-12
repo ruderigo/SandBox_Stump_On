@@ -34,7 +34,7 @@ jobs:
     outputs:
       artifact: ${{ steps.name.outputs.artifact }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: The version
         id: name
@@ -46,7 +46,7 @@ jobs:
 
       - name: MicroPython ${{ env.MICROPYTHON_TAG }} (cached)
         id: mp-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: micropython
           key: micropython-esp32-${{ env.MICROPYTHON_TAG }}-${{ env.IDF_VERSION }}
@@ -68,7 +68,7 @@ jobs:
           ls -la build/images
 
       - name: Keep the images as a build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ steps.name.outputs.artifact }}
           path: build/images/

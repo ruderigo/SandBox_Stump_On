@@ -9,6 +9,7 @@
   - **Chain:** the test CAM's output and the computer Stump's log.
 
   Forty extra runs of the AutoInterface test on GitHub all passed, so the cause isn't found yet; the next failure will show it.
+- **The workflows' actions on Node 24.** GitHub runs actions written for Node 20 on Node 24 by force now, with a warning on every job. The workflows move to the Node 24 versions: checkout 5, setup-python 6, setup-node 5 (with its new default caching turned off), cache 5, upload-artifact 6, download-artifact 6, attest-build-provenance 3, action-gh-release 3. The release workflow first runs with them at this beta's tag.
 - **Dead code removed:** X25519 helpers left from before the combined ladder (`_point_add`, `_point_double`, `_const_time_swap`, `curve25519`, `curve25519_base`, `_fix_base_point`), `bz2dec._reverse_bits`, /admin's empty clock warning, and an unused import in `scripts/make_stamptab.py`. Kept on purpose: the Reticulum API that urns mirrors for plugins (`Transport.deregister_destination` and others), the vendored pure25519, and the micropython stubs for computers.
 - **Duplicated helpers kept once:** `hdlc_escape` (TCP and serial) and `ip_of` (chain, door, discovery) now live in `urns/interfaces`, and the SD-or-flash file rule (moderation, profiles) in `store.data_path`.
 - **Comments say what the code does now:** the clock's history (seven betas' worth in `urns/transport.py` and /admin) and a few others are cut down; the CHANGELOG keeps the history.
