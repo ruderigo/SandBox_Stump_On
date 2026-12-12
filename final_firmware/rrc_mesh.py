@@ -201,28 +201,6 @@ def _radio_reachable(h):
         return False
 
 
-# How far #lora-mesh has gone to each other Stump, kept while it's away
-# (a peer can drop and come back): lines written meanwhile still go, if
-# recent enough (LORA_BACKLOG_S).
-_lora_marks = {}
-LORA_BACKLOG_S = 300
-
-
-def _lora_start(h):
-    """Where #lora-mesh starts for Stump h: where it left off, else the
-    last LORA_BACKLOG_S seconds."""
-    msgs = rrc.since(rrc.MESH_ROOM, 0)
-    if not msgs:
-        return 0
-    cutoff = rrc.unix_now() - LORA_BACKLOG_S
-    floor = 0
-    for m in msgs:
-        if m.get("ts", 0) >= cutoff:
-            break
-        floor = m["id"]
-    return max(_lora_marks.get(h, floor), floor)
-
-
 # A Stump is alive while the time in its announces keeps rising: each one
 # it sends carries the moment it was made (the path table's "emitted").
 # A copy passed on later (a path request answered from another Stump's
@@ -309,7 +287,6 @@ def _retire(old, new=None):
         _reach.pop(old)
     rrc.drop_reachable(old)
     rrc._remote_names.pop(old, None)
-    _lora_marks.pop(old, None)
     rrc._stumps.discard(old)
     try:
         from urns.transport import Transport
@@ -369,7 +346,7 @@ def _take_in_chain_stumps(router):
                 rrc.system(p["room"], rrc.ev_leave("~" + p["nick"]))
                 p["stump"], p["room"], p["home_room"] = True, rrc.CHAIN_ROOM, rrc.CHAIN_ROOM
                 p["last_sent_id"] = rrc.since(rrc.CHAIN_ROOM, 0)[-1]["id"] if rrc.since(rrc.CHAIN_ROOM, 0) else 0
-                p["lora_sent_id"] = _lora_start(h)
+                p["lora_sent_id"] = _room_now()
                 rrc.system(rrc.CHAIN_ROOM, rrc.ev_join("~" + p["nick"]))
                 rrc.touch_user(h, nick=p["nick"], room=rrc.CHAIN_ROOM)
             continue
@@ -896,10 +873,12 @@ def _get_peer(dest_hash_hex, display_name, message=None):
             "home_room": landing,
             "stump": stump,
             "last_seen": now,
-            "last_sent_id": 0,
+            # A Stump starts now, as a person does (below): nothing from
+            # before it came.
+            "last_sent_id": _room_now() if stump else 0,
             # A chain Stump's room is #wifi-mesh; #lora-mesh is shared
             # with it too, on its own marker (_flush_to_peer).
-            "lora_sent_id": _lora_start(dest_hash_hex) if stump else 0,
+            "lora_sent_id": _room_now() if stump else 0,
             # DMs get their own delivery marker, separate from the room
             # one. They used to share last_sent_id, which /join resets
             # to 0 (to replay recent context in the new room) -- so
@@ -2032,11 +2011,6 @@ def _flush_to_peer(router, dest_hash_hex, peer):
     except Exception:
         return
 
-    if peer.get("stump") and not last_id and len(msgs) > CATCH_UP:
-        # A Stump just found: the last few lines, as for a room newly shared
-        # (_flush_rooms), not the room's whole history (1.0.0-beta.110: the
-        # oldest go first now, below).
-        msgs = msgs[-CATCH_UP:]
     if len(msgs) > POLL_LIMIT:
         msgs = msgs[:POLL_LIMIT] if peer.get("stump") else msgs[-POLL_LIMIT:]
 
@@ -2370,7 +2344,7 @@ def _flush_lora_to_stump(router, dest_hash_hex, peer):
     msgs = rrc.since(rrc.MESH_ROOM, peer.get("lora_sent_id", 0))[:POLL_LIMIT]
     lines = []
     if msgs:
-        peer["lora_sent_id"] = _lora_marks[dest_hash_hex] = msgs[-1]["id"]
+        peer["lora_sent_id"] = msgs[-1]["id"]
         lines = _stump_lines(msgs, peer["nick"])
     # Who's in #lora-mesh here, for that Stump's /names: when it changes,
     # and every NAMES_EVERY s (it forgets after rrc.REMOTE_NAMES_S).
@@ -2430,7 +2404,6 @@ def _names_check(now):
 ROOM_EVERY = 120              # the scopes again to the chain (Wi-Fi: cheap)
 OFFER_EVERY = 1800            # a LoRa room offered again outside it, until answered
 REFUSED_S = 86400
-CATCH_UP = 5                  # lines a Stump newly sharing a room gets from before
 
 
 _my_chain = [None, -999]      # this Stump's chain id, and when it was read
@@ -2638,14 +2611,12 @@ def _flush_rooms(router, h, peer):
             cur.pop(room, None)
             continue
         if not rooms.shares(room, h, on):
-            continue                          # (its mark kept: back, it gets what it missed)
+            cur.pop(room, None)               # back, it starts from then
+            continue
         _room_names(router, h, peer, room, sc, now)
         if room not in cur:
-            # Newly shared with it (it just joined, or was just updated): the
-            # last few lines, so it doesn't start in the middle of a dialogue
-            # -- then on from there.
-            msgs = rrc.since(room, 0)
-            cur[room] = msgs[-CATCH_UP - 1]["id"] if len(msgs) > CATCH_UP else 0
+            # Newly shared with it: from now on, nothing from before.
+            cur[room] = _room_now()
         msgs = rrc.since(room, cur[room])[:POLL_LIMIT]
         if not msgs:
             continue
@@ -2787,7 +2758,7 @@ def _flush_lora_broadcast(router):
     for h in hs:
         p = _peers[h]
         if p.get("lora_sent_id", 0) >= start:
-            p["lora_sent_id"] = _lora_marks[h] = max(p.get("lora_sent_id", 0), _lb["sent"])
+            p["lora_sent_id"] = max(p.get("lora_sent_id", 0), _lb["sent"])
             p["lora_roster"], p["lora_roster_at"] = _lb["roster"], _lb["roster_at"]
     if not lines:
         return

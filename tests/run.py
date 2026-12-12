@@ -106,6 +106,7 @@ TESTS = [
     ("bot_dm", "assert", []),
     ("wide_lines", "assert", []),
     ("room_names", "assert", []),
+    ("no_catchup", "assert", []),
     ("chain_time", "assert", []),
     ("gate", "assert", []),
     ("marcopolo_pack", "assert", MARCOPOLO),

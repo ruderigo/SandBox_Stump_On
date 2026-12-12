@@ -52,17 +52,5 @@ rrc._dms[B][-1]["t0"] = rrc._steady_ms() - _age     # the steady clock counts up
 rrc._prune_dms(B)
 check("... one older than the DM lifetime does expire", rrc.dms_since(B, 0) == [], rrc.dms_since(B, 0))
 
-# #lora-mesh: a Stump heard for the first time gets the last LORA_BACKLOG_S.
-rrc.post("lora-mesh", "ana", "an old line")
-old = rrc.since("lora-mesh", 0)[-1]
-old["ts"] = rrc.unix_now() - rrc_mesh.LORA_BACKLOG_S - 60
-rrc.post("lora-mesh", "ana", "a fresh line")
-S = 'cd' * 16
-rrc_mesh._lora_marks.pop(S, None)
-start = rrc_mesh._lora_start(S)
-check("#lora-mesh catches a new Stump up from the last 5 minutes: the old line left out, the fresh one in",
-      start == old["id"] and [m["body"] for m in rrc.since("lora-mesh", start)] == ["a fresh line"],
-      (start, rrc.since("lora-mesh", 0)))
-
 rrc.EPOCH_OFFSET = 0
 print("FAILURES:", FAIL)

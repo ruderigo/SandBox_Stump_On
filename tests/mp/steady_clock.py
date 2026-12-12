@@ -203,10 +203,9 @@ R.peers[bytes.fromhex(NEW)] = {"name": "Newcomer"}
 rrc_mesh._take_in_chain_stumps(R)
 q = rrc_mesh._peers.get(NEW)
 if q is not None:
-    q["last_sent_id"] = 0                   # as a Stump created on its first message
     rrc_mesh._flush_to_peer(R, NEW, q)
     first = numbers(sends(), "#wifi-mesh")
-    check("a Stump just found gets the last few lines of #wifi-mesh, not its whole history", 0 < len(first) <= rrc_mesh.CATCH_UP, first)
+    check("a Stump just found gets nothing of #wifi-mesh from before it came (1.0.0-beta.114)", first == [], first)
 
 # ── 4. No announce hold after a restart without a power cut ──
 import urns.transport as T_mod
