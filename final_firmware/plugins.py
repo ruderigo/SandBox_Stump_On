@@ -375,6 +375,34 @@ def _insert(lst, priority, plugin, fn):
     lst.sort(key=lambda e: (e[0], e[1]))
 
 
+ABOUT_MAX = 200
+
+
+def bot_about(nick, lang=None):
+    """A plugin bot of this Stump by the name a person wrote to: (its name
+    in the chat, its ABOUT in that language or ""), or None if nick isn't
+    one (1.0.0-beta.111). ABOUT is an optional constant in a pack's
+    install.py, beside VERSION: {"fr": ..., "en": ..., "es": ...} or one
+    string, a sentence or two on what the bot is (PLUGINS.md)."""
+    import rrc
+    low = (nick or "").lstrip("~").lower()
+    if not low:
+        return None
+    for name, rec in _plugins.items():
+        api = rec.get("api")
+        if api is None or not _active(name):
+            continue
+        shown = rrc.bot_nick(api.nick)
+        if low not in (shown.lower(), str(api.nick).lower()):
+            continue
+        about = getattr(rec.get("module"), "ABOUT", None)
+        if isinstance(about, dict):
+            about = about.get(lang or "") or about.get("en") or next(iter(about.values()), "")
+        about = str(about or "").strip()
+        return shown, about[:ABOUT_MAX]
+    return None
+
+
 def service_lookup(service):
     """The object a plugin provided under this name, or None -- also None
     while that plugin is switched off."""

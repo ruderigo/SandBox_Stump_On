@@ -95,7 +95,7 @@
   ],
   "hashes": {
     "bavard/__init__.py": "ce40f7f4e3770f39",
-    "bavard/install.py": "d473f273ce4b9a7b",
+    "bavard/install.py": "732450be038c4a9f",
     "bavard/strings.py": "28a0277d2203f8d0",
     "bavard/scene.py": "e7bc0b9ab0941a04"
   }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-beta.111
+**A DM to a bot: one answer, from the bot, and never the same DM twice** (`rrc_mesh.py`, `rrc.py`, `plugins.py`, `i18n.py`; Bavard 1.6). From the FireFly team's memo of 11 Dec (`claude/memo-bavard-dm-bounce.md`, answered in `claude/answer-bavard-dm-bounce.md`). A phone left in a pocket got `⊖ Bavard-jg5d` from qwerty every 10 minutes, for one DM it had sent once.
+- **A contact made again keeps its place in its DM box.** LaBuche made the bot a DM contact from its room lines, then dropped it at each of qwerty's names lists (bots aren't on them) and made it again at its next line. Each time, the contact's DM box started from 0, so the one DM went to qwerty again, and qwerty bounced it again. Now how far each contact's box has gone is kept when it's dropped (`_remote_sent`).
+- **A DM to a plugin bot gets an answer from the bot** (Rodrigo: "have the bot manage that like BarKeep does"). On the bot's own Stump, whether the DM was relayed by another Stump or typed with `/msg` there, the bot answers once per sender every 10 minutes: "I'm a bot on the Stump qwerty, not a person: " followed by its pack's `ABOUT`. A pack without `ABOUT` gets: "…, not a person, and I don't read private messages." This replaces `⊖ <bot>`, the reply for "no one by that name", and the answer lands in the thread with the bot, not the Stump. `⊖` is unchanged for names that match nobody.
+- **`ABOUT` for packs:** an optional constant in `install.py` beside `VERSION`, either one string or `{"fr", "en", "es"}`, up to 200 characters (`docs/PLUGINS.md`). Bavard 1.6 has one. The other bot packs here (the Tavernier, marcopolo, rnfs) don't yet, and answer the plain way.
+- Test: `tests/mp/bot_dm.py` (fails on beta.110).
+
 ## 1.0.0-beta.110
 **Stable fixes from the code review** (`steady.py`, `rrc_mesh.py`, `rrc.py`, `discovery.py`, `barkeep.py`, `guard.py`, `mods.py`, `keepalive.py`, `urns/transport.py`). Rodrigo, 10 Dec: the review's fixes before stable, in one beta (`claude/review-code-2026-12-10.md`).
 - **Durations on a steady clock, not the date** (`steady.py`, new). The date moves only when the admin presses Set or uses Override, but then it jumps: minutes after a power cut, 26 years on a new board. Everything timed on it saw that much time pass at once:
