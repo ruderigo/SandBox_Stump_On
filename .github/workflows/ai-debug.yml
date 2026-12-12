@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         rns: ["1.5.5", "latest"]
-        after: ["alone", "after-nomadnet"]
+        after: ["after-pytest", "after-all"]
         n: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
@@ -19,7 +19,8 @@ jobs:
         with:
           python-version: '3.13'
       - run: pip install pytest cryptography ${{ matrix.rns == '1.5.5' && 'rns==1.5.5 lxmf==1.2.0' || 'rns lxmf' }}
-      - if: matrix.after == 'after-nomadnet'
+      - run: python -m pytest -q tests/reference
+      - if: matrix.after == 'after-all'
         run: |
           pip install pyserial cbor2 nomadnet "git+https://github.com/kc1awv/rrcd@f6d7e9d72bf83c70d7a9373ae8c5edaa052a7bf2"
           python tests/pc/pc_nomadnet_test.py
