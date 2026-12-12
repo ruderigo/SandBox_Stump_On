@@ -2178,11 +2178,23 @@ def _radio_pieces(lines, limit=RADIO_CHUNK, parts=False, size=None, joined=False
             head = _line_head(line)
             body, chunks = line[len(head):], []
             mark = len(JOIN_MARK_MAX) if joined else 0
-            step = max(20, (limit - len(head.encode()) - mark) // 2)    # utf-8: up to 2+ bytes a char
+            # Cut by bytes, not characters (1.0.0-beta.112): it took half
+            # the room in characters, as if none was over 2 bytes, and a
+            # piece of emoji (4 bytes each) or CJK (3) came out at up to
+            # 372 bytes -- over one packet, so on the chain it was dropped.
+            budget = max(20, limit - len(head.encode()) - mark)
             while body:
-                cut = step
-                if len(body) > step:
-                    sp = body.rfind(" ", step // 2, step)
+                n = used = 0
+                for ch in body:
+                    o = ord(ch)
+                    b = 1 if o < 0x80 else 2 if o < 0x800 else 3 if o < 0x10000 else 4
+                    if used + b > budget:
+                        break
+                    used += b
+                    n += 1
+                cut = n
+                if n < len(body):
+                    sp = body.rfind(" ", n // 2, n)
                     if sp > 0:
                         # Cut before the space: it starts the next piece. At
                         # the end of one it was lost -- a piece ends its
@@ -2190,6 +2202,7 @@ def _radio_pieces(lines, limit=RADIO_CHUNK, parts=False, size=None, joined=False
                         # arrives ("bonne sorte" read "bonnesorte",
                         # 1.0.0-beta.102).
                         cut = sp
+                cut = max(1, cut)
                 chunks.append(body[:cut])
                 body = body[cut:]
             if joined and len(chunks) > 1:

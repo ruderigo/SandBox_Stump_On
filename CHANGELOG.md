@@ -1,6 +1,8 @@
 # Changelog
 
 ## 1.0.0-beta.112
+**Long lines of wide characters cut by bytes** (`rrc_mesh._radio_pieces`; code review, 10 Dec, item 5). A line too long for one packet is cut into pieces. The cut took half the room in characters, as if no character were over 2 bytes, so a line of emoji (4 bytes each) came out in pieces of up to 372 bytes, and CJK (3 bytes) in 285. With the room's title, that's over the 295 a packet holds, and such a piece sent on the chain was dropped. Now each piece is cut to the room it has in bytes, still at a space where there is one. Plain letters fill the room too: a 400-character line now goes in 3 pieces, not 5. Test: `tests/mp/wide_lines.py` (fails on beta.111).
+
 **Leftovers cleaned up** (code review, 10 Dec, item 6 and part of 7; Rodrigo: "clean up after ourselves first"). Nothing changes in how a Stump behaves.
 - **The removed time sync, gone from the code** (`urns/transport.py`): its comment blocks, `_clock_synced`, `_time_votes`, `_clock_ahead_s`, and the "network's time sync" wording in `set_clock` and in /admin's clock section. A computer Stump's config no longer gets `CONFIG['time_sync']` from the Provisioner (ignored since beta.109).
 - **Bavard 1.6.1:** its "~" is now explained as "the admin hasn't set the Stump's clock", not "the network hasn't". Its README gives the real command, `/setchan <password> #bavard -wifi`. Its `plugin.json` said 1.5 while the pack was 1.6; both now say 1.6.1. Re-hashed.
