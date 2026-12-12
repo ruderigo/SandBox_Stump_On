@@ -2423,10 +2423,10 @@ def _names_check(now):
 # "#room": a Wi-Fi room over the chain's Wi-Fi only, a LoRa room the
 # #lora-mesh way (the chain's Wi-Fi where it reaches, else the radio).
 # Plugin bots' lines go too (tagged "Bavard-k7q2", rrc.bot_nick), BarKeep's
-# don't. Over the chain's Wi-Fi, the room's names list goes with them, as
-# #wifi-mesh's does, so /names there lists the other Stumps' people
-# (1.0.0-beta.113: /names in #bavard listed only this Stump's); never over
-# the radio (airtime).
+# don't. The room's names list goes with them, by the same road, as
+# #wifi-mesh's and #lora-mesh's do, so /names there lists the other Stumps'
+# people and they're DM contacts (1.0.0-beta.113: /names in #bavard listed
+# only this Stump's).
 ROOM_EVERY = 120              # the scopes again to the chain (Wi-Fi: cheap)
 OFFER_EVERY = 1800            # a LoRa room offered again outside it, until answered
 REFUSED_S = 86400
@@ -2639,8 +2639,7 @@ def _flush_rooms(router, h, peer):
             continue
         if not rooms.shares(room, h, on):
             continue                          # (its mark kept: back, it gets what it missed)
-        if on:
-            _room_names(router, h, peer, room, now)
+        _room_names(router, h, peer, room, sc, now)
         if room not in cur:
             # Newly shared with it (it just joined, or was just updated): the
             # last few lines, so it doesn't start in the middle of a dialogue
@@ -2664,15 +2663,23 @@ def _lora_roster():
     return _room_roster(rrc.MESH_ROOM)
 
 
-def _room_names(router, h, peer, room, now):
-    """Who's in a room set -wifi or -lora, to a Stump of the chain sharing
-    it: when it changes, and every NAMES_EVERY s, as for #wifi-mesh."""
+def _room_names(router, h, peer, room, sc, now):
+    """Who's in a room set -wifi or -lora, to a Stump sharing it: when it
+    changes, and every NAMES_EVERY s, as for #wifi-mesh and #lora-mesh. The
+    room's own road: the chain's Wi-Fi, or for a -lora room the radio where
+    the chain doesn't reach -- a names list is no bigger than the room's
+    chatter, and it's how people there find whom they can DM (Rodrigo,
+    12 Dec)."""
     rr = peer.setdefault("rroster", {})
     roster = " ".join(_room_roster(room))
     last = rr.get(room)
     if last is None or last[0] != roster or now - last[1] > NAMES_EVERY:
         rr[room] = (roster, now)
-        _queue_wifi(router, h, ["[NAMES] " + (roster or "-")], "#" + room)
+        line = ["[NAMES] " + (roster or "-")]
+        if sc == "lora":
+            _queue_lora(router, h, line, "#" + room)
+        else:
+            _queue_wifi(router, h, line, "#" + room)
 
 
 def _room_roster(room):

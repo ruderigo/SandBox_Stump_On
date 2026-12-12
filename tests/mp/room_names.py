@@ -82,4 +82,25 @@ rrc_mesh._from_stump(LAPTOP, p, "[NAMES] eve", title="#secret")
 check("a list for a room not shared with that Stump: not taken",
       "eve@Laptop" not in rrc.remote_names("secret"), rrc.remote_names("secret"))
 
+# A room set -lora, with a Stump only the radio reaches: its names list goes
+# by the radio too (Rodrigo, 12 Dec: no bigger than the room's chatter, and
+# it's how people find whom they can DM).
+FAR = 'cd' * 16
+Transport.path_table[bytes.fromhex(FAR)] = [0, b'', 1, 0, object(), None, 0]     # not the chain
+discovery.heard(FAR, "Falaise", [], {"p": 2, "r": "1.0.0-beta.113", "rs": 1, "np": 1, "lj": 1})
+R.peers[bytes.fromhex(FAR)] = {"name": "Falaise"}
+rooms.set_scope("veillee", "lora")
+rrc.touch_user('192.168.4.23', nick='gaston', room='veillee')
+q = rrc_mesh._get_peer(FAR, "Falaise")
+q["stump"] = True
+got = []
+real = rrc_mesh._queue_lora
+rrc_mesh._queue_lora = lambda router, h, lines, title=None: got.append((h, list(lines), title))
+try:
+    rrc_mesh._room_names(R, FAR, q, "veillee", "lora", rrc_mesh.steady.s())
+finally:
+    rrc_mesh._queue_lora = real
+check("a room set -lora: its names list goes the LoRa way, over the radio where the chain doesn't reach",
+      got == [(FAR, ["[NAMES] gaston"], "#veillee")], got)
+
 print('FAILURES:', FAIL)
