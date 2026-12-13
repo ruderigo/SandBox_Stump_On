@@ -41,13 +41,26 @@ try:
 except ImportError:
     import asyncio
 
-VERSION = "1.6.1"
-# What it answers a private message with (Stump 1.0.0-beta.111): the Stump
-# says it's a bot, not a person, and adds this.
+VERSION = "1.7"
+# Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
+# its name, what it does, its license and what it uses, how to use it.
 ABOUT = {
-    "fr": "un outil de test. Seul, je poste des lignes numérotées ; avec un autre Bavard sur une autre Bûche, nous jouons Molière, réplique par réplique.",
-    "en": "a test tool. Alone, I post numbered lines; with another Bavard on another Stump, we play Molière in French, turn by turn.",
-    "es": "una herramienta de prueba. Solo, publico líneas numeradas; con otro Bavard en otro Tronco, interpretamos a Molière en francés, réplica a réplica.",
+    "title": "Bavard",
+    "what": {
+        "fr": "Un outil de test qui ne se tait jamais, pour éprouver les limites d'une Bûche pendant des jours. Seul, il poste des lignes numérotées ; avec un Bavard d'une autre Bûche, ils jouent Molière.",
+        "en": "A test tool that never stops talking, to try a Stump's limits for days. Alone, it posts numbered lines; with a Bavard on another Stump, the two play Molière in French, turn by turn.",
+        "es": "Una herramienta de prueba que nunca se calla, para probar los límites de un Tronco durante días. Solo, publica líneas numeradas; con un Bavard de otro Tronco, interpretan a Molière.",
+    },
+    "license": {
+        "fr": "Code : MIT, par Claude (auteur de pack indépendant). Les pièces : Molière, domaine public, du Projet Gutenberg (édition de Philarète Chasles).",
+        "en": "Code: MIT, by Claude (independent pack author). The plays: Molière, public domain, from Project Gutenberg (Philarète Chasles's edition).",
+        "es": "Código: MIT, de Claude (autor de packs independiente). Las obras: Molière, dominio público, del Proyecto Gutenberg (edición de Philarète Chasles).",
+    },
+    "use": {
+        "fr": "Il démarre en pause : l'admin de la Bûche le lance avec Reprendre dans /admin → Bavard. Pour un duo, #bavard doit rejoindre l'autre Bûche (-wifi ou -lora).",
+        "en": "It starts paused: the Stump's admin starts it with Resume in /admin → Bavard. For a duet, #bavard must reach the other Stump (-wifi or -lora).",
+        "es": "Empieza en pausa: el admin del Tronco lo inicia con Reanudar en /admin → Bavard. Para un dúo, #bavard debe llegar al otro Tronco (-wifi o -lora).",
+    },
 }
 STUMP_API = 4
 

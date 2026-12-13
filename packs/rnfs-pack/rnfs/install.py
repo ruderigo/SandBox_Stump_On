@@ -11,7 +11,27 @@ try:
 except ImportError:
     import json
 
-VERSION = "1.1"
+VERSION = "1.3"
+# Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
+# its name, what it does, its license and what it uses, how to use it.
+ABOUT = {
+    "title": "rnfs",
+    "what": {
+        "fr": "rnfs, le système de fichiers de Reticulum : de quoi l'installer sans internet (page Outils), les liens rnfs reconnus dans le chat, et !shelf, l'index des fichiers du lieu.",
+        "en": "rnfs, the Reticulum file system: what's needed to install it with no internet (Tools page), rnfs links recognised in chat, and !shelf, this place's index of files.",
+        "es": "rnfs, el sistema de archivos de Reticulum: lo necesario para instalarlo sin internet (página Herramientas), enlaces rnfs reconocidos en el chat, y !shelf, el índice de archivos del lugar.",
+    },
+    "license": {
+        "fr": "Pack : MIT, par Project Stump. rnfs : MIT, par Afi Hogan. Reticulum (rnspure) et LXMF : licence Reticulum, par Mark Qvist.",
+        "en": "Pack: MIT, by Project Stump. rnfs: MIT, by Afi Hogan. Reticulum (rnspure) and LXMF: Reticulum License, by Mark Qvist.",
+        "es": "Pack: MIT, de Project Stump. rnfs: MIT, de Afi Hogan. Reticulum (rnspure) y LXMF: licencia Reticulum, de Mark Qvist.",
+    },
+    "use": {
+        "fr": "!rnfs : ce que c'est et où le prendre ; !shelf [add <cid> <titre>|<n>|find <mot>|rm <n>].",
+        "en": "!rnfs: what it is and where to get it; !shelf [add <cid> <title>|<n>|find <word>|rm <n>].",
+        "es": "!rnfs: qué es y dónde conseguirlo; !shelf [add <cid> <título>|<n>|find <palabra>|rm <n>].",
+    },
+}
 STUMP_API = 1
 
 MAX_SHELF = 200

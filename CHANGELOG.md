@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.116
+**A bot's card: who it is, what it does, its license, how to use it** (`plugins.bot_about`, `rrc.bot_dm`; Rodrigo, 13 Dec: "the about is clear about what it is, what it does, and how it does it -- license stuff -- same format for all"). A private message to a plugin bot is answered with its card, a DM line each: "I'm a bot on the Stump LaBuche, not a person: Bavard.", what it does, "License: …", "How to use it: …". A pack's `ABOUT` now has four fields, `title`, `what`, `license` and `use`, each one text or one per language (PLUGINS.md); a field left out is left out of the card, and the form before (one text, or one per language) still reads as `what`.
+
+Every pack in this repo has its card, in French, English and Spanish, and its three version numbers now agree (install.py, plugin.json, pack.json; four didn't): Bavard 1.7 (its license: MIT for the code; Molière's plays, public domain, from Project Gutenberg), the Tavernier (tavern 1.3), Marco (marcopolo 1.1), Meter 1.6, NomadNet 1.3, rnfs 1.3 (rnfs by Afi Hogan, MIT; Reticulum and LXMF by Mark Qvist, Reticulum License), Simple 1.1. Bavard 1.7 pairs with 1.6.1 (same announce tag). Needs `python3 provisioner.py --packs`. Tests: `tests/mp/bot_dm.py` (the card, line by line, in the person's language; the old form), new `tests/pc/pack_cards_test.py` (every pack's card complete and within the limits, versions agreeing).
+
 ## 1.0.0-beta.115
 **Flaky CI, seen through** (diagnostics from beta.113 on CI, 12–13 Dec). Four causes found, each fixed where it lives:
 - **The AutoInterface test:** the reference app found the Stump and asked for a path every 10 s; the Stump answered every time, with an announce carrying no stamp ("2 destination(s) to announce, 0 stamped" for the whole test), and Reticulum 1.6.2 drops those. It passed only when the Stump made its own stamps at boot in time, which is luck. Now the test makes them first, as the Provisioner does for a computer Stump (`provisioner.py --stamp-announces`).

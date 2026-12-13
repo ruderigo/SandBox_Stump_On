@@ -210,13 +210,15 @@ _bot_told = {}
 
 def bot_dm(to_nick, sender, lang=None):
     """None if to_nick isn't one of this Stump's bots. Else (the bot's name,
-    its answer), the answer None when this sender was told in the last
-    BOT_DM_EVERY s."""
+    its answer lines), the lines None when this sender was told in the last
+    BOT_DM_EVERY s. The answer is the pack's card (1.0.0-beta.116, Rodrigo:
+    "what it is, what it does, and how it does it -- license stuff -- same
+    format for all"): who it is, what it does, its license, how to use it."""
     lang = lang or i18n.DEFAULT_LANG
     found = plugins.bot_about(to_nick, lang)
     if found is None:
         return None
-    shown, about = found
+    shown, card = found
     key = (sender or "").lower() + " " + shown.lower()
     now = steady.s()
     if now - _bot_told.get(key, now - BOT_DM_EVERY - 1) < BOT_DM_EVERY:
@@ -225,9 +227,16 @@ def bot_dm(to_nick, sender, lang=None):
         _bot_told.clear()
     _bot_told[key] = now
     me = (NODE or {}).get("name") or "?"
-    if about:
-        return shown, i18n.t("bot_dm_about", lang, stump=me, about=about)
-    return shown, i18n.t("bot_dm_noabout", lang, stump=me)
+    if not card:
+        return shown, [i18n.t("bot_dm_noabout", lang, stump=me)]
+    lines = [i18n.t("bot_dm_about", lang, stump=me, title=card.get("title") or shown)]
+    if card.get("what"):
+        lines.append(card["what"])
+    if card.get("license"):
+        lines.append(i18n.t("bot_dm_license", lang, license=card["license"]))
+    if card.get("use"):
+        lines.append(i18n.t("bot_dm_use", lang, use=card["use"]))
+    return shown, lines
 
 
 def _bot_answers(user, target, lang):
@@ -236,8 +245,8 @@ def _bot_answers(user, target, lang):
     bot = bot_dm(target, user["nick"], lang)
     if bot is None:
         return False
-    if bot[1]:
-        send_dm(bot[0], user["nick"], bot[1])
+    for line in bot[1] or ():
+        send_dm(bot[0], user["nick"], line)
     return True
 
 

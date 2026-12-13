@@ -31,7 +31,27 @@
 
 import time
 
-VERSION = "1.4"
+VERSION = "1.6"
+# Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
+# its name, what it does, its license and what it uses, how to use it.
+ABOUT = {
+    "title": "Meter",
+    "what": {
+        "fr": "Un compteur pour tester : combien d'octets et de paquets la Bûche envoie aux apps des gens, pour comparer une installation avant et après un changement.",
+        "en": "A tester's counter: how many bytes and packets the Stump sends people's apps, to compare a setup before and after a change.",
+        "es": "Un contador para probar: cuántos bytes y paquetes envía el Tronco a las apps de la gente, para comparar una instalación antes y después de un cambio.",
+    },
+    "license": {
+        "fr": "MIT, par Project Stump.",
+        "en": "MIT, by Project Stump.",
+        "es": "MIT, de Project Stump.",
+    },
+    "use": {
+        "fr": "/meter : le compte ; /meter 1|2|3 : un texte d'essai ; /meter last, room, ann, info, reset.",
+        "en": "/meter: the count; /meter 1|2|3: a test text; /meter last, room, ann, info, reset.",
+        "es": "/meter: la cuenta; /meter 1|2|3: un texto de prueba; /meter last, room, ann, info, reset.",
+    },
+}
 STUMP_API = 2
 
 # One opportunistic LXMF packet: LXMessage.ENCRYPTED_PACKET_MAX_CONTENT.

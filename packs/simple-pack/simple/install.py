@@ -12,7 +12,27 @@ try:
 except ImportError:
     import json
 
-VERSION = "1.0"
+VERSION = "1.1"
+# Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
+# its name, what it does, its license and what it uses, how to use it.
+ABOUT = {
+    "title": "Simple",
+    "what": {
+        "fr": "Des phrases simples pour les apps LXMF qui ne connaissent pas les Bûches (Sideband, Columba, MeshChat) : les lignes compactes du chat deviennent des phrases.",
+        "en": "Plain sentences for LXMF apps that don't know Stumps (Sideband, Columba, MeshChat): the Stump's compact chat lines become sentences.",
+        "es": "Frases sencillas para apps LXMF que no conocen los Troncos (Sideband, Columba, MeshChat): las líneas compactas del chat se vuelven frases.",
+    },
+    "license": {
+        "fr": "MIT, par Project Stump.",
+        "en": "MIT, by Project Stump.",
+        "es": "MIT, de Project Stump.",
+    },
+    "use": {
+        "fr": "Écrivez simple pour l'activer, simple off pour l'arrêter.",
+        "en": "Write simple to turn it on, simple off to turn it off.",
+        "es": "Escriba simple para activarlo, simple off para apagarlo.",
+    },
+}
 STUMP_API = 2
 
 MAX_PEOPLE = 500       # people remembered (opted in, or told once)

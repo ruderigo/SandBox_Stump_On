@@ -540,8 +540,8 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
                     # who it is -- not "no one by that name" (1.0.0-beta.111).
                     # Already told this sender in the last 10 min: nothing.
                     if bot[1]:
-                        _send_queue.append((router, bytes.fromhex(dest_hash_hex),
-                                            "[DM>%s] <%s> %s" % (nick, bot[0], bot[1])))
+                        _send_queue.append((router, bytes.fromhex(dest_hash_hex), "\n".join(
+                            "[DM>%s] <%s> %s" % (nick, bot[0], l) for l in bot[1])))
                     continue
                 # No one here by that name: say so, as a DM back.
                 _send_queue.append((router, bytes.fromhex(dest_hash_hex),

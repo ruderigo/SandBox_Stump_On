@@ -1,6 +1,6 @@
 {
   "name": "simple",
-  "version": "1.0",
+  "version": "1.1",
   "author": "Project Stump",
   "license": "MIT",
   "stump_api": 2,
@@ -11,6 +11,6 @@
   ],
   "hashes": {},
   "plugin_hashes": {
-    "simple": "603ce3ece1d34b17"
+    "simple": "bca16b3a405b1c10"
   }
 }

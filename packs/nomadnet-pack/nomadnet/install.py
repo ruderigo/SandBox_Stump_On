@@ -11,7 +11,27 @@
 
 import time
 
-VERSION = "1.0"
+VERSION = "1.3"
+# Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
+# its name, what it does, its license and what it uses, how to use it.
+ABOUT = {
+    "title": "NomadNet",
+    "what": {
+        "fr": "La Bûche comme nœud Nomad Network et hub RRC : depuis NomadNet ou MeshChat, on parcourt ses pages, salons, babillard et fichiers, et le chat de NomadNet rejoint ses salons.",
+        "en": "The Stump as a Nomad Network node and RRC hub: from NomadNet or MeshChat, people browse its pages, rooms, billboard and files, and NomadNet's chat joins its rooms.",
+        "es": "El Tronco como nodo de Nomad Network y hub RRC: desde NomadNet o MeshChat se recorren sus páginas, salas, tablón y archivos, y el chat de NomadNet se une a sus salas.",
+    },
+    "license": {
+        "fr": "MIT, par Project Stump.",
+        "en": "MIT, by Project Stump.",
+        "es": "MIT, de Project Stump.",
+    },
+    "use": {
+        "fr": "Dans NomadNet ou MeshChat, ouvrez le nœud au nom de la Bûche dans la liste des annonces.",
+        "en": "In NomadNet or MeshChat, open the node with the Stump's name from the list of announces.",
+        "es": "En NomadNet o MeshChat, abra el nodo con el nombre del Tronco en la lista de anuncios.",
+    },
+}
 STUMP_API = 3
 
 ROOM_LINES = 15        # lines shown per room

@@ -1,7 +1,7 @@
 {
   "plugin": "simple",
   "title": "Simple (plain sentences for apps that don't know Stumps)",
-  "version": "1.0",
+  "version": "1.1",
   "plugin_api": 2,
   "summary": "People on Sideband, Columba, MeshChat or another LXMF app write \"simple\" and get plain sentences from the Stump instead of its compact chat lines (\"rod: hi\", \"Private message from bob: hi\", \"maria joined.\"). \"simple off\" to go back. Each person is told once how. FireFly users are left alone unless they ask.",
   "modifies_core_files": false,
@@ -28,7 +28,7 @@
   ],
   "hashes": {
     "simple/__init__.py": "30695536085cce8e",
-    "simple/install.py": "543ad668e3f93b7c",
+    "simple/install.py": "5ffd5e583a8b8978",
     "simple/strings.py": "54aad6c24edeb491"
   }
 }

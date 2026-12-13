@@ -1,7 +1,7 @@
 {
   "plugin": "rnfs",
   "title": "rnfs (Reticulum file system links and shelf)",
-  "version": "1.1",
+  "version": "1.3",
   "plugin_api": 1,
   "summary": "Spots rnfs links in chat (web and LoRa) and keeps the place's own shelf of them: !shelf, a page at /p/rnfs/, and rnfs itself on the Tools page.",
   "modifies_core_files": false,
@@ -41,7 +41,7 @@
   ],
   "hashes": {
     "rnfs/__init__.py": "110590c542886bf6",
-    "rnfs/install.py": "333b10cab4986475",
+    "rnfs/install.py": "af9b8ad0de3d5cc6",
     "rnfs/strings.py": "9e07a3f16cd1817f"
   }
 }
