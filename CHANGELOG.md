@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.115
+**Flaky CI, seen through** (diagnostics from beta.113 on CI, 12–13 Dec). Four causes found, each fixed where it lives:
+- **The AutoInterface test:** the reference app found the Stump and asked for a path every 10 s; the Stump answered every time, with an announce carrying no stamp ("2 destination(s) to announce, 0 stamped" for the whole test), and Reticulum 1.6.2 drops those. It passed only when the Stump made its own stamps at boot in time, which is luck. Now the test makes them first, as the Provisioner does for a computer Stump (`provisioner.py --stamp-announces`).
+- **The "1.5.5" reference job tested 1.6.2:** installing NomadNet upgrades Reticulum and LXMF, and the AutoInterface step ran after it. It now runs before.
+- **The NomadNet step hung** (13 Dec, after 2 million tries, until the job's time limit): the stamp search forks a worker per core, and the test forked it from a process where Reticulum's threads were running, so a worker could start holding a lock it never gets back. The test now runs the search as its own process. The Provisioner itself runs no threads, so people using it aren't affected.
+- **The first Stump on the home network was missed now and then** (`chain.find_parent_on_lan`): MicroPython's `time.time()` counts whole seconds, so its 2-second listening window was 1 to 2 seconds on a board, and the test's half second 0 to 1. Now timed in milliseconds on the steady clock. This one is a firmware fix.
+- **`pc_three_stumps`, a restarted Stump relisting the others:** a Stump answers a new or restarted Stump at most once a minute (`chain.NEW_STUMP_EVERY`, for the radio's airtime). Alpha had just answered Bravo's restart, so its answer to Charlie could wait out that minute; the test allowed 45 s. It now allows 90 s, the real worst case; the rule is unchanged.
+- **Each reference step has its own time limit,** so a stuck step is named and the others still run (the job showed only "cancelled").
+
 ## 1.0.0-beta.114
 **No catch-up between Stumps** (`rrc_mesh.py`; Rodrigo's bench, 12 Dec: "you only start seeing the content from when you are entering in a room"). A Stump, new or back after a drop, sees only what's said from when it comes in, as a person already did (since beta.91). Three catch-ups are gone:
 - the last 5 lines of #wifi-mesh to a Stump just found (`CATCH_UP`);

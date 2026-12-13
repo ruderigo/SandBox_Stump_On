@@ -103,7 +103,7 @@ def role_ref(work):
     stump = bytes.fromhex(node["lxmf"])
     router.announce(src.hash)
     t0 = time.time()
-    while not RNS.Transport.has_path(stump) and time.time() - t0 < 90:
+    while not RNS.Transport.has_path(stump) and time.time() - t0 < 150:    # it takes its stamps within a minute
         if int(time.time() - t0) % 10 == 0:
             RNS.Transport.request_path(stump)
         time.sleep(1)
@@ -174,6 +174,22 @@ def main():
     stump = subprocess.Popen(["ip", "netns", "exec", B, sys.executable, __file__, "--stump", work],
                              stdout=log, stderr=subprocess.STDOUT)
     try:
+        # Its announce stamps first, made here as the Provisioner does for a
+        # computer Stump: Reticulum 1.6.2 drops an unstamped announce, and
+        # the Stump making its own at boot took luck-based minutes (CI, 12
+        # Dec: "2 destination(s) to announce, 0 stamped" for the whole test,
+        # every path request answered, every answer dropped).
+        sfolder = os.path.join(work, "Stump")
+        t0 = time.time()
+        while not os.path.isfile(os.path.join(sfolder, "stump_pc.py")) and time.time() - t0 < 60:
+            time.sleep(0.5)                 # its folder, made by the Stump's own process
+        try:
+            stamped = subprocess.run([sys.executable, os.path.join(ROOT, "provisioner.py"), "--stamp-announces",
+                                      sfolder, "--wait", "60"], cwd=ROOT,
+                                     stdin=subprocess.DEVNULL, timeout=300).returncode == 0
+        except subprocess.TimeoutExpired:
+            stamped = False
+        print(("PASS" if stamped else "FAIL") + " the Stump's announce stamps made here first", flush=True)
         r = subprocess.run(["ip", "netns", "exec", A, sys.executable, __file__, "--ref", work], timeout=400)
         code = r.returncode
     finally:
