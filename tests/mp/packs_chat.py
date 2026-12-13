@@ -56,33 +56,13 @@ check('saved file', os.listdir(SD + '/plugins/tavern') == ['tavern.json'])
 T._flood.clear(); plugins._cmd_use.clear()
 rs = [rrc.handle_input(A, 'main', 'spam %d' % i)[0] for i in range(8)]
 check('flood guard', rs[:6] == [[]] * 6 and rs[6] and rs[6][0].startswith('⧗'), rs)
-# rnfs
-CID = 'bagaibqabciqkq6rth6jhr2vkh7c2ip7p6bsmdxmslbia47rjbmwpcz6wwu6veya'
-T._flood.clear()
-say(B, 'grab this: rnfs:' + CID + ' great read')
-check('spotter hint', last()[0][0] == rrc.bot_nick('Tavernier') or 'rnfs get ' + CID in last()[0][1], last())
-import rnfs.install as R
-check('spotted', R._state['spotted'][0][0] == CID, R._state['spotted'])
-say(B, 'and bafkreigqte4wbglswc74766w445b67scla7kd2wvrqtp6t7a2ofw32znny too')
-check('hint rate limited', 'rnfs get bafkrei' not in last()[0][1] and len(R._state['spotted']) == 2, last())
-check('not a cid', R.find_links('bonjour bagel http://x rnfs:name/zz') == [])
-check('name link', R.find_links('see rnfs:name/' + 'a' * 32 + '/index.html') == [('name/' + 'a' * 32 + '/index.html', None)])
-check('shelf empty', 'empty' in say(A, '!shelf')[0])
-check('shelf bad', "isn't" in say(A, '!shelf add nonsense title')[0])
-say(A, '!shelf add ' + CID + ' The Manifesto'); check('shelf add', 'shelved #1: The Manifesto' in last()[0][1], last())
-check('shelf dup', 'already' in say(B, '!shelf add rnfs:' + CID)[0])
-check('shelf list', say(B, '!shelf')[1] == '#1 The Manifesto — rnfs get ' + CID, say(B, '!shelf'))
-check('shelf n', say(B, '!shelf 1') == ['#1 The Manifesto — rnfs get ' + CID])
-check('shelf rm not yours', 'only alice' in say(B, '!shelf rm 1')[0])
-check('shelf rm', say(A, '/shelf rm 1') == ['removed: The Manifesto'])
-check('help lists', any('!roll 2d6' in l for l in rrc.help_lines('en')) and any('!shelf' in l for l in rrc.help_lines('en')))
+check('help lists', any('!roll 2d6' in l for l in rrc.help_lines('en')))
 print(rrc.help_lines('en', mesh=True)[-2])
 # mesh user
 import rrc_mesh
 M = 'ef' * 16
 rrc_mesh._peers[M] = {'nick': 'meshy', 'room': 'main', 'home_room': 'main'}
 rrc.touch_user(M, nick='~meshy', room='main'); i18n.set_lang(M, 'en')
-say(A, '!shelf add ' + CID + ' Again')
-r = rrc.handle_input(M, 'main', '!shelf')[0]
-check('mesh shelf one line', len(r) == 1 and 'on the shelf' in r[0], r)
+r = rrc.handle_input(M, 'main', '!seen alice')[0]
+check('mesh: a command answered in one line', len(r) == 1 and 'alice' in r[0], r)
 print('FAILURES', FAIL)

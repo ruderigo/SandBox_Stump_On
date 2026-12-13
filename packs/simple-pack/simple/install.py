@@ -12,7 +12,27 @@ try:
 except ImportError:
     import json
 
-VERSION = "1.0"
+VERSION = "1.1"
+# Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
+# its name, what it does, its license and what it uses, how to use it.
+ABOUT = {
+    "title": "Simple",
+    "what": {
+        "en": "Plain sentences for LXMF apps that don't know Stumps (Sideband, Columba, MeshChat): the Stump's compact chat lines become sentences.",
+        "fr": "Des phrases simples pour les apps LXMF qui ne connaissent pas les Bûches (Sideband, Columba, MeshChat) : les lignes compactes du chat deviennent des phrases.",
+        "es": "Frases sencillas para apps LXMF que no conocen los Troncos (Sideband, Columba, MeshChat): las líneas compactas del chat se vuelven frases.",
+    },
+    "license": {
+        "en": "MIT, by Project Stump.",
+        "fr": "MIT, par Project Stump.",
+        "es": "MIT, de Project Stump.",
+    },
+    "use": {
+        "en": "After install, switch it on or off in /admin, Plugins; it has no settings. From an LXMF app, send !simple for sentences, !simple off for the short lines.",
+        "fr": "Après l'installation, activez-le ou non dans /admin, Plugins ; il n'a pas de réglages. Depuis une app LXMF, envoyez !simple pour des phrases, !simple off pour les lignes courtes.",
+        "es": "Tras instalarlo, actívelo o no en /admin, Plugins; no tiene ajustes. Desde una app LXMF, envíe !simple para frases, !simple off para las líneas cortas.",
+    },
+}
 STUMP_API = 2
 
 MAX_PEOPLE = 500       # people remembered (opted in, or told once)
@@ -23,8 +43,11 @@ _told = {}      # LXMF address (hex) -> 1: has been told about "simple"
 _file = [None]
 _dirty = [False]
 
-WORDS_ON = ("simple", "simple on", "/simple", "/simple on", "!simple")
-WORDS_OFF = ("simple off", "/simple off", "!simple off")
+# Only these (Rodrigo, 13 Dec): "simple", "simple on" and "/simple" were
+# taken too, so a person answering a question with the one word "simple"
+# switched it on without meaning to (1.1).
+WORDS_ON = ("!simple",)
+WORDS_OFF = ("!simple off",)
 
 
 def setup(stump):
@@ -78,7 +101,7 @@ def _t(key, h, **kw):
 
 
 def _gate(ctx):
-    """"simple" / "simple off" from someone on an LXMF app."""
+    """"!simple" / "!simple off" from someone on an LXMF app."""
     if not ctx.is_mesh:
         return None
     w = (ctx.text or "").strip().lower()

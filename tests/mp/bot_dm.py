@@ -47,18 +47,29 @@ check("a new DM after that still goes, once",
 
 # ── 2. On qwerty: the bot answers, once ──
 class FakeInstall:
-    VERSION = "1.6"
-    ABOUT = {"fr": "un outil de test.", "en": "a test tool.", "es": "una herramienta de prueba."}
+    VERSION = "1.7"
+    ABOUT = {
+        "title": "Bavard",
+        "what": {"fr": "Un outil de test.", "en": "A test tool.", "es": "Una herramienta de prueba."},
+        "license": {"fr": "MIT ; Molière, domaine public.", "en": "MIT; Molière, public domain.",
+                    "es": "MIT; Molière, dominio público."},
+        "use": {"fr": "Reprendre dans /admin.", "en": "Resume in /admin.", "es": "Reanudar en /admin."},
+    }
 
 
 class FakeQuiet:
     VERSION = "1.0"
 
 
+class FakeOld:                  # ABOUT as before beta.116: one text per language
+    VERSION = "1.0"
+    ABOUT = {"fr": "un vieux bot.", "en": "an old bot.", "es": "un bot viejo."}
+
+
 rrc.reset()
 rrc.NODE = {"name": "qwerty", "lxmf": QWERTY}
 i18n.DEFAULT_LANG = "en"         # answered in the Stump's language (fr by default)
-for name, mod, nick in (("bavard", FakeInstall, "Bavard"), ("quiet", FakeQuiet, "Quiet")):
+for name, mod, nick in (("bavard", FakeInstall, "Bavard"), ("quiet", FakeQuiet, "Quiet"), ("old", FakeOld, "Old")):
     rec = plugins._record(name, "setup")
     rec["state"] = "on"
     rec["module"] = mod
@@ -81,8 +92,10 @@ out = [x[2] for x in rrc_mesh._send_queue]
 want = "[DM>rodphone] <%s> " % bot
 check("a DM from another Stump to this Stump's bot: the bot answers, as itself (it was '⊖ %s' from the Stump)" % bot,
       len(out) == 1 and out[0].startswith(want) and "⊖" not in out[0], out)
-check("... with what it is: a bot on this Stump, not a person, and its ABOUT",
-      out and "qwerty" in out[0] and "a test tool." in out[0], out)
+lines = out[0].split("\n") if out else []
+check("... its card, one DM line each: who it is, what it does, its license, how to use it (beta.116)",
+      lines == [want + "I'm a bot on the Stump qwerty, not a person: Bavard.", want + "A test tool.",
+                want + "License: MIT; Molière, public domain.", want + "How to use it: Resume in /admin."], lines)
 del rrc_mesh._send_queue[:]
 for _ in range(3):
     rrc_mesh._from_stump(LABUCHE, peer, "[DM>%s] <rodphone> encore" % bot, router=R, title="#wifi-mesh")
@@ -96,6 +109,13 @@ out = [x[2] for x in rrc_mesh._send_queue]
 check("a bot without ABOUT: it says it's a bot, not a person, and doesn't read private messages",
       len(out) == 1 and "not a person" in out[0] and "private messages" in out[0], out)
 del rrc_mesh._send_queue[:]
+rrc_mesh._from_stump(LABUCHE, peer, "[DM>%s] <rodphone> hi" % rrc.bot_nick("Old"), router=R, title="#wifi-mesh")
+out = [x[2] for x in rrc_mesh._send_queue]
+lines = out[0].split("\n") if out else []
+check("an ABOUT from before beta.116 (one text per language): its name, then that text",
+      [l.split("> ", 1)[-1] for l in lines] == ["I'm a bot on the Stump qwerty, not a person: %s." % rrc.bot_nick("Old"),
+                                                "an old bot."], lines)
+del rrc_mesh._send_queue[:]
 rrc_mesh._from_stump(LABUCHE, peer, "[DM>ghost] <rodphone> hi", router=R, title="#wifi-mesh")
 out = [x[2] for x in rrc_mesh._send_queue]
 check("no one by that name, no bot either: still '⊖ ghost', from the Stump",
@@ -108,12 +128,21 @@ i18n.set_lang(A, 'en')
 r, _ = rrc.handle_input(A, 'main', '/msg %s hello' % bot)
 check("/msg to a bot here: shown as sent (not '⊖')", r and r[0].startswith("[DM] <alice>"), r)
 box = rrc.dms_since(A, 0)
-check("... and the bot's answer is in alice's DMs, from the bot",
-      len(box) == 1 and box[0]["nick"] == bot and "a test tool." in box[0]["body"], box)
+check("... and the bot's card is in alice's DMs, from the bot, a line each",
+      len(box) == 4 and all(m["nick"] == bot for m in box) and box[1]["body"] == "A test tool."
+      and box[2]["body"].startswith("License: "), box)
+# French, the Stump's default
+B = '192.168.4.22'
+rrc.touch_user(B, nick='bea', room='main')
+i18n.set_lang(B, 'fr')
+rrc.handle_input(B, 'main', '/msg %s salut' % bot)
+check("... in the person's language", [m["body"] for m in rrc.dms_since(B, 0)][1:] ==
+      ["Un outil de test.", "Licence : MIT ; Molière, domaine public.", "Utilisation : Reprendre dans /admin."],
+      rrc.dms_since(B, 0))
 plugins._plugins["bavard"]["state"] = "off"
 r, _ = rrc.handle_input(A, 'main', '/msg %s hello' % bot)
 check("a bot switched off: '⊖' as before", r and r[0].startswith("⊖"), r)
-for name in ("bavard", "quiet"):
+for name in ("bavard", "quiet", "old"):
     plugins._plugins.pop(name, None)
 
 print('FAILURES:', FAIL)

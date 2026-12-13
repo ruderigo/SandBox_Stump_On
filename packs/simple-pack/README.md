@@ -11,8 +11,8 @@ like FireFly turns into rooms and bubbles:
 ```
 
 In Sideband, Columba or MeshChat that reads like a terminal. With this
-pack, a person writes **`simple`** to the Stump and gets sentences from
-then on:
+pack, a person sends **`!simple`** to the Stump, a message with only
+that in it, and gets sentences from then on:
 
 ```
 You're now in #lora-mesh.
@@ -21,7 +21,8 @@ maria joined.
 Private message from maria: I am, 5 min away
 ```
 
-**`simple off`** goes back. Everyone is told once, at the end of their
+**`!simple off`** goes back. Nothing else switches it: the word
+"simple" in a message, or on its own without the `!`, is just a word. Everyone is told once, at the end of their
 first message from the Stump, that they can ask. It's per person,
 because over LoRa the Stump can't tell FireFly from Sideband, and
 FireFly needs the compact lines. What apps read rather than people

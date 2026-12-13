@@ -31,7 +31,27 @@
 
 import time
 
-VERSION = "1.4"
+VERSION = "1.6"
+# Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
+# its name, what it does, its license and what it uses, how to use it.
+ABOUT = {
+    "title": "Meter",
+    "what": {
+        "en": "A tester's counter: how many bytes and packets the Stump sends people's apps, to compare a setup before and after a change.",
+        "fr": "Un compteur pour tester : combien d'octets et de paquets la Bûche envoie aux apps des gens, pour comparer une installation avant et après un changement.",
+        "es": "Un contador para probar: cuántos bytes y paquetes envía el Tronco a las apps de la gente, para comparar una instalación antes y después de un cambio.",
+    },
+    "license": {
+        "en": "MIT, by Project Stump.",
+        "fr": "MIT, par Project Stump.",
+        "es": "MIT, de Project Stump.",
+    },
+    "use": {
+        "en": "After install, switch it on or off in /admin, Plugins; it has no settings. /meter: the count; /meter 1|2|3: a test text; /meter last, room, ann, info, reset.",
+        "fr": "Après l'installation, activez-le ou non dans /admin, Plugins ; il n'a pas de réglages. /meter : le compte ; /meter 1|2|3 : un texte d'essai ; /meter last, room, ann, info, reset.",
+        "es": "Tras instalarlo, actívelo o no en /admin, Plugins; no tiene ajustes. /meter: la cuenta; /meter 1|2|3: un texto de prueba; /meter last, room, ann, info, reset.",
+    },
+}
 STUMP_API = 2
 
 # One opportunistic LXMF packet: LXMessage.ENCRYPTED_PACKET_MAX_CONTENT.

@@ -39,16 +39,16 @@ P.PACKS_DIR = Path(tempfile.mkdtemp()) / 'packs'
 P.PACK_CACHE_DIR = Path(tempfile.mkdtemp()) / 'cache'
 shutil.rmtree(P.PACKS_DIR, ignore_errors=True); P.PACKS_DIR.mkdir()
 shutil.copytree(W / 'packs/tavern-pack', P.PACKS_DIR / 'tavern-pack')
-with zipfile.ZipFile(P.PACKS_DIR / 'rnfs-pack-1.0.zip', 'w') as z:
-    for f in (W / 'packs/rnfs-pack').rglob('*'):
-        if f.is_file(): z.write(f, 'rnfs-pack/' + str(f.relative_to(W / 'packs/rnfs-pack')))
+with zipfile.ZipFile(P.PACKS_DIR / 'bavard-pack-1.0.zip', 'w') as z:
+    for f in (W / 'packs/bavard-pack').rglob('*'):
+        if f.is_file() and '__pycache__' not in f.parts: z.write(f, 'bavard-pack/' + str(f.relative_to(W / 'packs/bavard-pack')))
 with zipfile.ZipFile(P.PACKS_DIR / 'evil.zip', 'w') as z:
     z.writestr('../../escape.txt', 'x')
 (P.PACKS_DIR / 'notapack').mkdir()
 packs = P.discover_packs()
-check('discover', sorted(p['spec']['name'] for p in packs) == ['rnfs', 'tavern'], [p['spec']['name'] for p in packs])
+check('discover', sorted(p['spec']['name'] for p in packs) == ['bavard', 'tavern'], [p['spec']['name'] for p in packs])
 for p in packs:
-    r, w = P.check_pack(p, 1); check('check ' + p['spec']['name'], r is None and w == [], (r, w))
+    r, w = P.check_pack(p, 4); check('check ' + p['spec']['name'], r is None and w == [], (r, w))
     r, w = P.check_pack(p, 0); check('refuse old firmware ' + p['spec']['name'], r and 'needs plugin API' in r, r)
 # A pack can't replace the core or a built-in plugin, nor list files outside its folder.
 def _evil(name, files=None):
@@ -95,7 +95,7 @@ def fake_run(cmd, timeout=None, **kw):
     if 'exec' in cmd and any('SHA:' in str(c) for c in cmd): return True, 'SHA:none'
     if 'exec' in cmd and any("'MACHINE:'" in str(c) for c in cmd): return True, 'MACHINE:' + MACHINE[0]
     if 'exec' in cmd and any('TRACES' in str(c) for c in cmd): return True, BOARD_CONFIG[0]
-    if 'exec' in cmd and any("'DIRS:'" in str(c) for c in cmd): return True, 'DIRS:flasher,rnfs,notes.txt'
+    if 'exec' in cmd and any("'DIRS:'" in str(c) for c in cmd): return True, 'DIRS:flasher,bavard,notes.txt'
     if cmd[-2:] == ['cat', ':themes.json']: return True, '{"old": {"label": "Old", "colors": {"--bg": "#000"}}}'
     if 'exec' in cmd and any('def walk' in str(c) for c in cmd):
         sizes = {}
@@ -121,8 +121,8 @@ P._merge_board_themes = spy
 ok = P.install_packs('/dev/fake', packs)
 cps = [c for c in calls if 'cp' in c]
 dests = [c[-1] for c in cps]
-check('plugin files to flash', ':tavern/install.py' in dests and ':rnfs/strings.py' in dests and ':tavern/plugin.json' not in dests, dests)
-check('tools to SD', ':/sd/tools/rnfs/rnfs-0.1.1-py3-none-any.whl' in dests and ':/sd/tools/rnfs/README.md' in dests, dests)
+check('plugin files to flash', ':tavern/install.py' in dests and ':bavard/strings.py' in dests and ':tavern/plugin.json' not in dests, dests)
+check('tools to SD', ':/sd/tools/bavard/avare.txt' in dests and ':/sd/tools/bavard/README.md' in dests, dests)
 check('themes merged', set(pushed_theme) == {'old', 'tavern'} and pushed_theme['tavern']['colors']['--bg'] == '#1a120b', pushed_theme)
 check('install ok', ok)
 # upload_stump_app includes built-in plugins
@@ -176,8 +176,8 @@ check('each chip its image and offset (WROVER: generic SPIRAM build at 0x1000)',
 calls.clear()
 P.refresh_tool_readmes('/dev/fake')
 rd = [c[-1] for c in calls if 'cp' in c]
-check('READMEs refreshed for a section the Provisioner has (rnfs), the retired flasher skipped',
-      ':/sd/tools/rnfs/README.fr.md' in rd and ':/sd/tools/rnfs/README.md' in rd
+check('READMEs refreshed for a section the Provisioner has (bavard), the retired flasher skipped',
+      ':/sd/tools/bavard/README.fr.md' in rd and ':/sd/tools/bavard/README.md' in rd
       and not any('/flasher/' in d for d in rd), rd)
 check('no README for a section not on the card', not any('/provisioner/' in d or '/firefly/' in d for d in rd), rd)
 # Stump on a computer: the config.py block (docs/PC.md)
@@ -874,6 +874,7 @@ check('... an older version installed: offered as an update', P.pack_rows(here, 
 for d in ("tavern", "meter"):
     (ps / "sd" / "plugins" / d).mkdir(parents=True, exist_ok=True); (ps / "sd" / "plugins" / d / "data.json").write_text("{}")
 said.clear()
+P.PACK_BACKUPS = Path(tempfile.mkdtemp(prefix="pack-backups-"))
 script("1", "u", "2", "r", "y", "y", "3", "r", "y", "n", "")
 with contextlib.redirect_stdout(io.StringIO()) as out:
     P.packs_screen(str(ps), packs=here)
@@ -881,6 +882,14 @@ check('... update: the newer one, recorded', json.loads((ps / "simple" / P.PACK_
 check('... remove, its data too (said yes): plugin, saved data and theme gone',
       not (ps / "tavern").exists() and not (ps / "sd" / "plugins" / "tavern").exists()
       and "tavern" not in json.loads((ps / "themes.json").read_text()), out.getvalue()[-500:])
+bk = list(P.PACK_BACKUPS.glob("tavern-*"))
+check('... its saved data backed up on this computer before it went (1.0.0-beta.116)',
+      len(bk) == 1 and (bk[0] / "plugins" / "tavern" / "data.json").read_text() == "{}"
+      and "backed up first: 1 file in" in out.getvalue(), (bk, out.getvalue()[-400:]))
+check('... none for the one whose data was kept', not list(P.PACK_BACKUPS.glob("meter-*")))
+check('a pack no longer offered (rnfs, its license): said so, and to remove it',
+      "no longer offered (license): remove it" in P._row_text({"name": "rnfs", "pack": None, "here": "1.3", "state": "yours"})
+      and "no longer offered" not in P._row_text({"name": "meter", "pack": None, "here": "1.5", "state": "yours"}))
 check('... the question names what it keeps', any(q.startswith("Delete what it keeps too: its saved data (sd/plugins/tavern)")
       and "its theme (tavern)" in q for q in said), said)
 check('... remove, its data kept (said no): the plugin gone, its data stays',
@@ -1384,4 +1393,31 @@ check('image: nothing flashed when asked', got == (False, False, None, None), go
 P.board_image, P.pick_board_firmware, P.ask_choice = _bi, _pb, _ac
 check('image: the release URL and markers', P.stump_image_url("esp32", "1.0.0-beta.56").endswith("/v1.0.0-beta.56/stump-1.0.0-beta.56-wrover.bin")
       and P.stump_image_markers("esp32s3", "1.0.0-beta.56") == ("stump-1.0.0-beta.56-s3cam",))
+# A board's pack data backed up before it's deleted (1.0.0-beta.116):
+# listed in one call, then each file copied off.
+P.PACK_BACKUPS = Path(tempfile.mkdtemp(prefix="pack-backups-"))
+_cmds = []
+def _bk(cmd, timeout=None):
+    _cmds.append(cmd)
+    if "exec" in cmd:
+        return True, "FILES:/sd/plugins/tavern/data.json|/sd/plugins/tavern/sub/x.txt|/sd/elsewhere.txt"
+    if cmd[3:5] == ["fs", "cp"]:
+        Path(cmd[-1]).write_text("from " + cmd[-2]); return True, ""
+    return True, ""
+_r = P.run; P.run = _bk
+dest, n = P.board_backup_pack_data("/dev/ttyUSB0", {"name": "tavern", "pack": None, "plugins": ["tavern"], "record": None, "state": "yours"})
+P.run = _r
+check("a board's pack data backed up: its files under plugins/, nothing else",
+      n == 2 and (dest / "plugins" / "tavern" / "data.json").read_text() == "from :/sd/plugins/tavern/data.json"
+      and (dest / "plugins" / "tavern" / "sub" / "x.txt").is_file() and not (dest / "elsewhere.txt").exists(), (dest, n))
+def _fail(cmd, timeout=None):
+    return (True, "FILES:/sd/plugins/tavern/data.json") if "exec" in cmd else (False, "")
+P.run = _fail
+try:
+    P.board_backup_pack_data("/dev/ttyUSB0", {"name": "tavern", "pack": None, "plugins": ["tavern"], "record": None, "state": "yours"})
+    raised = False
+except OSError:
+    raised = True
+P.run = _r
+check("... a copy that fails raises (the data then stays on the board)", raised)
 print('FAILURES', FAIL)

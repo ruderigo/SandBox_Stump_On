@@ -971,9 +971,6 @@ in `packs/`:
 
 - **`tavern`** — `!roll`, `!8ball`, `!slap`, `!seen`, `!quote`, `!vote`
   (with a results page), a flood guard, a Tavern theme.
-- **`rnfs`** — [rnfs](https://github.com/afit21/rnfs) (the Reticulum
-  file system) on the Tools page, a spotter for rnfs links in chat, and
-  `!shelf`, the place's own index of files.
 
 Off switch: `/admin <password> plugin off <name>` or `/admin` →
 **Plugins**. A plugin that resets or hangs the node while starting is

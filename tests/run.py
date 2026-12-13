@@ -25,7 +25,7 @@ FW = ROOT / "final_firmware"
 PACKS = ROOT / "packs"
 MP = os.environ.get("MICROPYTHON", "micropython")
 TEST_PLUGINS = [HERE / "plugins" / n for n in ("dice", "crashy", "future")]
-PACK_PLUGINS = [PACKS / "tavern-pack" / "tavern", PACKS / "rnfs-pack" / "rnfs"]
+PACK_PLUGINS = [PACKS / "tavern-pack" / "tavern"]
 NOMADNET = [PACKS / "nomadnet-pack" / "nomadnet"]
 SIMPLE = [PACKS / "simple-pack" / "simple"]
 METER = [PACKS / "meter-pack" / "meter"]
@@ -329,7 +329,7 @@ def main():
                          ("pc_discovery", "discovery_test.py"), ("pc_storage", "storage_test.py"),
                          ("pc_conn", "conn_test.py"), ("pc_watchdog", "watchdog_test.py"),
                          ("pc_radio_only", "pc_radio_only_test.py"), ("pc_chain_radio", "pc_chain_radio_test.py"), ("pc_lora_client_chain", "pc_lora_client_chain_test.py"),
-                         ("pc_three_stumps", "pc_three_stumps_test.py")):
+                         ("pc_three_stumps", "pc_three_stumps_test.py"), ("pc_pack_cards", "pack_cards_test.py")):
         if only and name not in only:
             continue
         missing = [m for m in ("cryptography", "serial") if importlib.util.find_spec(m) is None]

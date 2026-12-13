@@ -439,6 +439,9 @@ with zipfile.ZipFile(out / "climb.zip", "w") as zf:
             && have[0].record.version === "1.0" && have[0].plugins.join() === "demo", JSON.stringify(have));
       fs.mkdirSync(path.join(card, "plugins/demo"), { recursive: true });
       fs.writeFileSync(path.join(card, "plugins/demo/data.json"), "{}");
+      const bk = await R.readPackData(repl, have[0]);
+      check("its saved data read for a backup before it goes (1.0.0-beta.116): only plugins/demo, whole",
+            JSON.stringify(bk) === JSON.stringify({ "plugins/demo/data.json": "e30=" }), JSON.stringify(bk));
       await R.removePack(repl, have[0], false);
       check("removed, what it keeps kept: the plugin gone; its data, Tools section, home file and theme stay",
             !fs.existsSync(path.join(root, "demo")) && fs.existsSync(path.join(card, "plugins/demo/data.json"))

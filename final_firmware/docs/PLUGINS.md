@@ -31,22 +31,49 @@ still loaded, but can't be switched off without a restart.
 **What a bot says when someone writes to it privately** (Stump
 1.0.0-beta.111). A plugin that speaks in rooms looks like a person, so
 people send it DMs, from this Stump or another. The Stump answers for it,
-once per sender every 10 minutes, as the bot: "I'm a bot on the Stump
-LaBuche, not a person: " followed by the pack's `ABOUT`. Put `ABOUT` in
-`install.py` beside `VERSION`: a sentence or two on what the bot is,
-up to 200 characters, either one string or one per language:
+once per sender every 10 minutes, as the bot, with its card: a few DM
+lines saying it's a bot on this Stump, not a person, then what it does,
+its license, and how to use it. Every pack gives the same card: put
+`ABOUT` in `install.py` beside `VERSION`, with these four fields (each
+one string, or one per language):
+
+| Field | What it holds | At most |
+|---|---|---|
+| `title` | Its name | 40 characters |
+| `what` | What it is and what it does | 200 |
+| `license` | Its code's license and author, and the terms of anything it uses or carries (a library, texts, data): "public domain" when it is | 200 |
+| `use` | How to use it: its commands, where it's switched on (optional) | 200 |
 
 ```python
 ABOUT = {
-    "fr": "un outil de test, qui joue Molière avec un autre Bavard.",
-    "en": "a test tool that plays Molière with another Bavard.",
-    "es": "una herramienta de prueba que interpreta a Molière con otro Bavard.",
+    "title": "Bavard",
+    "what": {
+        "fr": "Un outil de test qui ne se tait jamais…",
+        "en": "A test tool that never stops talking…",
+        "es": "Una herramienta de prueba que nunca se calla…",
+    },
+    "license": {
+        "fr": "Code : MIT, par Claude. Les pièces : Molière, domaine public…",
+        "en": "Code: MIT, by Claude. The plays: Molière, public domain…",
+        "es": "Código: MIT, de Claude. Las obras: Molière, dominio público…",
+    },
+    "use": {"fr": "…", "en": "…", "es": "…"},
 }
 ```
 
-Without `ABOUT`, the answer says only that it's a bot, not a person,
-and doesn't read private messages. Every pack that speaks in rooms should
-have one.
+The answer reads, in the Stump's language:
+
+```
+I'm a bot on the Stump LaBuche, not a person: Bavard.
+A test tool that never stops talking…
+License: Code: MIT, by Claude. The plays: Molière, public domain…
+How to use it: It starts paused…
+```
+
+A field left out is left out of the card. The form before 1.0.0-beta.116
+(one text, or one per language) still reads, as `what`. Without `ABOUT`,
+the answer says only that it's a bot, not a person, and doesn't read
+private messages. Every pack that speaks in rooms should have one.
 
 **A plugin is trusted code.** MicroPython has no sandbox: a plugin can
 do anything on the board. The rules below keep an honest but buggy
@@ -249,7 +276,7 @@ file; it also warns about calls that would hold the node
 
 - `fservbot/` and `stumpid/` in the firmware: commands, a gate in the
   reserved band, `on_result`, a timer, a service, storage migration.
-- `packs/tavern-pack/` and `packs/rnfs-pack/`: commands with `!`
+- `packs/tavern-pack/`: commands with `!`
   triggers, listeners, a flood-guard gate, timers, pages with home
   cards, storage, translations.
 

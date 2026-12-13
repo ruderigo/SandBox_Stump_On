@@ -378,12 +378,26 @@ def _insert(lst, priority, plugin, fn):
 ABOUT_MAX = 200
 
 
+TITLE_MAX = 40
+ABOUT_FIELDS = ("title", "what", "license", "use")
+
+
+def _in_lang(v, lang):
+    if isinstance(v, dict):
+        v = v.get(lang or "") or v.get("en") or next(iter(v.values()), "")
+    return str(v or "").strip()
+
+
 def bot_about(nick, lang=None):
     """A plugin bot of this Stump by the name a person wrote to: (its name
-    in the chat, its ABOUT in that language or ""), or None if nick isn't
-    one (1.0.0-beta.111). ABOUT is an optional constant in a pack's
-    install.py, beside VERSION: {"fr": ..., "en": ..., "es": ...} or one
-    string, a sentence or two on what the bot is (PLUGINS.md)."""
+    in the chat, its card in that language), or None if nick isn't one
+    (1.0.0-beta.111). The card is the pack's ABOUT, an optional constant in
+    install.py beside VERSION (PLUGINS.md, 1.0.0-beta.116): "title" (its
+    name), "what" (what it is and does), "license" (its code's, and the
+    terms of what it uses), "use" (how to use it), each one string or
+    {"fr": ..., "en": ..., "es": ...}. The form before beta.116, one text
+    or one per language, reads as "what". Fields left out aren't in the
+    card; {} without ABOUT."""
     import rrc
     low = (nick or "").lstrip("~").lower()
     if not low:
@@ -396,10 +410,12 @@ def bot_about(nick, lang=None):
         if low not in (shown.lower(), str(api.nick).lower()):
             continue
         about = getattr(rec.get("module"), "ABOUT", None)
-        if isinstance(about, dict):
-            about = about.get(lang or "") or about.get("en") or next(iter(about.values()), "")
-        about = str(about or "").strip()
-        return shown, about[:ABOUT_MAX]
+        if isinstance(about, dict) and any(k in about for k in ABOUT_FIELDS):
+            card = {k: _in_lang(about.get(k), lang)[:TITLE_MAX if k == "title" else ABOUT_MAX]
+                    for k in ABOUT_FIELDS}
+        else:
+            card = {"what": _in_lang(about, lang)[:ABOUT_MAX]}
+        return shown, {k: v for k, v in card.items() if v}
     return None
 
 

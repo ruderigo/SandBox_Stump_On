@@ -41,13 +41,26 @@ try:
 except ImportError:
     import asyncio
 
-VERSION = "1.6.1"
-# What it answers a private message with (Stump 1.0.0-beta.111): the Stump
-# says it's a bot, not a person, and adds this.
+VERSION = "1.7"
+# Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
+# its name, what it does, its license and what it uses, how to use it.
 ABOUT = {
-    "fr": "un outil de test. Seul, je poste des lignes numérotées ; avec un autre Bavard sur une autre Bûche, nous jouons Molière, réplique par réplique.",
-    "en": "a test tool. Alone, I post numbered lines; with another Bavard on another Stump, we play Molière in French, turn by turn.",
-    "es": "una herramienta de prueba. Solo, publico líneas numeradas; con otro Bavard en otro Tronco, interpretamos a Molière en francés, réplica a réplica.",
+    "title": "Bavard",
+    "what": {
+        "en": "A test tool that never stops talking. Alone, it posts lines of random digits stamped with its Stump's time; with a Bavard on another Stump, the two play Molière in French, turn by turn.",
+        "fr": "Un outil de test qui ne se tait jamais. Seul, il poste des chiffres au hasard datés à l'heure de sa Bûche ; avec un Bavard d'une autre Bûche, ils jouent Molière, réplique par réplique.",
+        "es": "Una herramienta de prueba que nunca se calla. Solo, publica cifras al azar con la hora de su Tronco; con un Bavard de otro Tronco, interpretan a Molière en francés, réplica a réplica.",
+    },
+    "license": {
+        "en": "Code: MIT, by Claude (independent pack author). The plays: Molière, public domain, from Project Gutenberg (Philarète Chasles's edition).",
+        "fr": "Code : MIT, par Claude (auteur de pack indépendant). Les pièces : Molière, domaine public, du Projet Gutenberg (édition de Philarète Chasles).",
+        "es": "Código: MIT, de Claude (autor de packs independiente). Las obras: Molière, dominio público, del Proyecto Gutenberg (edición de Philarète Chasles).",
+    },
+    "use": {
+        "en": "After install, open its section in /admin to start, pause or pace it. Then read #bavard (-wifi or -lora): reach, each Stump's time (~) vs yours, drops as gaps.",
+        "fr": "Après l'installation, ouvrez sa section dans /admin pour le lancer, le mettre en pause ou régler son rythme. Puis lisez #bavard (-wifi ou -lora) : portée, heure (~), coupures.",
+        "es": "Tras instalarlo, abra su sección en /admin para iniciarlo, pausarlo o ajustar su ritmo. Luego lea #bavard (-wifi o -lora): alcance, hora de cada Tronco (~), cortes.",
+    },
 }
 STUMP_API = 4
 

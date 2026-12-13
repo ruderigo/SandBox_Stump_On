@@ -21,11 +21,10 @@ lab tests could not settle — they need the real board, radio and phones.
       shows it too.
 - [ ] `python3 provisioner.py --upload-app PORT --skip-tools` — the app
       and its two built-in plugins are ~1.7 MB: about 12 minutes over USB.
-      It then offers the packs (tavern, rnfs): see section 9.
+      It then offers the packs (tavern, bavard…): see section 9.
 - [ ] Once, with time to spare: `--upload-app PORT` **without**
       `--skip-tools`, to fill in the technician tools (~1 MB, 15–20
-      minutes the first time; later runs skip what's unchanged). The
-      rnfs pack's tools are another ~1 MB (~17 minutes the first time).
+      minutes the first time; later runs skip what's unchanged).
 - [ ] With a card reader, onto the SD card:
   - `tools/firefly/FireFly-Android-0.2.11.apk` (rename `app-debug.apk`)
   - `home/` — your branding, if testing it (see `HOME_BRANDING.md`)
@@ -89,7 +88,7 @@ lab tests could not settle — they need the real board, radio and phones.
 - [ ] `/admin` → **Tools page**: tick one file and one whole section,
       delete; both are gone from `/tools`.
 - [ ] `/tools`: apps first, then a section per tool (Provisioner,
-      Browser flasher, rnfs…), each with its summary and a **Read me**
+      Browser flasher…), each with its summary and a **Read me**
       that folds out. A card set up by beta.2 or older: its loose tools
       were moved into their folders at boot (boot log: `[fserv] tools:
       moved N file(s)`).
@@ -146,16 +145,16 @@ lab tests could not settle — they need the real board, radio and phones.
 ## 9. Plugins and packs
 
 Before you go: the release folder already has `packs/` next to
-`provisioner.py`. Install **tavern** and **rnfs** when the wizard or
+`provisioner.py`. Install **tavern** when the wizard or
 `--upload-app` offers them (or afterwards:
 `--install-pack PORT packs/tavern-pack`). The wizard then offers the
 Tavern theme and "Tavernier" as the bot's name.
 
-- [ ] Boot log: `[plugin] active: fservbot, rnfs, stumpid, tavern`, and
+- [ ] Boot log: `[plugin] active: fservbot, stumpid, tavern`, and
       `[fservbot] active` / `[stumpid] active` as before.
 - [ ] fservbot's `!` triggers, and stumpid's `/auth`, `/whoami`,
       `/admin`, `/invite`, answer exactly as before (web and FireFly).
-- [ ] `/admin` → **Plugins** lists all four, with the RAM each took.
+- [ ] `/admin` → **Plugins** lists all three, with the RAM each took.
       Switch tavern off: `!roll` stops answering; on again: it's back.
       `stumpid` has no off button.
 - [ ] Tavern: `!roll 2d6`, `!8ball`, `!slap`, `!quote add …`,
@@ -165,18 +164,9 @@ Tavern theme and "Tavernier" as the bot's name.
 - [ ] From FireFly: `!roll` and `!vote 1` work over LoRa and answer in
       one line; `/help` ends with one `extras:` line.
 - [ ] Six quick lines in 10 s from one phone: `⧗ — …`.
-- [ ] rnfs: the Tools page's rnfs section has three wheels,
-      `rnfs-install.sh` and `rnfs-install.bat`, and its Read me. Paste
-      `rnfs:bagaibqabciqkq6rth6jhr2vkh7c2ip7p6bsmdxmslbia47rjbmwpcz6wwu6veya`
-      in chat: a hint follows, and the link is on the **rnfs shelf**
-      page. `!shelf add <that cid> Manifesto`, then `!shelf`.
-      **(hardware)** On a laptop with Python 3.11+ and **no internet**,
-      download the wheels and the installer from the node, run it, then
-      `rnfs daemon` and `rnfs status`. Note the USB copy time of the
-      pack's tools (~1 MB) in the provisioner.
 - [ ] fservbot's saved dialogues (from an earlier `/fsadd`) survive a
       reboot — they didn't before this build.
-- [ ] `/plugins.json` lists the four, with their commands.
+- [ ] `/plugins.json` lists the three, with their commands.
 - [ ] **(hardware)** Power-cycle the node twice within its first minute:
       the third boot says `SAFE MODE` and `/admin` explains it; the boot
       after that is normal.
@@ -199,7 +189,7 @@ Two or three CAMs; one with a Heltec as the first Stump. See `CHAIN.md`.
 - [ ] FireFly over LoRa reaches a Stump with no Heltec, through the chain
       (chat, DM).
 - [ ] **(hardware)** A PC on each end (`CHAIN.md` → A PC on the chain):
-      `rnfs add` a 50–100 MB file on one, `rnfs get` it on the other.
+      send a 50–100 MB file from one to the other over Reticulum.
       Note the time, and where the Stumps were (walls, floors).
 - [ ] **(hardware)** Restart the middle Stump: the last one links up again
       by itself.

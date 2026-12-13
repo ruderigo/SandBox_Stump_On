@@ -34,7 +34,27 @@ try:
 except ImportError:
     import random
 
-VERSION = "1.0"
+VERSION = "1.1"
+# Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
+# its name, what it does, its license and what it uses, how to use it.
+ABOUT = {
+    "title": "Marco",
+    "what": {
+        "en": "A tester's call and answer between Stumps: one says marco in a shared room, the others answer polo, and the caller times each round trip and counts the lost ones.",
+        "fr": "Appel et réponse entre Bûches, pour tester : l'une dit marco dans un salon partagé, les autres répondent polo, et l'appelante chronomètre chaque aller-retour et compte les pertes.",
+        "es": "Llamada y respuesta entre Troncos, para probar: uno dice marco en una sala compartida, los otros responden polo, y el que llama cronometra cada ida y vuelta y cuenta las pérdidas.",
+    },
+    "license": {
+        "en": "MIT, by Project Stump.",
+        "fr": "MIT, par Project Stump.",
+        "es": "MIT, de Project Stump.",
+    },
+    "use": {
+        "en": "/marco: the results; /marco start [calls] [size 0-3] [gap in s]; /marco stop.",
+        "fr": "/marco : les résultats ; /marco start [appels] [taille 0-3] [écart en s] ; /marco stop.",
+        "es": "/marco: los resultados; /marco start [llamadas] [tamaño 0-3] [pausa en s]; /marco stop.",
+    },
+}
 STUMP_API = 2
 
 ROUNDS_DEFAULT, ROUNDS_MAX = 10, 30

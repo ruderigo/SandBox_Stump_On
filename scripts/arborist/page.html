@@ -177,7 +177,7 @@
   <div id="pk-list" class="hidden"></div>
 
   <h3>Install or update a pack</h3>
-  <p class="hint">A pack's zip from the release (<code>tavern-pack-….zip</code>, <code>rnfs-pack-….zip</code>). One the Stump already has is updated: its settings stay. Every file is checked against the pack's own hashes before anything is copied; it starts the next time the Stump does.</p>
+  <p class="hint">A pack's zip from the release (<code>tavern-pack-….zip</code>, <code>bavard-pack-….zip</code>). One the Stump already has is updated: its settings stay. Every file is checked against the pack's own hashes before anything is copied; it starts the next time the Stump does.</p>
   <input type="file" id="card-pack" accept=".zip,application/zip">
   <p class="hint" id="card-pack-info"></p>
   <div id="card-pack-qs"></div>
@@ -1694,6 +1694,9 @@ $("id-put").onclick = function () { act(identityPut, "set-err"); };
 
 // -- the Packs tab (1.0.0-beta.75) ------------------------------------------------
 var HAVE = null;      // the packs read from the Stump: [{name, plugins, record}], or null
+// Packs no longer offered, and why (1.0.0-beta.116, the Provisioner's
+// RETIRED_PACKS): a Stump that has one keeps running it until it's removed.
+var RETIRED_PACKS = { rnfs: "license" };
 function packGoLabel() {
   var g = PACK && HAVE ? HAVE.filter(function (h) { return h.name === PACK.name; })[0] : null;
   $("card-pack-go").textContent = g ? "Update it" : "Install it";
@@ -1706,7 +1709,8 @@ function packsView() {
     var row = document.createElement("div"); row.className = "row"; row.style.alignItems = "center";
     var t = document.createElement("span"); t.style.flex = "1";
     t.textContent = g.name + " " + (g.record ? g.record.version : "(version not recorded)") +
-                    (g.plugins.length > 1 || g.plugins[0] !== g.name ? " · " + g.plugins.join(", ") : "");
+                    (g.plugins.length > 1 || g.plugins[0] !== g.name ? " · " + g.plugins.join(", ") : "") +
+                    (RETIRED_PACKS[g.name] ? " · no longer offered (" + RETIRED_PACKS[g.name] + "): remove it" : "");
     var b = document.createElement("button"); b.type = "button"; b.className = "plain small"; b.textContent = "Remove";
     b.dataset.pack = g.name;
     b.onclick = function () { act(function () { return packRemove(g); }, "pk-err"); };
@@ -1733,13 +1737,29 @@ async function packRemove(g) {
   step(0); await choosePort();
   step(1); var repl = await readyRepl();
   CURRENT = repl;
+  var saved = "";
+  if (also) {
+    // Its saved data first, as a file on this computer: nothing else has
+    // it. If it won't read, it stays on the Stump.
+    try {
+      var files = await R.readPackData(repl, g), n = Object.keys(files).length;
+      if (n) {
+        var day = new Date().toISOString().slice(0, 10), name = g.name + "-backup-" + day + ".json";
+        download(name, JSON.stringify({ stump_pack_backup: 1, pack: g.name, saved: day, files: files }, null, 1) + "\n", "application/json");
+        saved = " Its saved data (" + n + " file" + (n === 1 ? "" : "s") + ") was saved first as " + name + ".";
+      }
+    } catch (e) {
+      also = false;
+      saved = " Its saved data couldn't be backed up (" + e.message + "), so it stays on the Stump.";
+    }
+  }
   step(2); await R.removePack(repl, g, also);
   HAVE = await R.listPacks(repl, (await payload()).head.builtins || []);
   step(3); await R.restart(repl); await closePort();
   CURRENT = null;
   packsView();
   done("");
-  $("result").appendChild(para(g.name + " is off the Stump" + (also ? ", with what it kept." : "; what it kept (its saved data) stays.") + " The Stump restarts."));
+  $("result").appendChild(para(g.name + " is off the Stump" + (also ? ", with what it kept." : "; what it kept (its saved data) stays.") + saved + " The Stump restarts."));
 }
 async function cardTools() {
   var files = await toolsFiles(), n = files.reduce(function (a, f) { return a + f.data.length; }, 0);

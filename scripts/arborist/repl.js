@@ -1379,6 +1379,29 @@
       files: (Array.isArray(rec.home) ? rec.home : []).filter(safeName).map(function (h) { return "home/" + h; }),
       theme: typeof rec.theme === "string" ? rec.theme : null };
   }
+  // A pack's saved data (plugins/<its plugin> on the card: folders fserv
+  // doesn't serve, so nothing else has them), read before it's deleted
+  // (1.0.0-beta.116), the Provisioner's pc/board_backup_pack_data: a
+  // backup file of {path: base64}. {} when there's none; throws when the
+  // board won't give it whole.
+  var BACKUP_MAX = 4 * 1024 * 1024;
+  async function readPackData(repl, pack) {
+    var dirs = packLeftovers(pack).dirs.filter(function (d) { return d.indexOf("plugins/") === 0; });
+    if (!dirs.length) return {};
+    var out = await repl.run("try:\n import fserv\n fserv.mount_sd()\nexcept Exception:\n pass\n" +
+      "import os,binascii\nt=0\ndef walk(p):\n global t\n try:\n  for n in os.listdir(p):\n   walk(p+'/'+n)\n" +
+      " except OSError:\n  b=open(p,'rb').read()\n  t+=len(b)\n  if t>" + BACKUP_MAX + ":\n   raise OSError('too big')\n" +
+      "  print('BK'+p+'|'+binascii.b2a_base64(b).decode().strip())\n" +
+      "for d in " + JSON.stringify(dirs) + ":\n try:\n  os.listdir(" + py(CARD.root) + "+'/'+d)\n except OSError:\n  continue\n" +
+      " walk(" + py(CARD.root) + "+'/'+d)\nprint('BKDONE')\n", 120000);
+    if (out.indexOf("BKDONE") < 0) throw new Error("its saved data didn't read whole");
+    var files = {};
+    out.split("\n").forEach(function (l) {
+      var m = /^BK([^|]+)\|(\S*)/.exec(l.trim());
+      if (m && m[1].indexOf(CARD.root + "/") === 0) files[m[1].slice(CARD.root.length + 1)] = m[2];
+    });
+    return files;
+  }
   async function removePack(repl, pack, also) {
     var left = also ? packLeftovers(pack) : { dirs: [], files: [], theme: null }, card = left.dirs.length || left.files.length;
     var out = await repl.run(
@@ -1493,7 +1516,7 @@
               clearLeftovers: clearLeftovers, flashUse: flashUse, boardInfo: boardInfo, memory: memory,
               scanWifi: scanWifi, lookAround: lookAround, offers: offers, chainIdOf: chainIdOf, wifiPass: wifiPass,
               IMAGE_FOR: IMAGE_FOR, imageForChip: imageForChip, imageInfo: imageInfo, notFrozen: notFrozen,
-              removeFrozenCopies: removeFrozenCopies, removeRetired: removeRetired, listPacks: listPacks, removePack: removePack, packLeftovers: packLeftovers, PACK_MARK: PACK_MARK, readIdentity: readIdentity, sameIdentity: sameIdentity, putIdentity: putIdentity, keepsake: keepsake, readKeepsake: readKeepsake, keepsakeName: keepsakeName, identityFingerprint: identityFingerprint, HELTEC_ON_HOTSPOT: HELTEC_ON_HOTSPOT, HELTEC_FIRST: HELTEC_FIRST,
+              removeFrozenCopies: removeFrozenCopies, removeRetired: removeRetired, listPacks: listPacks, removePack: removePack, readPackData: readPackData, packLeftovers: packLeftovers, PACK_MARK: PACK_MARK, readIdentity: readIdentity, sameIdentity: sameIdentity, putIdentity: putIdentity, keepsake: keepsake, readKeepsake: readKeepsake, keepsakeName: keepsakeName, identityFingerprint: identityFingerprint, HELTEC_ON_HOTSPOT: HELTEC_ON_HOTSPOT, HELTEC_FIRST: HELTEC_FIRST,
               CARD: CARD, USB_MAX: USB_MAX, cardStatus: cardStatus, wipeCard: wipeCard, toCard: toCard,
               readZip: readZip, packFrom: packFrom, installPack: installPack, fillTools: fillTools, shaHex: shaHex,
               readSettings: readSettings, writeSettings: writeSettings,

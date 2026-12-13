@@ -1,7 +1,7 @@
 {
   "plugin": "marcopolo",
   "title": "Marco Polo (a tester's call and answer between Stumps, timed)",
-  "version": "1.0",
+  "version": "1.1",
   "plugin_api": 2,
   "summary": "One Stump says marco in a shared room, every other Stump with the pack answers polo, and the caller times each round trip and counts the lost ones. /marco start [calls] [size 0-3] [gap s], /marco, /marco stop. The same on any firmware since 1.0.0-beta.53, to time a setup before and after an update. Nothing is on the air until a run is started.",
   "modifies_core_files": false,
@@ -28,7 +28,7 @@
   ],
   "hashes": {
     "marcopolo/__init__.py": "b7b8d446b78f0810",
-    "marcopolo/install.py": "b466b545f3c555b9",
+    "marcopolo/install.py": "75faf9ae11aafd56",
     "marcopolo/strings.py": "0a2575e9fab8ea07"
   }
 }

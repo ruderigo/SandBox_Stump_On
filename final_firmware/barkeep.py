@@ -3081,7 +3081,7 @@ async def _r_get_home_file(reader, writer, method, path, headers, ip, identifier
 
 
 async def _r_get_tool(reader, writer, method, path, headers, ip, identifier, secure):
-    # f= is a file in tools/ or one folder down ("rnfs/x.whl"):
+    # f= is a file in tools/ or one folder down ("flasher/x.js"):
     # each part goes through the same name guard, and
     # fserv.tool_path refuses anything deeper or with "..".
     raw_f = path.split("f=", 1)[-1] if "f=" in path else ""

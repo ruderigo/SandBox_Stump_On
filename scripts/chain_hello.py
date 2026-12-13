@@ -3,7 +3,7 @@
 
 A Stump in a chain only talks Reticulum with whoever on its Wi-Fi has said
 hello with the chain secret. Stumps do it themselves; a PC running
-Reticulum (rnfs, Sideband, MeshChat, NomadNet...) runs this alongside it:
+Reticulum (Sideband, MeshChat, NomadNet...) runs this alongside it:
 
     python3 chain_hello.py 192.168.5.1 <chain secret>
 

@@ -15,7 +15,27 @@ try:
 except ImportError:
     import json
 
-VERSION = "1.0"
+VERSION = "1.3"
+# Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
+# its name, what it does, its license and what it uses, how to use it.
+ABOUT = {
+    "title": "Tavernier",
+    "what": {
+        "en": "The tavern keeper: dice, the magic 8-ball, the trout, who spoke when, a hall of fame of quotes, quick polls and a flood guard. All text, so people on the mesh get it too.",
+        "fr": "Le tavernier : dés, boule magique, la truite, qui a parlé quand, un livre d'or de citations, des sondages rapides et un garde contre le flood. Tout en texte, donc aussi pour le maillage.",
+        "es": "El tabernero: dados, la bola 8 mágica, la trucha, quién habló cuándo, un salón de la fama de citas, encuestas rápidas y un guardia contra el flood. Todo texto, también para la malla.",
+    },
+    "license": {
+        "en": "MIT, by Project Stump.",
+        "fr": "MIT, par Project Stump.",
+        "es": "MIT, de Project Stump.",
+    },
+    "use": {
+        "en": "!roll 2d6, !8ball <question>, !slap <nick>, !seen <nick>, !quote, !vote <q> | yes | no.",
+        "fr": "!roll 2d6, !8ball <question>, !slap <pseudo>, !seen <pseudo>, !quote, !vote <q> | oui | non.",
+        "es": "!roll 2d6, !8ball <pregunta>, !slap <apodo>, !seen <apodo>, !quote, !vote <p> | sí | no.",
+    },
+}
 STUMP_API = 1
 
 MAX_QUOTES = 300

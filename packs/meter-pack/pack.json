@@ -1,6 +1,6 @@
 {
   "name": "meter",
-  "version": "1.5",
+  "version": "1.6",
   "author": "Project Stump",
   "license": "MIT",
   "stump_api": 2,
@@ -11,6 +11,6 @@
   ],
   "hashes": {},
   "plugin_hashes": {
-    "meter": "f0776c8438753061"
+    "meter": "c2bdaa66a44cb6c2"
   }
 }
