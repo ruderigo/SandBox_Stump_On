@@ -82,8 +82,7 @@ Last sorted: 2026-11-30, for 1.0.0-beta.92 (section 3e added).
 - [ ] **Arborist: install a pack** (beta.49): tavern's zip from the
       release, on LaBuche3. Expected: *checked* with its size and time;
       after the restart, `/roll 2d6` answers in chat and the Tavern theme is
-      offered in `/admin`. Then rnfs (about 17 minutes): the rnfs section
-      on the Tools page.
+      offered in `/admin`.
 - [ ] **Arborist: fill the Tools page** (beta.49, 25 to 30 minutes):
       Expected: `/tools` lists the Provisioner, the firmware zip and the
       FireFly handheld app, each with its description.

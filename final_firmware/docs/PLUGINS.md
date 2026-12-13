@@ -276,7 +276,7 @@ file; it also warns about calls that would hold the node
 
 - `fservbot/` and `stumpid/` in the firmware: commands, a gate in the
   reserved band, `on_result`, a timer, a service, storage migration.
-- `packs/tavern-pack/` and `packs/rnfs-pack/`: commands with `!`
+- `packs/tavern-pack/`: commands with `!`
   triggers, listeners, a flood-guard gate, timers, pages with home
   cards, storage, translations.
 

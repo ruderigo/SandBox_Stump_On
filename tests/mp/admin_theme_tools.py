@@ -58,17 +58,17 @@ req('/admin/theme', b'admin_pass=pw&theme=')
 
 # Tools
 T = fserv.TOOLS_DIR
-for d in ('rnfs', 'flasher'):
+for d in ('bavard', 'flasher'):
     os.mkdir(T + '/' + d)
-for rel in ('rnfs/a.whl', 'rnfs/README.md', 'flasher/esptool-bundle.js', 'flasher/esptool-js-LICENSE.txt', 'loose.txt'):
+for rel in ('bavard/a.txt', 'bavard/README.md', 'flasher/esptool-bundle.js', 'flasher/esptool-js-LICENSE.txt', 'loose.txt'):
     open(T + '/' + rel, 'w').write('x')
 open(ROOT + '/secret.txt', 'w').write('keep')
 s, ct, b = admin_page()
-check("admin: tools listed", "action='/admin/tools'" in b and "name='d' value='rnfs'" in b
+check("admin: tools listed", "action='/admin/tools'" in b and "name='d' value='bavard'" in b
       and "name='f' value='flasher/esptool-bundle.js'" in b and "name='f' value='loose.txt'" in b, b[b.find('/admin/tools'):][:600])
-s, ct, b = req('/admin/tools', b'admin_pass=wrong&d=rnfs')
-check("tools: wrong password refused", s.startswith('403') and os.listdir(T + '/rnfs'))
-s, ct, b = req('/admin/tools', b'admin_pass=pw&d=rnfs&f=rnfs%2Fa.whl&f=flasher%2Fesptool-bundle.js&f=..%2Fsecret.txt&f=flasher&d=..&d=%2E')
+s, ct, b = req('/admin/tools', b'admin_pass=wrong&d=bavard')
+check("tools: wrong password refused", s.startswith('403') and os.listdir(T + '/bavard'))
+s, ct, b = req('/admin/tools', b'admin_pass=pw&d=bavard&f=bavard%2Fa.txt&f=flasher%2Fesptool-bundle.js&f=..%2Fsecret.txt&f=flasher&d=..&d=%2E')
 left = sorted(os.listdir(T))
 check("tools: section and file deleted", left == ['flasher', 'loose.txt'] and os.listdir(T + '/flasher') == ['esptool-js-LICENSE.txt'], left)
 check("tools: nothing outside tools/", open(ROOT + '/secret.txt').read() == 'keep')

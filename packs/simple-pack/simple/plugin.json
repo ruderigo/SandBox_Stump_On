@@ -28,7 +28,7 @@
   ],
   "hashes": {
     "simple/__init__.py": "30695536085cce8e",
-    "simple/install.py": "5ffd5e583a8b8978",
-    "simple/strings.py": "54aad6c24edeb491"
+    "simple/install.py": "e951e248b1d9c147",
+    "simple/strings.py": "3a149123ea2787f1"
   }
 }

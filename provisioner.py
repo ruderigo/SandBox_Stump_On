@@ -359,7 +359,7 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 EXPECTED_FILE_HASHES = {
     "admin_web.py": "b847a33f54518c2f",
     "announcer.py": "555c52b729947a67",
-    "barkeep.py": "4991fd941e4f7814",
+    "barkeep.py": "7ee2737edf02b934",
     "billboard.py": "73e95795f9430ea5",
     "boot_common.py": "dc95827c3989d1ca",
     "captive_portal.py": "d1820b686ce5364b",
@@ -367,22 +367,22 @@ EXPECTED_FILE_HASHES = {
     "config.py": "1d79c0849227c5a5",
     "conn.py": "b17cf4fb4f80fbbf",
     "discovery.py": "8a466e65ede6cc2a",
-    "docs/ARBORIST.md": "e74851e28c49612f",
-    "docs/CHAIN.md": "fefdcc30a9f7f60f",
+    "docs/ARBORIST.md": "a6751cc4b70b73ad",
+    "docs/CHAIN.md": "c468e5a4c444e349",
     "docs/CLIENT_QUICKSTART.md": "07da3ec835779eaa",
     "docs/COMMANDS.md": "db4e97f67afc3f96",
     "docs/ENGINEERING_NOTES.md": "fd0a74b25e799a26",
-    "docs/FIELD_TEST.md": "95d0055658fa025f",
+    "docs/FIELD_TEST.md": "7c13a96e77865b34",
     "docs/HIDDEN_FEATURES.md": "568bc132ab83a91b",
     "docs/HOME_BRANDING.md": "e1a1a9cf854dcdce",
     "docs/HTTPS_SETUP.md": "12cbbf2de7c38810",
-    "docs/PACKS.md": "5a3e3957321a93a7",
-    "docs/PC.md": "6eeab0ec0b625de8",
+    "docs/PACKS.md": "6c3df7358d00c64c",
+    "docs/PC.md": "9b6633864f58ee33",
     "docs/PI.md": "9e9711862e13f9d7",
-    "docs/PLUGINS.md": "0e14800e07255395",
+    "docs/PLUGINS.md": "9a673300549b003a",
     "example_node.py": "b7062697eedba791",
     "features.py": "81e8af361c64a911",
-    "fserv.py": "06b87b1d6fb95eb4",
+    "fserv.py": "3fec6839152db4b3",
     "fservbot/plugin.json": "12b3c544160411e3",
     "guard.py": "e3ff61be5367b086",
     "i18n.py": "610d728b5d62b68b",
@@ -1692,10 +1692,18 @@ def pack_rows(available, installed):
     return rows
 
 
+# Packs this project no longer offers, and why (1.0.0-beta.116). A Stump
+# that still has one keeps running it; --packs (and Arborist) say so and
+# offer to remove it, its saved data backed up first.
+RETIRED_PACKS = {"rnfs": "license"}
+
+
 def _row_text(r):
     here = {None: "-"}.get(r["here"], r["here"] or "installed")
     avail = r["pack"]["spec"].get("version", "") if r["pack"] else "-"
     note = {"new": "", "same": "up to date", "update": "update", "yours": "not among the packs here"}[r["state"]]
+    if r["state"] == "yours" and r["name"] in RETIRED_PACKS:
+        note = "no longer offered (%s): remove it" % RETIRED_PACKS[r["name"]]
     return "%-12s %-10s %-10s %s" % (r["name"], here, avail, note)
 
 
@@ -1772,6 +1780,55 @@ def _pack_leftovers(row, board):
     home = ["home/" + h for h in (rec.get("home") or []) if _safe_name(h)]
     theme = rec.get("theme") if isinstance(rec.get("theme"), str) else None
     return data, tools, home, theme
+
+
+PACK_BACKUPS = Path.home() / ".provisioner" / "pack_backups"
+
+
+def _backup_dir(row):
+    return PACK_BACKUPS / ("%s-%s" % (re.sub(r"[^A-Za-z0-9_.-]", "_", row["name"]) or "pack",
+                                      time.strftime("%Y%m%d-%H%M%S")))
+
+
+def pc_backup_pack_data(folder, row):
+    """A copy of a pack's saved data (sd/plugins/<plugin>/: the card's
+    folders fserv doesn't serve, so nothing else has them) on this computer
+    before it's deleted (1.0.0-beta.116). (where, how many files), where
+    None when there was nothing to copy; raises if the copy fails."""
+    import shutil
+    data, _, _, _ = _pack_leftovers(row, board=False)
+    found = [rel for rel in data if (Path(folder) / "sd" / rel).is_dir()]
+    if not found:
+        return None, 0
+    dest = _backup_dir(row)
+    for rel in found:
+        shutil.copytree(Path(folder) / "sd" / rel, dest / rel)
+    return dest, sum(1 for f in dest.rglob("*") if f.is_file())
+
+
+def board_backup_pack_data(port, row):
+    """The same from a board: /sd/plugins/<plugin>/ copied off with
+    mpremote. Raises if a copy fails."""
+    data, _, _, _ = _pack_leftovers(row, board=True)
+    code = ("import os,fserv\nfserv.mount_sd()\nout=[]\n"
+            "def walk(p):\n try:\n  for n in os.listdir(p):\n   walk(p+'/'+n)\n except OSError:\n  out.append(p)\n"
+            "for d in %r:\n try:\n  os.listdir('/sd/'+d)\n  walk('/sd/'+d)\n except OSError:\n  pass\n"
+            "print('FILES:'+'|'.join(out))\n") % (data,)
+    good, out = run(["mpremote", "connect", port, "exec", code], timeout=60)
+    m = re.search(r"FILES:(.*)", out or "") if good else None
+    if m is None:
+        raise OSError("couldn't list its saved data on the board")
+    files = [f for f in m.group(1).strip().split("|") if f.startswith("/sd/plugins/")]
+    if not files:
+        return None, 0
+    dest = _backup_dir(row)
+    for f in files:
+        local = dest / f[len("/sd/"):]
+        local.parent.mkdir(parents=True, exist_ok=True)
+        good, _ = run(["mpremote", "connect", port, "fs", "cp", ":" + f, str(local)], timeout=60)
+        if not good:
+            raise OSError("couldn't copy %s off the board" % f)
+    return dest, len(files)
 
 
 def pc_remove_pack(folder, row, also):
@@ -1919,6 +1976,17 @@ def packs_screen(target, packs=None):
             if theme:
                 keeps.append("its theme (%s)" % theme)
             also = ask_yes_no("Delete what it keeps too: %s?" % ", ".join(keeps), False)
+            if also:
+                # Its saved data lives where fserv serves nothing, so nothing
+                # else has a copy: backed up here first (1.0.0-beta.116). A
+                # backup that fails keeps the data on the Stump.
+                try:
+                    dest, n = pc_backup_pack_data(where, r) if is_pc else board_backup_pack_data(where, r)
+                    if dest:
+                        print("  " + green("Its saved data backed up first: %d file%s in %s" % (n, "" if n == 1 else "s", dest)))
+                except Exception as e:
+                    print("  " + yellow("Its saved data couldn't be backed up (%s): it stays on the Stump." % e))
+                    also = False
             ok = pc_remove_pack(where, r, also) if is_pc else board_remove_pack(where, r, also)
             print("  " + (green("%s removed%s" % (r["name"], "" if also else ": what it keeps stays")) if ok
                           else yellow("%s: not all of it could be removed (above)." % r["name"])))
@@ -6985,7 +7053,7 @@ def _cam_after_board(r, port, app_dir):
     addrs = None
     if flash and not flashed:
         # The board has no Stump on it (or one half erased): settings and
-        # packs on bare MicroPython only fail (beta.56: rnfs's SD files).
+        # packs on bare MicroPython only fail (beta.56: a pack's SD files).
         r.end("skip", "the flash didn't work")
     elif profile is None:
         r.end("skip", "nothing new to install")

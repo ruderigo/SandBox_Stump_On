@@ -642,10 +642,8 @@ def _readme_head(text):
 _MIGRATE = (
     ("provisioner", ("provisioner.py", "LICENSE", "Stump_Beta_A.zip"), ("Stump-",)),
     ("firefly", (), ("FireFly-",)),
-    ("rnfs", ("reticulum-LICENSE.txt",), ("rnfs-", "rnfs_", "lxmf-", "rnspure-")),
 )
-_MIGRATE_RENAME = {"README.md": ("provisioner", "Stump-README.md"),
-                   "rnfs-INSTALL.txt": ("rnfs", README)}
+_MIGRATE_RENAME = {"README.md": ("provisioner", "Stump-README.md")}
 
 
 def migrate_tools():
@@ -727,7 +725,7 @@ def delete_tool_section(name):
 
 
 def tool_path(rel):
-    """The card path for a tools-relative name ("rnfs/x.whl" or "x"), or
+    """The card path for a tools-relative name ("flasher/x.js" or "x"), or
     None if it isn't one: at most one folder deep, no "..". A name not
     found in its folder is looked for loose in tools/ (a card the
     migration hasn't reached)."""

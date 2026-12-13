@@ -47,7 +47,7 @@
   ],
   "hashes": {
     "nomadnet/__init__.py": "2d75e659e253ac99",
-    "nomadnet/install.py": "32c0b218af728404",
+    "nomadnet/install.py": "9c38db5c5b3dd24f",
     "nomadnet/strings.py": "a1d282c91aa3f278",
     "nomadnet/hub.py": "e2e7e298f6b7a925",
     "nomadnet/cbor.py": "e1ebc15689dfb4cc",

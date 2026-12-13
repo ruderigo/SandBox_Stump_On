@@ -18,19 +18,19 @@ VERSION = "1.1"
 ABOUT = {
     "title": "Simple",
     "what": {
-        "fr": "Des phrases simples pour les apps LXMF qui ne connaissent pas les Bûches (Sideband, Columba, MeshChat) : les lignes compactes du chat deviennent des phrases.",
         "en": "Plain sentences for LXMF apps that don't know Stumps (Sideband, Columba, MeshChat): the Stump's compact chat lines become sentences.",
+        "fr": "Des phrases simples pour les apps LXMF qui ne connaissent pas les Bûches (Sideband, Columba, MeshChat) : les lignes compactes du chat deviennent des phrases.",
         "es": "Frases sencillas para apps LXMF que no conocen los Troncos (Sideband, Columba, MeshChat): las líneas compactas del chat se vuelven frases.",
     },
     "license": {
-        "fr": "MIT, par Project Stump.",
         "en": "MIT, by Project Stump.",
+        "fr": "MIT, par Project Stump.",
         "es": "MIT, de Project Stump.",
     },
     "use": {
-        "fr": "Écrivez simple pour l'activer, simple off pour l'arrêter.",
-        "en": "Write simple to turn it on, simple off to turn it off.",
-        "es": "Escriba simple para activarlo, simple off para apagarlo.",
+        "en": "After install, switch it on or off in /admin, Plugins; it has no settings. From an LXMF app, send !simple for sentences, !simple off for the short lines.",
+        "fr": "Après l'installation, activez-le ou non dans /admin, Plugins ; il n'a pas de réglages. Depuis une app LXMF, envoyez !simple pour des phrases, !simple off pour les lignes courtes.",
+        "es": "Tras instalarlo, actívelo o no en /admin, Plugins; no tiene ajustes. Desde una app LXMF, envíe !simple para frases, !simple off para las líneas cortas.",
     },
 }
 STUMP_API = 2
@@ -43,8 +43,11 @@ _told = {}      # LXMF address (hex) -> 1: has been told about "simple"
 _file = [None]
 _dirty = [False]
 
-WORDS_ON = ("simple", "simple on", "/simple", "/simple on", "!simple")
-WORDS_OFF = ("simple off", "/simple off", "!simple off")
+# Only these (Rodrigo, 13 Dec): "simple", "simple on" and "/simple" were
+# taken too, so a person answering a question with the one word "simple"
+# switched it on without meaning to (1.1).
+WORDS_ON = ("!simple",)
+WORDS_OFF = ("!simple off",)
 
 
 def setup(stump):
@@ -98,7 +101,7 @@ def _t(key, h, **kw):
 
 
 def _gate(ctx):
-    """"simple" / "simple off" from someone on an LXMF app."""
+    """"!simple" / "!simple off" from someone on an LXMF app."""
     if not ctx.is_mesh:
         return None
     w = (ctx.text or "").strip().lower()

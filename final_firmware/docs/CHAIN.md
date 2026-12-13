@@ -85,7 +85,7 @@ forwards while the next sends. Walls and floors slow the Wi-Fi itself:
 measure where the Stumps will actually sit.
 
 The ESP32 itself only takes files up to 16 KB. Big files travel between
-**PCs** at each end (rnfs, Sideband, MeshChat, NomadNet), and the
+**PCs** at each end (Sideband, MeshChat, NomadNet), and the
 Stumps carry them.
 
 ## Setting it up

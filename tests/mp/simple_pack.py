@@ -54,8 +54,12 @@ check("Stump apps remembered across restarts", T in store.load_json(rrc.APPS_FIL
 rrc.touch_user(H, nick='sid', room='lora-mesh')
 rrc_mesh._peers[H] = {"nick": "sid", "room": "lora-mesh", "stump": False}
 replies, _ = rrc.handle_input(H, 'lora-mesh', 'simple')
-check("\"simple\" from an LXMF app: switched on, said so", replies and "plain sentences" in replies[0], replies)
-check("... not posted to the room", not any(m.get('body') == 'simple' for m in rrc.since('lora-mesh', 0)))
+t, _ = plugins.mesh_out(H, "✓ ~maria", "")
+check("\"simple\" alone, without the !: just a word now, nothing switched (1.1)",
+      t.split("\n")[0] == "✓ ~maria" and not any("plain sentences" in r for r in replies), (replies, t))
+replies, _ = rrc.handle_input(H, 'lora-mesh', '!simple')
+check("\"!simple\" from an LXMF app: switched on, said so", replies and "plain sentences" in replies[0], replies)
+check("... not posted to the room", not any(m.get('body') == '!simple' for m in rrc.since('lora-mesh', 0)))
 t, title = plugins.mesh_out(H, LINES + "\n✎ rod → bob\n✎ #main soup tonight\n⊖ ghost\n* rod waves\n⧗ — Too fast, wait a moment.\n[DM] <bob>: ♪ 5.0 s", "#lora-mesh")
 want = ["You're now in #lora-mesh.", "rod: anyone near the market?", "maria joined.",
         "Private message from maria: I am, 5 min away", "rod is now called bob.",
@@ -69,9 +73,9 @@ i18n.set_lang(H, 'fr')
 t, _ = plugins.mesh_out(H, "✓ ~maria", "")
 check("in the person's language", t == "maria est arrivé·e.", t)
 i18n.set_lang(H, 'en')
-replies, _ = rrc.handle_input(H, 'lora-mesh', 'simple off')
+replies, _ = rrc.handle_input(H, 'lora-mesh', '!simple off')
 t, _ = plugins.mesh_out(H, "✓ ~maria", "")
-check("\"simple off\": back to the short lines", "short lines" in replies[0] and t == "✓ ~maria", (replies, t))
+check("\"!simple off\": back to the short lines", "short lines" in replies[0] and t == "✓ ~maria", (replies, t))
 replies, _ = rrc.handle_input('v' + 'w' * 20, 'main', 'simple')
 check("on the web, \"simple\" is just a word in the room",
       replies == [] and any(m.get('body') == 'simple' for m in rrc.since('main', 0)), replies)
@@ -97,7 +101,7 @@ check("to another Stump (chain or beacon): never through the hook; to a person: 
 plugins._mesh_out.pop(0)
 
 plugins.set_enabled('simple', False)
-replies, _ = rrc.handle_input(H, 'lora-mesh', 'simple')
+replies, _ = rrc.handle_input(H, 'lora-mesh', '!simple')
 t, _ = plugins.mesh_out(H, "✓ ~maria", "")
 check("switched off in /admin: nothing reworded", t == "✓ ~maria", t)
 print('FAILURES:', FAIL)

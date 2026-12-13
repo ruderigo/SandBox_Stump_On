@@ -315,8 +315,7 @@ In the folder's `config.py` (the wizard writes them):
   itself. Visitors then open the address themselves.
 - **Its own transfers are 16 KB, as on a CAM** (propagation-node
   messages, voice notes). That's how Stump's Reticulum announces a
-  transfer, not memory. Transfers it *relays* aren't limited, and big
-  files go through rnfs, which runs beside it on the same computer.
+  transfer, not memory. Transfers it *relays* aren't limited.
 - **The clock is the computer's**: the mesh never sets it.
 - **Tested** on Windows, macOS and Linux by the project's CI (a Stump
   folder made by the Provisioner, every page; on Linux, a CAM joining

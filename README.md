@@ -188,7 +188,7 @@ final_firmware/     the Stump's firmware: every board and the computer run it
 scripts/arborist/   Arborist, the browser page; built by scripts/build_arborist.py
 image/              the Stump image: MicroPython with the Stump frozen in, per board
 provisioner.py      the terminal tool: boards, Heltecs, computer Stumps, packs
-packs/              packs: bavard, tavern, nomadnet, rnfs, simple, meter, marcopolo
+packs/              packs: bavard, tavern, nomadnet, simple, meter, marcopolo
 pc/                 the Stump on a computer (stump_pc.py)
 pi/                 Stump OS, the Raspberry Pi image (pi-gen) and its updater
 tests/              the test suite (tests/README.md)
@@ -231,13 +231,5 @@ as-is; neither is included as source anywhere in this repository or in
 true today, and worth keeping true: see "What ends up in `/sd/tools/`" in
 [docs/REFERENCE.md](docs/REFERENCE.md) for the one place that claim would need re-checking if it ever
 changes (staging a real firmware binary for the browser flasher).
-
-The **rnfs pack** (`packs/rnfs-pack/`) hands out
-[rnfs](https://github.com/afit21/rnfs), written by **Afi Hogan**
-([afit21](https://github.com/afit21)), MIT, together with **Reticulum**
-(as rnspure) and **LXMF** by **Mark Qvist**
-([reticulum.network](https://reticulum.network), Reticulum License),
-unchanged, with their licences. The pack's own page, its `!rnfs` reply
-and its Tools page section credit them in all three languages.
 
 See `LICENSE` for this build's own terms and the full third-party list.

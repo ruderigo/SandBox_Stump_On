@@ -52,14 +52,14 @@ ABOUT = {
         "es": "Una herramienta de prueba que nunca se calla. Solo, publica cifras al azar con la hora de su Tronco; con un Bavard de otro Tronco, interpretan a Molière en francés, réplica a réplica.",
     },
     "license": {
-        "fr": "Code : MIT, par Claude (auteur de pack indépendant). Les pièces : Molière, domaine public, du Projet Gutenberg (édition de Philarète Chasles).",
         "en": "Code: MIT, by Claude (independent pack author). The plays: Molière, public domain, from Project Gutenberg (Philarète Chasles's edition).",
+        "fr": "Code : MIT, par Claude (auteur de pack indépendant). Les pièces : Molière, domaine public, du Projet Gutenberg (édition de Philarète Chasles).",
         "es": "Código: MIT, de Claude (autor de packs independiente). Las obras: Molière, dominio público, del Proyecto Gutenberg (edición de Philarète Chasles).",
     },
     "use": {
-        "en": "Install it with Arborist or the Provisioner, switched on there. Read #bavard: with -wifi or -lora it shows the reach, each Stump's time (~) against yours, and drops as missing lines.",
-        "fr": "Installez-le avec Arborist ou le Provisioner, activé là. Lisez #bavard : en -wifi ou -lora, on y voit la portée, l'heure de chaque Bûche (~) face à la vôtre, et les coupures (lignes manquantes).",
-        "es": "Instálelo con Arborist o el Provisioner, activado allí. Lea #bavard: con -wifi o -lora muestra el alcance, la hora de cada Tronco (~) frente a la suya, y los cortes como líneas que faltan.",
+        "en": "After install, open its section in /admin to start, pause or pace it. Then read #bavard (-wifi or -lora): reach, each Stump's time (~) vs yours, drops as gaps.",
+        "fr": "Après l'installation, ouvrez sa section dans /admin pour le lancer, le mettre en pause ou régler son rythme. Puis lisez #bavard (-wifi ou -lora) : portée, heure (~), coupures.",
+        "es": "Tras instalarlo, abra su sección en /admin para iniciarlo, pausarlo o ajustar su ritmo. Luego lea #bavard (-wifi o -lora): alcance, hora de cada Tronco (~), cortes.",
     },
 }
 STUMP_API = 4

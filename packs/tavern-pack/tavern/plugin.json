@@ -55,7 +55,7 @@
   ],
   "hashes": {
     "tavern/__init__.py": "e6d8701248ccbe09",
-    "tavern/install.py": "4911d5dd93ceabee",
+    "tavern/install.py": "16d1b09cda6607a5",
     "tavern/strings.py": "d8ea5d852c692427"
   }
 }

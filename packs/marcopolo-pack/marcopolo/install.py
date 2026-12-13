@@ -40,18 +40,18 @@ VERSION = "1.1"
 ABOUT = {
     "title": "Marco",
     "what": {
-        "fr": "Appel et réponse entre Bûches, pour tester : l'une dit marco dans un salon partagé, les autres répondent polo, et l'appelante chronomètre chaque aller-retour et compte les pertes.",
         "en": "A tester's call and answer between Stumps: one says marco in a shared room, the others answer polo, and the caller times each round trip and counts the lost ones.",
+        "fr": "Appel et réponse entre Bûches, pour tester : l'une dit marco dans un salon partagé, les autres répondent polo, et l'appelante chronomètre chaque aller-retour et compte les pertes.",
         "es": "Llamada y respuesta entre Troncos, para probar: uno dice marco en una sala compartida, los otros responden polo, y el que llama cronometra cada ida y vuelta y cuenta las pérdidas.",
     },
     "license": {
-        "fr": "MIT, par Project Stump.",
         "en": "MIT, by Project Stump.",
+        "fr": "MIT, par Project Stump.",
         "es": "MIT, de Project Stump.",
     },
     "use": {
-        "fr": "/marco : les résultats ; /marco start [appels] [taille 0-3] [écart en s] ; /marco stop.",
         "en": "/marco: the results; /marco start [calls] [size 0-3] [gap in s]; /marco stop.",
+        "fr": "/marco : les résultats ; /marco start [appels] [taille 0-3] [écart en s] ; /marco stop.",
         "es": "/marco: los resultados; /marco start [llamadas] [tamaño 0-3] [pausa en s]; /marco stop.",
     },
 }

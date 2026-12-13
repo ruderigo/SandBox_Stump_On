@@ -158,15 +158,14 @@ nothing else about the Stump changes:
   (`/sd/plugins/<plugin>/`), its Tools page section, its home files and
   its theme. Say no and they stay, for a reinstall later.
 - *Install or update a pack*: choose a pack's zip from a release
-  (`tavern-pack-<v>.zip`, `rnfs-pack-<v>.zip`). Before anything is
+  (`tavern-pack-<v>.zip`, `bavard-pack-<v>.zip`). Before anything is
   copied, every file is checked against the pack's own hashes, as the
   Provisioner checks them; a pack that would replace the Stump's own
   code or a built-in plugin is refused. Its plugin goes on the board (as
   source: Arborist can't compile in a browser, so the Stump compiles it
   as it starts), its tools and home files on the card, its theme into
   `themes.json`. It starts with the Stump. A file over 1 MB is left for
-  a card reader, and the page lists it. tavern: about a minute; rnfs:
-  about 17 minutes (its 1 MB of tools).
+  a card reader, and the page lists it. tavern: about a minute.
   The pack's setup questions (its `plugin.json`, as the Provisioner asks
   them) are shown once the zip is checked: the ones not marked optional
   (Bavard's "Talk from the start?"), the others under *More settings*
