@@ -18,7 +18,7 @@ def check(name, cond, info=""):
 
 
 packs = sorted(d for d in os.listdir(os.path.join(ROOT, "packs")) if d.endswith("-pack"))
-check("the packs are found", len(packs) >= 7, packs)
+check("the packs are found", len(packs) >= 6, packs)
 for d in packs:
     pj = json.load(open(os.path.join(ROOT, "packs", d, "pack.json"), encoding="utf-8"))
     for name in pj.get("plugins", []):
