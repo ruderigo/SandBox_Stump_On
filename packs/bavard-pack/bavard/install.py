@@ -47,9 +47,9 @@ VERSION = "1.7"
 ABOUT = {
     "title": "Bavard",
     "what": {
-        "fr": "Un outil de test qui ne se tait jamais, pour éprouver les limites d'une Bûche pendant des jours. Seul, il poste des lignes numérotées ; avec un Bavard d'une autre Bûche, ils jouent Molière.",
-        "en": "A test tool that never stops talking, to try a Stump's limits for days. Alone, it posts numbered lines; with a Bavard on another Stump, the two play Molière in French, turn by turn.",
-        "es": "Una herramienta de prueba que nunca se calla, para probar los límites de un Tronco durante días. Solo, publica líneas numeradas; con un Bavard de otro Tronco, interpretan a Molière.",
+        "en": "A test tool that never stops talking. Alone, it posts lines of random digits stamped with its Stump's time; with a Bavard on another Stump, the two play Molière in French, turn by turn.",
+        "fr": "Un outil de test qui ne se tait jamais. Seul, il poste des chiffres au hasard datés à l'heure de sa Bûche ; avec un Bavard d'une autre Bûche, ils jouent Molière, réplique par réplique.",
+        "es": "Una herramienta de prueba que nunca se calla. Solo, publica cifras al azar con la hora de su Tronco; con un Bavard de otro Tronco, interpretan a Molière en francés, réplica a réplica.",
     },
     "license": {
         "fr": "Code : MIT, par Claude (auteur de pack indépendant). Les pièces : Molière, domaine public, du Projet Gutenberg (édition de Philarète Chasles).",
@@ -57,9 +57,9 @@ ABOUT = {
         "es": "Código: MIT, de Claude (autor de packs independiente). Las obras: Molière, dominio público, del Proyecto Gutenberg (edición de Philarète Chasles).",
     },
     "use": {
-        "fr": "Il démarre en pause : l'admin de la Bûche le lance avec Reprendre dans /admin → Bavard. Pour un duo, #bavard doit rejoindre l'autre Bûche (-wifi ou -lora).",
-        "en": "It starts paused: the Stump's admin starts it with Resume in /admin → Bavard. For a duet, #bavard must reach the other Stump (-wifi or -lora).",
-        "es": "Empieza en pausa: el admin del Tronco lo inicia con Reanudar en /admin → Bavard. Para un dúo, #bavard debe llegar al otro Tronco (-wifi o -lora).",
+        "en": "Install it with Arborist or the Provisioner, switched on there. Read #bavard: with -wifi or -lora it shows the reach, each Stump's time (~) against yours, and drops as missing lines.",
+        "fr": "Installez-le avec Arborist ou le Provisioner, activé là. Lisez #bavard : en -wifi ou -lora, on y voit la portée, l'heure de chaque Bûche (~) face à la vôtre, et les coupures (lignes manquantes).",
+        "es": "Instálelo con Arborist o el Provisioner, activado allí. Lea #bavard: con -wifi o -lora muestra el alcance, la hora de cada Tronco (~) frente a la suya, y los cortes como líneas que faltan.",
     },
 }
 STUMP_API = 4
