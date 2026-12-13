@@ -207,8 +207,11 @@ rrc_mesh._peers[NEWC].update({"room": rrc.MESH_ROOM, "home_room": rrc.MESH_ROOM}
 check("a Stump met over the radio, its beacon naming this chain: on the chain for the rooms", rrc_mesh._room_chain(NEWC))
 out = flushed(NEWC)
 txt = "\n".join(o[1] for o in out)
-check("... the scopes at once, then the last few lines (not the whole backlog, not nothing)",
-      "[ROOM] #bavard wifi" in txt and "<rod> ligne 7" in txt and "<rod> ligne 3" in txt and "<rod> ligne 2" not in txt, out)
+check("... the scopes at once, and nothing said before it came (no catch-up, 1.0.0-beta.114)",
+      "[ROOM] #bavard wifi" in txt and "<rod> ligne" not in txt, out)
+rrc.post("bavard", "rod", "ligne 8")
+out = flushed(NEWC)
+check("... then what's said from there on", any("<rod> ligne 8" in o[1] for o in out), out)
 rrc_mesh._from_stump(NEWC, rrc_mesh._peers[NEWC], "<lea> depuis la Grange", me, "#bavard")
 check("... and its #bavard lines taken", rrc.since("bavard", 0)[-1]["body"] == "depuis la Grange")
 OTHERC = stump("Ailleurs", radio_if, {"rs": 1, "rad": True, "ch": "0123456789ab"})

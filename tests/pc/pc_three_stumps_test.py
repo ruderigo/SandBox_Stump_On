@@ -150,6 +150,14 @@ try:
     check("each Stump's person has their name", nick == {"Alpha": "ann", "Bravo": "bob", "Charlie": "cal"}, nick)
 
     # ── 2. Rooms, one hop and two ─────────────────────────────────────
+    # A Stump sees what's said from when it comes in, nothing from before
+    # (1.0.0-beta.114): first, each one has the Stumps beside it in #wifi-mesh.
+    # (A Stump can come in under a placeholder name, then be renamed: "✎ ~mesh-xxxx → ~Bravo".)
+    came = lambda n, other: any(m["kind"] == "system" and m["body"].endswith("~" + other)
+                                for m in room(n, "wifi-mesh"))
+    met = wait(lambda: all(came(n, o) for n in STUMPS for o in STUMPS if o != n), 150)
+    check("each Stump has the ones beside it in #wifi-mesh", met,
+          {n: [m["body"] for m in room(n, "wifi-mesh") if m["kind"] == "system"] for n in STUMPS})
     say("Alpha", "from alpha")
     got = wait(lambda: count("Bravo", "wifi-mesh", "from alpha") and count("Charlie", "wifi-mesh", "from alpha"), 150)
     check("a line in #wifi-mesh on the first Stump reaches the middle one and the last (two hops)", got,
