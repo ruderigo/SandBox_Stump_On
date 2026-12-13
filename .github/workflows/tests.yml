@@ -96,7 +96,10 @@ jobs:
   reference:
     name: Tests (reference rns ${{ matrix.rns }})
     runs-on: ubuntu-24.04   # Playwright 1.56 has no Chromium for 26.04 yet (Arborist's test)
-    timeout-minutes: 10
+    # Each step has its own limit, so a stuck one is named and the others
+    # still run (13 Dec: a stuck NomadNet step used up the job's 10 minutes
+    # and showed only as "cancelled").
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -111,17 +114,23 @@ jobs:
         with:
           python-version: '3.13'
       - name: The reference Reticulum and LXMF
-        run: pip install pytest cryptography ${{ matrix.pip }}
+        run: pip install pytest cryptography pyserial cbor2 ${{ matrix.pip }}
       - name: urns against them
+        timeout-minutes: 6
         run: python -m pytest -v tests/reference
-      - name: The NomadNet pack, browsed by the reference library over a real link
-        run: |
-          pip install pyserial cbor2 nomadnet "git+https://github.com/kc1awv/rrcd@f6d7e9d72bf83c70d7a9373ae8c5edaa052a7bf2"
-          python tests/pc/pc_nomadnet_test.py
+      # Before the NomadNet step: installing nomadnet upgrades Reticulum and
+      # LXMF to the newest, so after it the "1.5.5" job tested 1.6.2 (13 Dec).
       - name: Found with no setup on a shared network (AutoInterface, two network namespaces)
+        timeout-minutes: 8
         run: sudo "$(which python)" tests/pc/pc_autointerface_test.py
+      - name: The NomadNet pack, browsed by the reference library over a real link
+        timeout-minutes: 8
+        run: |
+          pip install nomadnet "git+https://github.com/kc1awv/rrcd@f6d7e9d72bf83c70d7a9373ae8c5edaa052a7bf2"
+          python tests/pc/pc_nomadnet_test.py
       - name: "/names in #lora-mesh on the kit bench (a chain with and without a radio, two Stumps on their own), and after a restart"
         if: matrix.rns == 'latest'
+        timeout-minutes: 8
         run: python tests/pc/pc_lora_names_test.py
 
   # Stump on a computer (docs/PC.md) on the systems people will run it on:

@@ -146,7 +146,16 @@ try:
     # Its announce stamps, made here as the Provisioner does after setting up
     # a computer Stump (1.0.0-beta.96): Reticulum 1.6.2 hears a Stump only once
     # its announces are stamped. The Stump takes them within a minute.
-    check("its announce stamps made here (provisioner --stamp-announces)", P.stamp_announces(folder, wait=30))
+    # In its own process: the search forks a worker per core, and forking
+    # this one, where Reticulum's threads already run, can leave a worker
+    # stuck on a lock it inherited (CI, 13 Dec: stopped after 2 million
+    # tries, the job cancelled at its time limit).
+    try:
+        made = subprocess.run([sys.executable, os.path.join(ROOT, "provisioner.py"), "--stamp-announces", folder,
+                               "--wait", "30"], cwd=ROOT, stdin=subprocess.DEVNULL, timeout=300).returncode == 0
+    except subprocess.TimeoutExpired:
+        made = False
+    check("its announce stamps made here (provisioner --stamp-announces)", made)
 
     # Like NomadNet: ask for a path, then open a link.
     t0 = time.time()

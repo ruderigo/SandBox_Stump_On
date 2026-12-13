@@ -250,8 +250,13 @@ try:
     time.sleep(5)
     start("Charlie")
     relinked = wait(lambda: "127.0.9.2" in json.dumps(chain_json("Bravo")["below"]), 90)
-    knows = wait(lambda: {s.get("name") for s in chain_json("Charlie").get("stumps", [])} >= {"Alpha", "Bravo"}, 45)
-    check("an end Stump restarts: within 45 s it lists the other Stumps again", relinked and knows,
+    # Alpha answers a Stump new or restarted at most once a minute
+    # (chain.NEW_STUMP_EVERY, to spare the radio's airtime); it answered
+    # Bravo's restart just above, so its answer to Charlie can wait out that
+    # minute, then up to 10 s more in its beacon loop. 45 s missed it on CI
+    # now and then (beta.109, beta.114); 90 s is that worst case.
+    knows = wait(lambda: {s.get("name") for s in chain_json("Charlie").get("stumps", [])} >= {"Alpha", "Bravo"}, 90)
+    check("an end Stump restarts: within 90 s it lists the other Stumps again", relinked and knows,
           chain_json("Charlie").get("stumps"))
     say("Charlie", "/join wifi-mesh")
     named = wait(lambda: {"Alpha", "Bravo"} <= set(poll("Charlie", "wifi-mesh").get("stumps") or []), 45)

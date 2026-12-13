@@ -669,8 +669,12 @@ async def find_parent_on_lan(s, sock=None, get=None, wait_s=2.0):
                 except Exception:
                     pass
         seen = []
-        t0 = time.time()
-        while time.time() - t0 < wait_s:
+        # Timed in milliseconds: MicroPython's time.time() counts whole
+        # seconds, so a 2 s wait listened 1 to 2 s, and the tests' 0.5 s
+        # 0 to 1 s (CI, 12 Dec: one reply heard, the others missed).
+        import steady
+        t0 = steady.ms()
+        while steady.ms() - t0 < wait_s * 1000:
             try:
                 data, addr = sock.recvfrom(1024)
             except OSError:
