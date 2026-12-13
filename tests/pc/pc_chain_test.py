@@ -64,10 +64,11 @@ n = P._pc_copy_firmware(fw, folder)
 check("firmware copied", n > 50 and os.path.exists(os.path.join(folder, "example_node.py"))
       and os.path.exists(os.path.join(folder, "pc_compat", "stump_host.py")), n)
 check("no ESP32 modules on the computer", not any(f.endswith(".mpy") for _, _, fs in os.walk(folder) for f in fs))
-packs = [p for p in P.discover_packs() if p["spec"]["name"] in ("tavern", "bavard")]
+# The Tavern: a pack with pages and commands (rnfs, with its Tools files,
+# went in 1.0.0-beta.116; the Tools page is checked below).
+packs = [p for p in P.discover_packs() if p["spec"]["name"] == "tavern"]
 P._pc_install_packs(folder, packs)
-check("packs installed", os.path.exists(os.path.join(folder, "tavern", "install.py"))
-      and os.path.exists(os.path.join(folder, "sd", "tools", "bavard", "README.fr.md")))
+check("packs installed", os.path.exists(os.path.join(folder, "tavern", "install.py")))
 P._pc_install_tools(fw, folder)
 check("Tools page sections", all(os.path.exists(os.path.join(folder, "sd", "tools", d, "README.md"))
                                  for d in ("provisioner", "firefly")))
@@ -98,11 +99,11 @@ if not lxmf:
     early_log = node.communicate()[0]
     annotate("computer Stump log: " + early_log[-3000:])
 if lxmf:
-    for path in ("/", "/tools", "/rrc", "/admin", "/p/tavern/", "/p/bavard/"):
+    for path in ("/", "/tools", "/rrc", "/admin", "/p/tavern/"):
         s, body = get(path)
         check("page " + path, s == 200 and len(body) > 1000, (s, len(body)))
     s, body = get("/tools")
-    check("Tools page lists the sections", "Provisioner" in body and "Bavard" in body)
+    check("Tools page lists the sections", "Provisioner" in body)
     chain = json.loads(get("/chain.json")[1])
     check("first Stump of a chain, on its hotspot", chain["role"] == "root" and chain["ap_ip"] == IP
           and chain["secret"], chain)
