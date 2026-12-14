@@ -22,8 +22,8 @@
   var RAW_BANNER = "raw REPL; CTRL-B to exit\r\n>";
 
   function bytes(x) { return typeof x === "string" ? enc.encode(x) : x instanceof Uint8Array ? x : new Uint8Array(x); }
-  function indexOf(hay, pat) {
-    outer: for (var i = 0; i + pat.length <= hay.length; i++) {
+  function indexOf(hay, pat, from) {
+    outer: for (var i = from || 0; i + pat.length <= hay.length; i++) {
       for (var j = 0; j < pat.length; j++) if (hay[i + j] !== pat[j]) continue outer;
       return i;
     }
@@ -40,24 +40,52 @@
   function Repl(write, opts) {
     opts = opts || {};
     this._write = write;
-    this.buf = new Uint8Array(0);
+    // What the board sent and nobody has read yet: _mem[_a.._b). It grows by
+    // doubling and moves only when it must, so a big answer costs its own size,
+    // not its size squared (a 2 MB read used to block the page for 4.5 s).
+    this._mem = new Uint8Array(4096);
+    this._a = 0;
+    this._b = 0;
     this.waiter = null;
     this.dead = null;
     this.rawPaste = opts.rawPaste === false ? false : undefined;
     this.log = opts.log || function () {};
   }
+  Object.defineProperty(Repl.prototype, "buf", {
+    get: function () { return this._mem.subarray(this._a, this._b); }
+  });
   Repl.prototype.feed = function (u8) {
-    var b = new Uint8Array(this.buf.length + u8.length);
-    b.set(this.buf); b.set(u8, this.buf.length);
-    this.buf = b;
+    var have = this._b - this._a;
+    if (this._b + u8.length > this._mem.length) {
+      var cap = this._mem.length;
+      while (cap < have + u8.length) cap *= 2;
+      if (cap === this._mem.length && this._a > 0) {
+        this._mem.copyWithin(0, this._a, this._b);   // room enough once moved down
+      } else {
+        var m = new Uint8Array(cap);
+        m.set(this._mem.subarray(this._a, this._b));
+        this._mem = m;
+      }
+      this._a = 0;
+      this._b = have;
+    }
+    this._mem.set(u8, this._b);
+    this._b += u8.length;
     if (this.waiter) this.waiter();
+  };
+  // The first n bytes, as a copy; the rest stays for the next read.
+  Repl.prototype._take = function (n) {
+    var out = this._mem.slice(this._a, this._a + n);
+    this._a += n;
+    if (this._a >= this._b) this._a = this._b = 0;
+    return out;
   };
   Repl.prototype.closed = function (err) {
     this.dead = err || new Error("the board went away");
     if (this.waiter) this.waiter();
   };
   Repl.prototype.write = function (x) { return this._write(bytes(x)); };
-  Repl.prototype.drain = function () { var b = this.buf; this.buf = new Uint8Array(0); return b; };
+  Repl.prototype.drain = function () { return this._take(this._b - this._a); };
   Repl.prototype._wait = function (ms) {
     var self = this;
     return new Promise(function (ok) {
@@ -68,14 +96,13 @@
   // Everything up to and including `pat`; what follows stays for the next read.
   Repl.prototype.readUntil = async function (pat, ms) {
     pat = bytes(pat);
-    var until = Date.now() + (ms || 5000);
+    var until = Date.now() + (ms || 5000), from = 0;
     for (;;) {
-      var i = indexOf(this.buf, pat);
-      if (i >= 0) {
-        var out = this.buf.slice(0, i + pat.length);
-        this.buf = this.buf.slice(i + pat.length);
-        return out;
-      }
+      var hay = this.buf;
+      if (from > hay.length) from = 0;
+      var i = indexOf(hay, pat, from);
+      if (i >= 0) return this._take(i + pat.length);
+      from = Math.max(0, hay.length - pat.length + 1);   // only new bytes next time
       if (this.dead) throw this.dead;
       var left = until - Date.now();
       if (left <= 0) {
@@ -94,9 +121,7 @@
       if (left <= 0) throw new Error("the board didn't answer");
       await this._wait(left);
     }
-    var out = this.buf.slice(0, n);
-    this.buf = this.buf.slice(n);
-    return out;
+    return this._take(n);
   };
 
   // Stop whatever runs (a Stump's main loop too) and enter the raw REPL.
@@ -1259,8 +1284,12 @@
       if (m) tools["tools/" + m[1]] = 1;
       else if (/^home\//.test(f.path)) home.push(f.path.slice(5));
     });
+    // Its setup questions too, as its settings in /admin (1.0.0-beta.117).
+    var settings = [];
+    (plan.questions || []).forEach(function (g) { g.prompts.forEach(function (q) {
+      settings.push({ key: q.key, prompt: q.prompt, type: q.type, options: q.options, "default": q["default"] }); }); });
     return { pack: plan.name, version: String(plan.version), plugins: plan.names || [],
-             theme: plan.theme && plan.theme.name || null, tools: Object.keys(tools).sort(), home: home.sort() };
+             theme: plan.theme && plan.theme.name || null, tools: Object.keys(tools).sort(), home: home.sort(), settings: settings };
   }
   async function installPack(repl, plan, progress) {
     if (plan.plugins.length) await upload(repl, plan.plugins, progress);
@@ -1385,22 +1414,50 @@
   // backup file of {path: base64}. {} when there's none; throws when the
   // board won't give it whole.
   var BACKUP_MAX = 4 * 1024 * 1024;
-  async function readPackData(repl, pack) {
+  // The files a pack keeps under plugins/ on the card (the folders fserv
+  // doesn't serve), with their sizes, for the backup question (1.0.0-beta.117).
+  async function listPackData(repl, pack) {
     var dirs = packLeftovers(pack).dirs.filter(function (d) { return d.indexOf("plugins/") === 0; });
-    if (!dirs.length) return {};
+    if (!dirs.length) return [];
     var out = await repl.run("try:\n import fserv\n fserv.mount_sd()\nexcept Exception:\n pass\n" +
-      "import os,binascii\nt=0\ndef walk(p):\n global t\n try:\n  for n in os.listdir(p):\n   walk(p+'/'+n)\n" +
-      " except OSError:\n  b=open(p,'rb').read()\n  t+=len(b)\n  if t>" + BACKUP_MAX + ":\n   raise OSError('too big')\n" +
-      "  print('BK'+p+'|'+binascii.b2a_base64(b).decode().strip())\n" +
+      "import os\ndef walk(p):\n try:\n  for n in os.listdir(p):\n   walk(p+'/'+n)\n" +
+      " except OSError:\n  print('FL%d|%s' % (os.stat(p)[6], p))\n" +
       "for d in " + JSON.stringify(dirs) + ":\n try:\n  os.listdir(" + py(CARD.root) + "+'/'+d)\n except OSError:\n  continue\n" +
-      " walk(" + py(CARD.root) + "+'/'+d)\nprint('BKDONE')\n", 120000);
-    if (out.indexOf("BKDONE") < 0) throw new Error("its saved data didn't read whole");
-    var files = {};
+      " walk(" + py(CARD.root) + "+'/'+d)\nprint('FLDONE')\n", 60000);
+    if (out.indexOf("FLDONE") < 0) throw new Error("its saved data didn't list");
+    var files = [];
     out.split("\n").forEach(function (l) {
-      var m = /^BK([^|]+)\|(\S*)/.exec(l.trim());
-      if (m && m[1].indexOf(CARD.root + "/") === 0) files[m[1].slice(CARD.root.length + 1)] = m[2];
+      var m = /^FL(\d+)\|(.+)$/.exec(l.trim());
+      if (m && m[2].indexOf(CARD.root + "/") === 0) files.push({ path: m[2].slice(CARD.root.length + 1), size: +m[1] });
     });
     return files;
+  }
+  // Those files read back for a backup: one file at a time, in pieces, so
+  // each answer stays small and the page keeps up (1.0.0-beta.117). Returns
+  // {path: base64}. progress(done, total, path) as it goes.
+  var BACKUP_PIECE = 24 * 1024;
+  async function readPackData(repl, pack, progress, list) {
+    var files = list || await listPackData(repl, pack), out = {}, done = 0;
+    var total = files.reduce(function (a, f) { return a + f.size; }, 0);
+    if (total > BACKUP_MAX) throw new Error("its saved data is too big to back up here (" + kb(total) + ")");
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i], parts = [], have = 0;
+      for (var off = 0; ; off += BACKUP_PIECE) {
+        var r = await repl.run("import binascii\nf=open(" + py(CARD.root + "/" + f.path) + ",'rb')\nf.seek(" + off + ")\n" +
+          "b=f.read(" + BACKUP_PIECE + ")\nf.close()\nprint('PC'+binascii.b2a_base64(b).decode().strip()+'|%d' % len(b))\n", 30000);
+        var m = /PC(\S*)\|(\d+)/.exec(r);
+        if (!m) throw new Error(f.path + " didn't read whole");
+        var piece = b64ToU8(m[1]);
+        if (piece.length !== +m[2]) throw new Error(f.path + " didn't read whole");
+        parts.push(piece); have += piece.length; done += piece.length;
+        if (progress) progress(done, total, f.path);
+        if (piece.length < BACKUP_PIECE) break;
+      }
+      var whole = new Uint8Array(have), at = 0;
+      parts.forEach(function (p) { whole.set(p, at); at += p.length; });
+      out[f.path] = b64(whole);
+    }
+    return out;
   }
   async function removePack(repl, pack, also) {
     var left = also ? packLeftovers(pack) : { dirs: [], files: [], theme: null }, card = left.dirs.length || left.files.length;
@@ -1516,7 +1573,7 @@
               clearLeftovers: clearLeftovers, flashUse: flashUse, boardInfo: boardInfo, memory: memory,
               scanWifi: scanWifi, lookAround: lookAround, offers: offers, chainIdOf: chainIdOf, wifiPass: wifiPass,
               IMAGE_FOR: IMAGE_FOR, imageForChip: imageForChip, imageInfo: imageInfo, notFrozen: notFrozen,
-              removeFrozenCopies: removeFrozenCopies, removeRetired: removeRetired, listPacks: listPacks, removePack: removePack, readPackData: readPackData, packLeftovers: packLeftovers, PACK_MARK: PACK_MARK, readIdentity: readIdentity, sameIdentity: sameIdentity, putIdentity: putIdentity, keepsake: keepsake, readKeepsake: readKeepsake, keepsakeName: keepsakeName, identityFingerprint: identityFingerprint, HELTEC_ON_HOTSPOT: HELTEC_ON_HOTSPOT, HELTEC_FIRST: HELTEC_FIRST,
+              removeFrozenCopies: removeFrozenCopies, removeRetired: removeRetired, listPacks: listPacks, removePack: removePack, readPackData: readPackData, listPackData: listPackData, packLeftovers: packLeftovers, PACK_MARK: PACK_MARK, readIdentity: readIdentity, sameIdentity: sameIdentity, putIdentity: putIdentity, keepsake: keepsake, readKeepsake: readKeepsake, keepsakeName: keepsakeName, identityFingerprint: identityFingerprint, HELTEC_ON_HOTSPOT: HELTEC_ON_HOTSPOT, HELTEC_FIRST: HELTEC_FIRST,
               CARD: CARD, USB_MAX: USB_MAX, cardStatus: cardStatus, wipeCard: wipeCard, toCard: toCard,
               readZip: readZip, packFrom: packFrom, installPack: installPack, fillTools: fillTools, shaHex: shaHex,
               readSettings: readSettings, writeSettings: writeSettings,

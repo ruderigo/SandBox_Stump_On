@@ -1,6 +1,6 @@
 {
   "name": "marcopolo",
-  "version": "1.1",
+  "version": "1.2",
   "author": "Project Stump",
   "license": "MIT",
   "stump_api": 2,
@@ -11,6 +11,6 @@
   ],
   "hashes": {},
   "plugin_hashes": {
-    "marcopolo": "f5dfd0ba1f8ce2e4"
+    "marcopolo": "63498440f2cede76"
   }
 }

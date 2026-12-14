@@ -446,6 +446,11 @@ for name, swap in (("good.zip", False), ("bad.zip", True)):
     check("... the Tavern's settings: all optional, under \"More settings\" with their defaults",
           (await page.isVisible("#card-pack-qs fieldset")) && !(await page.isVisible("#pq-TAVERN_NICK"))
           && (await page.inputValue("#pq-TAVERN_NICK")).length > 0);
+    await page.check("#pq-later");
+    check("... or set later, in its section of /admin (1.0.0-beta.117): its questions put aside",
+          await page.evaluate(() => [...document.querySelectorAll("#card-pack-qs fieldset")].every((f) => f.disabled))
+          && /Set them later, in its section of \/admin/.test(await page.textContent("#card-pack-qs")));
+    await page.uncheck("#pq-later");
     execFileSync("python3", ["-c", `
 import sys, zipfile
 from pathlib import Path

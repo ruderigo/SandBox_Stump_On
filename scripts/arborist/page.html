@@ -1579,7 +1579,16 @@ function packQuestionsView(plan) {
     if (nMore) { sm.textContent = "More settings (" + nMore + ", working defaults)"; fs.appendChild(more); }
     box.appendChild(fs);
   });
-  if (plan.questions.length) box.appendChild(para("Settings already on the board stay as they are unless you change them here.", "hint"));
+  if (plan.questions.length) {
+    box.appendChild(para("Settings already on the board stay as they are unless you change them here.", "hint"));
+    // Or later, in the pack's section of /admin (1.0.0-beta.117): nothing
+    // is written now and the pack starts on its own defaults.
+    var later = document.createElement("label"), cb = document.createElement("input");
+    cb.type = "checkbox"; cb.id = "pq-later";
+    cb.onchange = function () { qa("#card-pack-qs fieldset").forEach(function (f) { f.disabled = cb.checked; }); };
+    later.appendChild(cb); later.appendChild(document.createTextNode(" Set them later, in its section of /admin"));
+    box.appendChild(later);
+  }
 }
 function packAnswers() {
   var a = {};
@@ -1609,7 +1618,7 @@ async function cardPack() {
   var answers = packAnswers();
   var pre = R.packValues(PACK.questions, answers, {});        // checked before anything is copied
   if (pre.error) { $("pk-err").textContent = pre.error; return false; }
-  var qs = PACK.questions.length;
+  var qs = PACK.questions.length && !($("pq-later") && $("pq-later").checked);
   steps("Installing " + PACK.name + " " + PACK.version, ["Choose the board", "Connect", "Copy it"].concat(qs ? ["Its settings"] : []).concat(["Restart"]));
   step(0); await choosePort();
   step(1); var repl = await readyRepl();
@@ -1632,6 +1641,7 @@ async function cardPack() {
   packsView();
   $("result").appendChild(para(PACK.name + " is on the Stump; it starts now, with the Stump." +
     (written.length ? " Set in its config.py: " + written.join(", ") + "." : "") +
+    (PACK.questions.length && !qs ? " Its settings: in its section of /admin, on its defaults until then." : "") +
     (PACK.byReader.length ? " Still to copy by card reader: " + PACK.byReader.join(", ") + "." : "")));
 }
 // -- the identity keepsake (1.0.0-beta.76) ----------------------------------------
@@ -1739,14 +1749,19 @@ async function packRemove(g) {
   CURRENT = repl;
   var saved = "";
   if (also) {
-    // Its saved data first, as a file on this computer: nothing else has
-    // it. If it won't read, it stays on the Stump.
+    // A backup of its saved data is offered, not made unasked (1.0.0-beta.117):
+    // the files and their size first, then the question. OK is the default.
+    // If the backup won't read, the data stays on the Stump.
     try {
-      var files = await R.readPackData(repl, g), n = Object.keys(files).length;
-      if (n) {
+      var list = await R.listPackData(repl, g), n = list.length;
+      var size = list.reduce(function (a, f) { return a + f.size; }, 0);
+      if (n && confirm("Back up " + g.name + "'s saved data first (" + n + " file" + (n === 1 ? "" : "s") + ", " + kb(size) + ") to this computer?\n\nOK: back it up first · Cancel: delete it with no copy")) {
+        var files = await R.readPackData(repl, g, progressTo("Backing up"), list);
         var day = new Date().toISOString().slice(0, 10), name = g.name + "-backup-" + day + ".json";
         download(name, JSON.stringify({ stump_pack_backup: 1, pack: g.name, saved: day, files: files }, null, 1) + "\n", "application/json");
         saved = " Its saved data (" + n + " file" + (n === 1 ? "" : "s") + ") was saved first as " + name + ".";
+      } else if (n) {
+        saved = " Its saved data was deleted with no copy, as you chose.";
       }
     } catch (e) {
       also = false;

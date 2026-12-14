@@ -34,7 +34,7 @@ try:
 except ImportError:
     import random
 
-VERSION = "1.1"
+VERSION = "1.2"
 # Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
 # its name, what it does, its license and what it uses, how to use it.
 ABOUT = {
@@ -50,9 +50,9 @@ ABOUT = {
         "es": "MIT, de Project Stump.",
     },
     "use": {
-        "en": "/marco: the results; /marco start [calls] [size 0-3] [gap in s]; /marco stop.",
-        "fr": "/marco : les résultats ; /marco start [appels] [taille 0-3] [écart en s] ; /marco stop.",
-        "es": "/marco: los resultados; /marco start [llamadas] [tamaño 0-3] [pausa en s]; /marco stop.",
+        "en": "After install, set its name and room in its section of /admin. /marco: the results; /marco start [calls] [size 0-3] [gap in s]; /marco stop.",
+        "fr": "Après l'installation, réglez son nom et son salon dans sa section de /admin. /marco : les résultats ; /marco start [appels] [taille 0-3] [écart en s] ; /marco stop.",
+        "es": "Tras instalarlo, ajuste su nombre y su sala en su sección de /admin. /marco: los resultados; /marco start [llamadas] [tamaño 0-3] [pausa en s]; /marco stop.",
     },
 }
 STUMP_API = 2

@@ -379,13 +379,13 @@ EXPECTED_FILE_HASHES = {
     "docs/PACKS.md": "6c3df7358d00c64c",
     "docs/PC.md": "9b6633864f58ee33",
     "docs/PI.md": "9e9711862e13f9d7",
-    "docs/PLUGINS.md": "9a673300549b003a",
-    "example_node.py": "b7062697eedba791",
+    "docs/PLUGINS.md": "88f77623ac80d92c",
+    "example_node.py": "55a3443592f373fb",
     "features.py": "81e8af361c64a911",
     "fserv.py": "3fec6839152db4b3",
     "fservbot/plugin.json": "12b3c544160411e3",
     "guard.py": "e3ff61be5367b086",
-    "i18n.py": "610d728b5d62b68b",
+    "i18n.py": "3627213fb6ebf814",
     "keepalive.py": "fa8151f09d9a7641",
     "layout.py": "48b030ed144b50fd",
     "lib/bz2_fast_xtensawin.mpy": "ac55d9eda2126432",
@@ -397,7 +397,7 @@ EXPECTED_FILE_HASHES = {
     "node_common.py": "6a9a79f350b98871",
     "peripherals/__init__.py": "d2bdac4de6de79de",
     "peripherals/adc_reader.py": "50a393bfa61641d4",
-    "plugins.py": "2122251ecc177e33",
+    "plugins.py": "71627359b14c451c",
     "profiles.py": "953f1dbe5070be37",
     "propagation.py": "31e4ef1610f3a74a",
     "qr.py": "7f8550209d5f6abd",
@@ -1585,13 +1585,26 @@ def _pack_tool_sections(d, spec, board):
     return sorted(secs)
 
 
+def _pack_settings(pack):
+    """Its plugins' setup questions (plugin.json "wizard" prompts), kept in
+    the record so /admin shows them as the pack's settings (1.0.0-beta.117):
+    the firmware checks them again (plugins.pack_settings)."""
+    out = []
+    for name, spec in _pack_plugin_specs([pack]):
+        for pr in (spec.get("wizard") or {}).get("prompts") or []:
+            if isinstance(pr, dict) and pr.get("key") and (pr.get("writes_to") or "config.py") == "config.py":
+                out.append({k: pr[k] for k in ("key", "prompt", "type", "options", "default") if k in pr})
+    return out
+
+
 def pack_record(pack, board):
     spec, d = pack["spec"], pack["dir"]
     return {"pack": spec["name"], "version": str(spec.get("version", "")),
             "plugins": list(spec.get("plugins", [])),
             "theme": (spec.get("theme") or {}).get("name") or None,
             "tools": _pack_tool_sections(d, spec, board),
-            "home": sorted(rel.split("/", 1)[1] for rel in _pack_files(d, spec) if rel.startswith("home/"))}
+            "home": sorted(rel.split("/", 1)[1] for rel in _pack_files(d, spec) if rel.startswith("home/")),
+            "settings": _pack_settings(pack)}
 
 
 def _group_installed(found):
@@ -1790,44 +1803,71 @@ def _backup_dir(row):
                                       time.strftime("%Y%m%d-%H%M%S")))
 
 
-def pc_backup_pack_data(folder, row):
-    """A copy of a pack's saved data (sd/plugins/<plugin>/: the card's
-    folders fserv doesn't serve, so nothing else has them) on this computer
-    before it's deleted (1.0.0-beta.116). (where, how many files), where
-    None when there was nothing to copy; raises if the copy fails."""
-    import shutil
+def _human_size(n):
+    return "%d bytes" % n if n < 1024 else "%.0f KB" % (n / 1024.0) if n < 1024 * 1024 else "%.1f MB" % (n / 1048576.0)
+
+
+def pc_pack_data_files(folder, row):
+    """A pack's saved data on a computer Stump (sd/plugins/<plugin>/: the
+    card's folders fserv doesn't serve, so nothing else has them):
+    [(path on the card, bytes)] (1.0.0-beta.117)."""
     data, _, _, _ = _pack_leftovers(row, board=False)
-    found = [rel for rel in data if (Path(folder) / "sd" / rel).is_dir()]
-    if not found:
-        return None, 0
-    dest = _backup_dir(row)
-    for rel in found:
-        shutil.copytree(Path(folder) / "sd" / rel, dest / rel)
-    return dest, sum(1 for f in dest.rglob("*") if f.is_file())
+    out = []
+    for rel in data:
+        base = Path(folder) / "sd" / rel
+        if base.is_dir():
+            out += [(f.relative_to(Path(folder) / "sd").as_posix(), f.stat().st_size)
+                    for f in sorted(base.rglob("*")) if f.is_file()]
+    return out
 
 
-def board_backup_pack_data(port, row):
-    """The same from a board: /sd/plugins/<plugin>/ copied off with
-    mpremote. Raises if a copy fails."""
+def board_pack_data_files(port, row):
+    """The same on a board, in one call. Raises if it can't be read."""
     data, _, _, _ = _pack_leftovers(row, board=True)
     code = ("import os,fserv\nfserv.mount_sd()\nout=[]\n"
-            "def walk(p):\n try:\n  for n in os.listdir(p):\n   walk(p+'/'+n)\n except OSError:\n  out.append(p)\n"
+            "def walk(p):\n try:\n  for n in os.listdir(p):\n   walk(p+'/'+n)\n except OSError:\n  out.append(p+'*'+str(os.stat(p)[6]))\n"
             "for d in %r:\n try:\n  os.listdir('/sd/'+d)\n  walk('/sd/'+d)\n except OSError:\n  pass\n"
             "print('FILES:'+'|'.join(out))\n") % (data,)
     good, out = run(["mpremote", "connect", port, "exec", code], timeout=60)
     m = re.search(r"FILES:(.*)", out or "") if good else None
     if m is None:
         raise OSError("couldn't list its saved data on the board")
-    files = [f for f in m.group(1).strip().split("|") if f.startswith("/sd/plugins/")]
+    files = []
+    for f in m.group(1).strip().split("|"):
+        p, _, n = f.rpartition("*")
+        if p.startswith("/sd/plugins/") and ".." not in p:
+            files.append((p[len("/sd/"):], int(n) if n.isdigit() else 0))
+    return files
+
+
+def pc_backup_pack_data(folder, row):
+    """A copy of a pack's saved data on this computer, before it's deleted
+    (1.0.0-beta.116; asked, beta.117). (where, how many files), where None
+    when there was nothing to copy; raises if the copy fails."""
+    import shutil
+    files = pc_pack_data_files(folder, row)
     if not files:
         return None, 0
     dest = _backup_dir(row)
-    for f in files:
-        local = dest / f[len("/sd/"):]
+    for rel, _ in files:
+        (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(Path(folder) / "sd" / rel, dest / rel)
+    return dest, len(files)
+
+
+def board_backup_pack_data(port, row, files=None):
+    """The same from a board: each file copied off with mpremote. Raises if
+    a copy fails."""
+    files = board_pack_data_files(port, row) if files is None else files
+    if not files:
+        return None, 0
+    dest = _backup_dir(row)
+    for rel, _ in files:
+        local = dest / rel
         local.parent.mkdir(parents=True, exist_ok=True)
-        good, _ = run(["mpremote", "connect", port, "fs", "cp", ":" + f, str(local)], timeout=60)
+        good, _ = run(["mpremote", "connect", port, "fs", "cp", ":/sd/" + rel, str(local)], timeout=60)
         if not good:
-            raise OSError("couldn't copy %s off the board" % f)
+            raise OSError("couldn't copy /sd/%s off the board" % rel)
     return dest, len(files)
 
 
@@ -1978,15 +2018,23 @@ def packs_screen(target, packs=None):
             also = ask_yes_no("Delete what it keeps too: %s?" % ", ".join(keeps), False)
             if also:
                 # Its saved data lives where fserv serves nothing, so nothing
-                # else has a copy: backed up here first (1.0.0-beta.116). A
-                # backup that fails keeps the data on the Stump.
+                # else has a copy: a backup on this computer is offered
+                # (1.0.0-beta.117; beta.116 made it without asking). One that
+                # fails keeps the data on the Stump.
                 try:
-                    dest, n = pc_backup_pack_data(where, r) if is_pc else board_backup_pack_data(where, r)
-                    if dest:
-                        print("  " + green("Its saved data backed up first: %d file%s in %s" % (n, "" if n == 1 else "s", dest)))
+                    files = pc_pack_data_files(where, r) if is_pc else board_pack_data_files(where, r)
                 except Exception as e:
-                    print("  " + yellow("Its saved data couldn't be backed up (%s): it stays on the Stump." % e))
-                    also = False
+                    files, also = [], False
+                    print("  " + yellow("Its saved data couldn't be read (%s): it stays on the Stump." % e))
+                size = sum(n for _, n in files)
+                if files and ask_yes_no("Back up its saved data first (%d file%s, %s) to this computer?"
+                                        % (len(files), "" if len(files) == 1 else "s", _human_size(size)), True):
+                    try:
+                        dest, n = pc_backup_pack_data(where, r) if is_pc else board_backup_pack_data(where, r, files)
+                        print("  " + green("Backed up: %d file%s in %s" % (n, "" if n == 1 else "s", dest)))
+                    except Exception as e:
+                        print("  " + yellow("Its saved data couldn't be backed up (%s): it stays on the Stump." % e))
+                        also = False
             ok = pc_remove_pack(where, r, also) if is_pc else board_remove_pack(where, r, also)
             print("  " + (green("%s removed%s" % (r["name"], "" if also else ": what it keeps stays")) if ok
                           else yellow("%s: not all of it could be removed (above)." % r["name"])))
@@ -5769,10 +5817,14 @@ def config_wizard(board_type):
             print(f"  (pack scan skipped: {e})")
             packs = []
         profile["packs"] = [str(p["source"]) for p in packs]
-        # Their own settings (the plugins' questions), asked here, with them.
+        # Their own settings (the plugins' questions), asked here, with them --
+        # or later, in each pack's section of /admin (1.0.0-beta.117): then
+        # nothing is written and each pack starts on its own defaults.
+        asks = any((spec.get("wizard") or {}).get("prompts") for _, spec in _pack_plugin_specs(packs))
+        later = asks and not ask_yes_no("Set the packs' settings now? (n: later, in each pack's section of /admin)", True)
         try:
             profile["pack_config"] = configure_plugins(None, extra=_pack_plugin_specs(packs), builtins=False,
-                                                       preset=_password_keys(profile)) if packs else {}
+                                                       preset=_password_keys(profile)) if packs and not later else {}
         except Exception as e:
             print(f"  (pack settings skipped: {e})")
             profile["pack_config"] = {}

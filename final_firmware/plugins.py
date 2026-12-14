@@ -1433,26 +1433,144 @@ def admin_chat(rest, lang=None):
     return [i18n.t(key, lang, name=name)]
 
 
-def admin_panels(lang, pw):
-    """[(plugin, title, html)] for /admin: active plugins' own sections."""
+# A pack's settings in /admin (1.0.0-beta.117, Rodrigo: "After install, set
+# them in its section of /admin"). The settings are the ones its plugin.json
+# asks at setup (its "wizard" prompts); the Provisioner and Arborist keep
+# them in the plugin's .from_pack record when they install it, and they
+# write the same config.py lines. The record is on the board, so it's
+# checked here as Arborist checks a pack (packQuestions): only the plugin's
+# own settings (NAME_...), never one of the Stump's, string, int or choice.
+PACK_MARK = ".from_pack"
+_NEVER_KEYS = ("AUTH_", "WIFI_", "CHAIN_", "FSERVBOT_OP", "ADMIN", "STUMP_", "NODE_NAME")
+SETTINGS_MAX = 12
+
+
+def pack_settings(name):
+    """[{key, prompt, type, options, default}] the plugin's pack declares,
+    checked; [] when none (or no record: installed before beta.117)."""
+    try:
+        with open(name + "/" + PACK_MARK) as f:
+            rec = json.loads(f.read())
+    except Exception:
+        return []
+    own = name.upper().replace("-", "_") + "_"
     out = []
-    for name in sorted(_panels):
+    for q in (rec.get("settings") or []) if isinstance(rec, dict) else []:
+        if not isinstance(q, dict):
+            continue
+        k = q.get("key")
+        if (not isinstance(k, str) or not k.startswith(own) or len(k) > 48 or k.startswith(_NEVER_KEYS)
+                or not all(c.isupper() or c.isdigit() or c == "_" for c in k)):
+            continue
+        t = q.get("type") if q.get("type") in ("int", "choice") else "string"
+        opts = [str(o)[:40] for o in (q.get("options") or [])][:12] if t == "choice" else None
+        if t == "choice" and not opts:
+            continue
+        out.append({"key": k, "prompt": str(q.get("prompt") or k)[:160], "type": t, "options": opts,
+                    "default": q.get("default", 0 if t == "int" else "")})
+        if len(out) >= SETTINGS_MAX:
+            break
+    return out
+
+
+def _setting_now(key, default):
+    try:
+        import config
+        return getattr(config, key, default)
+    except ImportError:
+        return default
+
+
+def _settings_form(name, lang, hidden):
+    qs = pack_settings(name)
+    if not qs:
+        return ""
+    import billboard, i18n
+    e = billboard._esc
+    rows = []
+    for q in qs:
+        now = _setting_now(q["key"], q["default"])
+        if q["type"] == "choice":
+            cur = str(now)
+            field = ("<select name='%s'>" % e(q["key"]) + "".join(
+                "<option value='%s'%s>%s</option>" % (e(o), " selected" if o == cur else "", e(o)) for o in q["options"])
+                + "</select>")
+        else:
+            field = "<input name='%s' value='%s'%s>" % (e(q["key"]), e(str(now)),
+                                                         " type='number' step='1'" if q["type"] == "int" else "")
+        rows.append("<label>" + e(q["prompt"]) + "<br>" + field + "</label>")
+    return ("<h3>" + e(i18n.t("admin_pack_settings", lang)) + "</h3>"
+            "<form method='POST' action='/admin/panel' class='post-form' autocomplete='off'>" + hidden
+            + "<input type='hidden' name='_settings' value='1'>" + "".join(rows)
+            + "<button type='submit'>" + e(i18n.t("admin_pack_settings_save", lang)) + "</button></form>")
+
+
+def _settings_post(name, fields, lang):
+    import i18n
+    changes = {}
+    for q in pack_settings(name):
+        if q["key"] not in fields:
+            continue
+        v = str(fields[q["key"]]).strip()[:200]
+        if q["type"] == "int":
+            try:
+                v = int(v)
+            except ValueError:
+                return i18n.t("admin_pack_settings_bad", lang, what=q["prompt"])
+        elif q["type"] == "choice" and v not in q["options"]:
+            return i18n.t("admin_pack_settings_bad", lang, what=q["prompt"])
+        changes[q["key"]] = v
+    if not changes:
+        return i18n.t("admin_pack_settings_none", lang)
+    import settings
+    if not settings.write_config(changes):
+        return i18n.t("admin_pack_settings_failed", lang)
+    try:
+        import config
+        for k, v in changes.items():
+            setattr(config, k, v)
+    except ImportError:
+        pass
+    return i18n.t("admin_pack_settings_saved", lang)
+
+
+def _panel_title(name):
+    t = (getattr(_plugins.get(name, {}).get("module"), "ABOUT", None) or {})
+    t = t.get("title") if isinstance(t, dict) else None
+    return t if isinstance(t, str) and t else name
+
+
+def admin_panels(lang, pw):
+    """[(plugin, title, html)] for /admin: active plugins' own sections,
+    and a section for a pack's settings (beta.117), in its own section when
+    it has one."""
+    out = []
+    import billboard
+    for name in sorted(set(_panels) | set(n for n in _plugins if pack_settings(n))):
         if not _active(name):
             continue
-        title, render, _ = _panels[name]
-        import billboard
         hidden = ("<input type='hidden' name='admin_pass' value='" + billboard._esc(pw) + "'>"
                   "<input type='hidden' name='plugin' value='" + billboard._esc(name) + "'>")
-        ok, html = _call(name, "admin panel", render, lang, hidden)
-        if ok and html:
-            out.append((name, _text(title, lang), html))
+        html, title = "", _panel_title(name)
+        if name in _panels:
+            t, render, _ = _panels[name]
+            title = _text(t, lang)
+            ok, own = _call(name, "admin panel", render, lang, hidden)
+            html = own if ok and own else ""
+        html += _settings_form(name, lang, hidden)
+        if html:
+            out.append((name, title, html))
     return out
 
 
 def admin_panel_post(name, fields, lang):
     """A logged-in admin's form from a plugin's /admin section."""
+    if not _active(name):
+        return None
+    if fields.get("_settings"):
+        return _settings_post(name, fields, lang)
     p = _panels.get(name)
-    if p is None or not _active(name):
+    if p is None:
         return None
     ok, msg = _call(name, "admin panel post", p[2], fields, lang)
     return msg if ok else None
