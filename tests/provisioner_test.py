@@ -1203,6 +1203,17 @@ for chip, want in (("esp32", "/dev/cu.usbserial-1120"), ("esp32s3", None), (None
 check('... only the S3 behind a bridge asks before going on', len(asked) == 1, asked)
 check('a CH340 is a WROVER or a Heltec', "WROVER" in P.KNOWN_BOARDS[("1a86", "7523")]
       and "Heltec" in P.KNOWN_BOARDS[("1a86", "7523")])
+# --packs on a board: the port alone, nothing asked about the board, no chip
+# read (1.0.0-beta.118: it got (port, type) and crashed in mpremote)
+P.detect_chip = lambda port: (_ for _ in ()).throw(AssertionError("asked the chip"))
+_pc = P.pc_default_folder
+P.pc_default_folder = lambda: Path(tempfile.mkdtemp())
+answers("1", "1")
+with contextlib.redirect_stdout(io.StringIO()) as said:
+    got = P.ask_stump_target()
+P.pc_default_folder = _pc
+check("--packs, a board on USB: its port alone, no board-kind question",
+      got == "/dev/cu.usbserial-1120" and "What kind of board" not in said.getvalue(), (got, said.getvalue()[-300:]))
 P.scan_boards, P.detect_chip, P.ask_yes_no = _sv
 # One image found nearby: Enter takes it (beta.56: Enter skipped it)
 _rd = Path(tempfile.mkdtemp())

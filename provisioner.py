@@ -380,7 +380,7 @@ EXPECTED_FILE_HASHES = {
     "docs/PC.md": "9b6633864f58ee33",
     "docs/PI.md": "9e9711862e13f9d7",
     "docs/PLUGINS.md": "88f77623ac80d92c",
-    "example_node.py": "55a3443592f373fb",
+    "example_node.py": "03073503542bcf5f",
     "features.py": "81e8af361c64a911",
     "fserv.py": "3fec6839152db4b3",
     "fservbot/plugin.json": "12b3c544160411e3",
@@ -1949,7 +1949,9 @@ def ask_stump_target(question="Which Stump's packs?"):
     if c.startswith("This computer"):
         return str(pc)
     if c.startswith("A board"):
-        return choose_board()
+        # The port alone: choose_board() with no role gave (port, type),
+        # and --packs crashed on a board (1.0.0-beta.118).
+        return choose_board("any")
     return ask("Its folder", str(pc))
 
 
@@ -4018,7 +4020,9 @@ def scan_boards():
 
 def choose_board(role=None):
     """Picks the board's port. With the role already known (the start
-    menu), returns the port alone; without, (port, board_type)."""
+    menu), returns the port alone; without, (port, board_type). Role
+    "any" (--packs): the port alone, nothing asked about the board, since
+    nothing gets flashed (1.0.0-beta.118)."""
     ports = scan_boards()
     if not ports:
         manual = ask("No boards auto-detected. Enter a serial port path manually (blank to abort)")
@@ -4047,6 +4051,8 @@ def choose_board(role=None):
     else:
         print(f"\n  Couldn't identify this board from USB alone ({chosen['description']}).")
 
+    if role == "any":
+        return chosen_device
     if role:
         # Behind a USB-serial bridge there's a Heltec V3 (an ESP32-S3) or a
         # WROVER Stump board (an original ESP32): the USB ids can't tell,
