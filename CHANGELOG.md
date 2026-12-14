@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.118
+**`--packs` on a board no longer crashes** (`provisioner.ask_stump_target`; Rodrigo's bench, 14 Dec). Choosing "A board on USB" called the board picker with no role, which answers (port, board kind) after asking the kind; `--packs` then handed that pair to mpremote, which crashed with "expected str … not tuple". Since beta.75. The picker now has a role "any": the port alone, no board-kind question and no chip read, since nothing is flashed. `--packs PORT` was never affected.
+
+Tests: `provisioner_test` (--packs, a board on USB: its port alone, nothing asked about the board).
+
 ## 1.0.0-beta.117
 **A pack's settings in its own section of `/admin`** (`plugins.pack_settings`, `admin_panels`; Rodrigo, 13 Dec: "we do not remove provisioner's input, we offer to skip it and let /admin do it if that is desired"). The questions a pack asks at install are kept in its install record and shown in its section of `/admin` as a form; saving writes `config.py` with the firmware's own writer, and they apply after a restart. Only the pack's own keys (its name's prefix), never the Stump's own, checked again by the firmware.
 - **The Provisioner still asks them,** and first offers "Set the packs' settings now? (n: later, in each pack's section of /admin)". **Arborist** has "Set them later, in its section of /admin". Skipped, nothing is written and the pack starts on its defaults (Bavard paused until Resume).
