@@ -11,7 +11,7 @@
 
 import time
 
-VERSION = "1.3"
+VERSION = "1.4"
 # Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
 # its name, what it does, its license and what it uses, how to use it.
 ABOUT = {
@@ -27,9 +27,9 @@ ABOUT = {
         "es": "MIT, de Project Stump.",
     },
     "use": {
-        "en": "In NomadNet or MeshChat, open the node with the Stump's name.",
-        "fr": "Dans NomadNet ou MeshChat, ouvrez le nœud au nom de la Bûche.",
-        "es": "En NomadNet o MeshChat, abra el nodo con el nombre del Tronco.",
+        "en": "After install, set the RRC hub and minutes between announces in its section of /admin. In NomadNet or MeshChat, open the node with the Stump's name.",
+        "fr": "Après l'installation, réglez le hub RRC et les minutes entre annonces dans sa section de /admin. Dans NomadNet ou MeshChat, ouvrez le nœud au nom de la Bûche.",
+        "es": "Tras instalarlo, ajuste el hub RRC y los minutos entre anuncios en su sección de /admin. En NomadNet o MeshChat, abra el nodo con el nombre del Tronco.",
     },
 }
 STUMP_API = 3
@@ -51,7 +51,9 @@ def setup(stump):
     for name, fn in (("index", _index), ("rooms", _rooms), ("room", _room), ("say", _say),
                      ("board", _board), ("notice", _notice), ("files", _files)):
         d.handle("/page/" + name + ".mu", fn)
-    if stump.setting("HUB", True):
+    # On unless set off: True/False from config.py, or "on"/"off" from its
+    # section in /admin (1.0.0-beta.117).
+    if str(stump.setting("HUB", True)).lower() not in ("false", "off", "0", "no"):
         from . import hub
         h = stump.node("rrc", "hub")
         h.on_link(hub.on_link)

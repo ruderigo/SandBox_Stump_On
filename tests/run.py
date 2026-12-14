@@ -110,6 +110,7 @@ TESTS = [
     ("chain_time", "assert", []),
     ("gate", "assert", []),
     ("marcopolo_pack", "assert", MARCOPOLO),
+    ("pack_settings", "assert", MARCOPOLO),
     ("mods_room", "assert", []),
     ("default_lang", "assert", []),
     ("mods_more", "assert", []),

@@ -194,6 +194,20 @@ then English. A key you don't have falls back to the core's strings.
 Config keys start with your plugin's name in capitals: `TAVERN_SIDES`,
 `TAVERN_QUOTES_MAX`. Read them with `stump.setting("SIDES", 6)`.
 
+**Its section of `/admin`** (1.0.0-beta.117). The questions a plugin's
+`plugin.json` asks at install (`wizard.prompts` written to `config.py`)
+are kept in its install record (`.from_pack`, written by the Provisioner
+and Arborist) and shown in its own section of `/admin` as a form: a text
+box, a whole number, or a list for a `choice` with its `options`. Saving
+writes `config.py` with the firmware's own writer; the plugin reads them
+when it starts, so they apply after a restart. Only keys with the
+plugin's own prefix are shown or written, never the Stump's own
+(`CHAIN_`, `WIFI_`, `AUTH_`, …), at most 12. A plugin installed before
+beta.117 has no record of them, so no form until it is installed again.
+The Provisioner still asks them at install, and offers to leave them for
+`/admin` instead; Arborist has "Set them later, in its section of
+`/admin`". Your plugin's card ("How to use it") can point people there.
+
 ## Ground rules
 
 - **Errors stay local.** An exception in any callback is logged with

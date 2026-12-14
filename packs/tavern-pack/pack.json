@@ -1,6 +1,6 @@
 {
   "name": "tavern",
-  "version": "1.3",
+  "version": "1.4",
   "author": "Project Stump",
   "license": "MIT",
   "stump_api": 1,
@@ -37,6 +37,6 @@
   },
   "hashes": {},
   "plugin_hashes": {
-    "tavern": "436d119706662cd5"
+    "tavern": "ec31929ca3cc9fd1"
   }
 }

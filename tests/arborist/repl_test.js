@@ -434,14 +434,28 @@ with zipfile.ZipFile(out / "climb.zip", "w") as zf:
       check("installed: its pack recorded in its folder (version, Tools section, home files, theme)",
             rec.pack === "demo" && rec.version === "1.0" && rec.plugins.join() === "demo" && rec.tools.join() === "tools/demo"
             && rec.home.join() === "banner.txt" && rec.theme === "demo", JSON.stringify(rec));
+      check("... with its questions as its settings, for its section of /admin (1.0.0-beta.117)",
+            (rec.settings || []).map((q) => q.key).join() === "DEMO_ON,DEMO_ROOM,DEMO_EVERY"
+            && rec.settings.every((q) => q.type && "default" in q), JSON.stringify(rec.settings));
       let have = await R.listPacks(repl, ["fservbot", "stumpid"]);
       check("its packs read: the pack, with its record; nothing of the Stump's own", have.length === 1 && have[0].name === "demo"
             && have[0].record.version === "1.0" && have[0].plugins.join() === "demo", JSON.stringify(have));
       fs.mkdirSync(path.join(card, "plugins/demo"), { recursive: true });
       fs.writeFileSync(path.join(card, "plugins/demo/data.json"), "{}");
-      const bk = await R.readPackData(repl, have[0]);
-      check("its saved data read for a backup before it goes (1.0.0-beta.116): only plugins/demo, whole",
-            JSON.stringify(bk) === JSON.stringify({ "plugins/demo/data.json": "e30=" }), JSON.stringify(bk));
+      const big = new Uint8Array(60000);
+      for (let i = 0; i < big.length; i++) big[i] = (i * 7919 + 13) & 255;
+      fs.writeFileSync(path.join(card, "plugins/demo/big.bin"), big);
+      const ls = await R.listPackData(repl, have[0]);
+      check("its saved data listed with sizes, for the backup question (1.0.0-beta.117): only plugins/demo",
+            JSON.stringify(ls.map((f) => f.path + ":" + f.size).sort()) === JSON.stringify(["plugins/demo/big.bin:60000", "plugins/demo/data.json:2"]),
+            JSON.stringify(ls));
+      const prog = [];
+      const bk = await R.readPackData(repl, have[0], (d, t, p) => prog.push([d, t]), ls);
+      check("... read back whole, one file at a time in pieces (1.0.0-beta.117), with progress",
+            bk["plugins/demo/data.json"] === "e30=" && Buffer.from(bk["plugins/demo/big.bin"], "base64").equals(Buffer.from(big))
+            && Object.keys(bk).length === 2 && prog.length >= 4 && prog[prog.length - 1][0] === 60002 && prog[0][1] === 60002,
+            JSON.stringify(prog));
+      fs.unlinkSync(path.join(card, "plugins/demo/big.bin"));
       await R.removePack(repl, have[0], false);
       check("removed, what it keeps kept: the plugin gone; its data, Tools section, home file and theme stay",
             !fs.existsSync(path.join(root, "demo")) && fs.existsSync(path.join(card, "plugins/demo/data.json"))

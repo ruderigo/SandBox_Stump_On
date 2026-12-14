@@ -1,7 +1,7 @@
 {
   "plugin": "marcopolo",
   "title": "Marco Polo (a tester's call and answer between Stumps, timed)",
-  "version": "1.1",
+  "version": "1.2",
   "plugin_api": 2,
   "summary": "One Stump says marco in a shared room, every other Stump with the pack answers polo, and the caller times each round trip and counts the lost ones. /marco start [calls] [size 0-3] [gap s], /marco, /marco stop. The same on any firmware since 1.0.0-beta.53, to time a setup before and after an update. Nothing is on the air until a run is started.",
   "modifies_core_files": false,
@@ -17,8 +17,25 @@
     "note": "Nothing is stored: a run and its times are gone when the Stump restarts."
   },
   "wizard": {
-    "note": "Nothing to set. MARCOPOLO_ROOM (lora-mesh) and MARCOPOLO_NICK (Marco) in config.py change the room and the name.",
-    "prompts": []
+    "note": "Everything has a working default.",
+    "prompts": [
+      {
+        "key": "MARCOPOLO_NICK",
+        "prompt": "Name it speaks as",
+        "type": "string",
+        "default": "Marco",
+        "advanced": true,
+        "writes_to": "config.py"
+      },
+      {
+        "key": "MARCOPOLO_ROOM",
+        "prompt": "Room it calls in (shared with the other Stumps)",
+        "type": "string",
+        "default": "lora-mesh",
+        "advanced": true,
+        "writes_to": "config.py"
+      }
+    ]
   },
   "files": [
     "marcopolo/__init__.py",
@@ -28,7 +45,7 @@
   ],
   "hashes": {
     "marcopolo/__init__.py": "b7b8d446b78f0810",
-    "marcopolo/install.py": "75faf9ae11aafd56",
+    "marcopolo/install.py": "29bc07c6b1677df7",
     "marcopolo/strings.py": "0a2575e9fab8ea07"
   }
 }

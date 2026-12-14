@@ -15,7 +15,7 @@ try:
 except ImportError:
     import json
 
-VERSION = "1.3"
+VERSION = "1.4"
 # Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
 # its name, what it does, its license and what it uses, how to use it.
 ABOUT = {
@@ -31,9 +31,9 @@ ABOUT = {
         "es": "MIT, de Project Stump.",
     },
     "use": {
-        "en": "!roll 2d6, !8ball <question>, !slap <nick>, !seen <nick>, !quote, !vote <q> | yes | no.",
-        "fr": "!roll 2d6, !8ball <question>, !slap <pseudo>, !seen <pseudo>, !quote, !vote <q> | oui | non.",
-        "es": "!roll 2d6, !8ball <pregunta>, !slap <apodo>, !seen <apodo>, !quote, !vote <p> | sí | no.",
+        "en": "After install, set its name, flood guard and poll length in its section of /admin. !roll 2d6, !8ball <question>, !slap <nick>, !seen <nick>, !quote, !vote <q> | yes | no.",
+        "fr": "Après l'installation, réglez nom, anti-flood et durée des sondages dans sa section de /admin. !roll 2d6, !8ball <question>, !slap <pseudo>, !seen <pseudo>, !quote, !vote <q> | oui | non.",
+        "es": "Tras instalarlo, ajuste nombre, antiflood y duración de encuestas en su sección de /admin. !roll 2d6, !8ball <pregunta>, !slap <apodo>, !seen <apodo>, !quote, !vote <p> | sí | no.",
     },
 }
 STUMP_API = 1

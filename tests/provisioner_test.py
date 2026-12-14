@@ -875,7 +875,7 @@ for d in ("tavern", "meter"):
     (ps / "sd" / "plugins" / d).mkdir(parents=True, exist_ok=True); (ps / "sd" / "plugins" / d / "data.json").write_text("{}")
 said.clear()
 P.PACK_BACKUPS = Path(tempfile.mkdtemp(prefix="pack-backups-"))
-script("1", "u", "2", "r", "y", "y", "3", "r", "y", "n", "")
+script("1", "u", "2", "r", "y", "y", "y", "3", "r", "y", "n", "")
 with contextlib.redirect_stdout(io.StringIO()) as out:
     P.packs_screen(str(ps), packs=here)
 check('... update: the newer one, recorded', json.loads((ps / "simple" / P.PACK_MARK).read_text())["version"] == here[1]["spec"]["version"])
@@ -883,9 +883,11 @@ check('... remove, its data too (said yes): plugin, saved data and theme gone',
       not (ps / "tavern").exists() and not (ps / "sd" / "plugins" / "tavern").exists()
       and "tavern" not in json.loads((ps / "themes.json").read_text()), out.getvalue()[-500:])
 bk = list(P.PACK_BACKUPS.glob("tavern-*"))
-check('... its saved data backed up on this computer before it went (1.0.0-beta.116)',
+check('... asked to back up its saved data first, with how much (1.0.0-beta.117)',
+      any(q.startswith("Back up its saved data first (1 file, 2 bytes)") for q in said), said)
+check('... said yes: backed up on this computer before it went',
       len(bk) == 1 and (bk[0] / "plugins" / "tavern" / "data.json").read_text() == "{}"
-      and "backed up first: 1 file in" in out.getvalue(), (bk, out.getvalue()[-400:]))
+      and "Backed up: 1 file in" in out.getvalue(), (bk, out.getvalue()[-400:]))
 check('... none for the one whose data was kept', not list(P.PACK_BACKUPS.glob("meter-*")))
 check('a pack no longer offered (rnfs, its license): said so, and to remove it',
       "no longer offered (license): remove it" in P._row_text({"name": "rnfs", "pack": None, "here": "1.3", "state": "yours"})
@@ -1400,7 +1402,7 @@ _cmds = []
 def _bk(cmd, timeout=None):
     _cmds.append(cmd)
     if "exec" in cmd:
-        return True, "FILES:/sd/plugins/tavern/data.json|/sd/plugins/tavern/sub/x.txt|/sd/elsewhere.txt"
+        return True, "FILES:/sd/plugins/tavern/data.json*2|/sd/plugins/tavern/sub/x.txt*5|/sd/elsewhere.txt*1"
     if cmd[3:5] == ["fs", "cp"]:
         Path(cmd[-1]).write_text("from " + cmd[-2]); return True, ""
     return True, ""
@@ -1410,8 +1412,13 @@ P.run = _r
 check("a board's pack data backed up: its files under plugins/, nothing else",
       n == 2 and (dest / "plugins" / "tavern" / "data.json").read_text() == "from :/sd/plugins/tavern/data.json"
       and (dest / "plugins" / "tavern" / "sub" / "x.txt").is_file() and not (dest / "elsewhere.txt").exists(), (dest, n))
+P.run = _bk
+_files = P.board_pack_data_files("/dev/ttyUSB0", {"name": "tavern", "pack": None, "plugins": ["tavern"], "record": None, "state": "yours"})
+P.run = _r
+check("... its files listed with their sizes, for the question (only under plugins/)",
+      _files == [("plugins/tavern/data.json", 2), ("plugins/tavern/sub/x.txt", 5)], _files)
 def _fail(cmd, timeout=None):
-    return (True, "FILES:/sd/plugins/tavern/data.json") if "exec" in cmd else (False, "")
+    return (True, "FILES:/sd/plugins/tavern/data.json*2") if "exec" in cmd else (False, "")
 P.run = _fail
 try:
     P.board_backup_pack_data("/dev/ttyUSB0", {"name": "tavern", "pack": None, "plugins": ["tavern"], "record": None, "state": "yours"})

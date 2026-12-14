@@ -53,4 +53,4 @@ later (plugin API 2).
 | Setting (`config.py`) | Default | |
 |---|---|---|
 | `NOMADNET_ANNOUNCE_MIN` | 30 | Minutes between announces (5 or more) |
-| `NOMADNET_HUB` | True | Be an RRC hub too |
+| `NOMADNET_HUB` | on | Be an RRC hub too (on or off; also in its section of /admin) |
