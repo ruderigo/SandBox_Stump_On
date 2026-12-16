@@ -2177,6 +2177,16 @@ def _render_admin_interfaces_section(lang):
             facts.append("Mode: " + mode)
         if kind == "AutoInterface":
             facts.append("Peers: %d reachable" % len(getattr(i, "peers", None) or {}))
+        elif kind == "DoorInterface":
+            # Who is at the door, and how many of them are Stumps this one
+            # knocked on (discovery.knock_round, 1.0.0-beta.119).
+            at = getattr(i, "peers", None) or {}
+            try:
+                import discovery
+                stumps = len([k for k in discovery.knocked() if k["ip"] in at])
+            except Exception:
+                stumps = 0
+            facts.append("Peers: %d at the door, %d of them Stumps" % (len(at), stumps))
         facts.append("Traffic: \u2191" + _size(getattr(i, "txb", 0) or 0)
                      + " \u2193" + _size(getattr(i, "rxb", 0) or 0))
         rows += ("<p class='ifr'><b>" + ("\u25cf " if up else "\u25cb ") + label + "</b> "

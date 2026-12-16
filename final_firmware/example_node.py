@@ -35,7 +35,7 @@ except ImportError:
 STUMP_VERSION = "Beta A"
 # The exact release (a git tag "v" + this, built and signed by
 # .github/workflows/release.yml, which refuses a tag that doesn't match).
-STUMP_RELEASE = "1.0.0-beta.118"
+STUMP_RELEASE = "1.0.0-beta.119"
 
 # Node-type beacon: a second destination on this node's own identity,
 # aspect "stump.node", so clients can tell a Stump from a person without
@@ -738,6 +738,9 @@ def main():
             import discovery
             asyncio.create_task(discovery.loop())
             asyncio.create_task(discovery.watch_loop())
+            # Knocking on the doors of the other Stumps on this Wi-Fi, so two
+            # boards there meet with no chain (1.0.0-beta.119).
+            asyncio.create_task(discovery.knock_loop())
         except Exception as e:
             print("[discovery] not started:", e)
         asyncio.create_task(barkeep.run_barkeep_server())
