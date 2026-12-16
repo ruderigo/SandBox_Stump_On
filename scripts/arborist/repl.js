@@ -638,7 +638,7 @@
       if (+host.split(".")[3] < 2 || +host.split(".")[3] > 254) return no("The Heltec's address: its last number from 2 to 254 (.222 is a good one).");
       v.HELTEC = { enabled: true, host: host, port: 7633 };
     } else if (a.radio === "ap") {
-      v.HELTEC = { enabled: true, host: onAp, port: 7633 };
+      v.HELTEC = { enabled: true, host: (a.aphost || "").trim() || onAp, port: 7633 };
     } else {
       v.HELTEC = { enabled: false, host: a.hhost && isIp(a.hhost) ? a.hhost : onAp, port: 7633 };
     }
@@ -649,12 +649,12 @@
   function answersFrom(c) {
     var chain = !c.CHAIN_ENABLED ? "none" : c.CHAIN_PARENT_IP ? "lan" : c.CHAIN_UPLINK_SSID ? "member" : "first";
     var subnet = c.CHAIN_SUBNET || 4, h = c.HELTEC || {};
-    // On its hotspot: .200, or .2 as before 1.0.0-beta.58 (saved again as .200).
-    var radio = !h.enabled ? "none" : (h.host === "192.168." + subnet + "." + HELTEC_ON_HOTSPOT
-                                       || h.host === "192.168." + subnet + ".2") ? "ap" : "lan";
+    // On its hotspot: any address on 192.168.<number>.x, kept as it is
+    // (.200 is only the suggestion; a Stump from before 1.0.0-beta.58 has .2).
+    var radio = !h.enabled ? "none" : String(h.host || "").indexOf("192.168." + subnet + ".") === 0 ? "ap" : "lan";
     return {
       name: c.NODE_NAME || "", bot: c.BOT_NAME || "BarKeep", greeting: c.MESH_GREETING || "",
-      ssid: c.WIFI_SSID || "", radio: radio, hhost: radio === "lan" ? h.host : "", heltecHost: h.host || "",
+      ssid: c.WIFI_SSID || "", radio: radio, hhost: radio === "lan" ? h.host : "", aphost: radio === "ap" ? h.host : "",
       features: Array.isArray(c.FEATURES) ? c.FEATURES : FEATURES.slice(0, 3), theme: c.THEME || "paper",
       lang: LANGS.indexOf(c.DEFAULT_LANG) >= 0 ? c.DEFAULT_LANG : "fr",
       mode: c.AUTH_MODE || "open", hotspot: c.SSID_NAME || "", hotspotIp: !!c.SSID_INCLUDE_IP, chain: chain,
@@ -1063,8 +1063,8 @@
   }
 
   // A Heltec on the Stump's own Wi-Fi was set up (rnodeconf -w STATION)
-  // to join that Wi-Fi by its name, at 192.168.<number>.200. Changing the
-  // name (the address shown in it too) or the number leaves it behind: the
+  // to join that Wi-Fi by its name, at the address chosen. Changing the
+  // name (the address shown in it too), the number or the address leaves it behind: the
   // radio stops until the Heltec is set up again. What would change, said
   // before saving (1.0.0-beta.64).
   function heltecPairBreaks(before, a, defaultSsid) {
@@ -1072,14 +1072,14 @@
     var out = [], n0 = (before.hotspot || "").trim() || defaultSsid || "", n1 = (a.hotspot || "").trim() || defaultSsid || "";
     if (n0 !== n1) out.push("its Wi-Fi's name");
     if (!!before.hotspotIp !== !!a.hotspotIp) out.push("whether its address shows in the Wi-Fi's name");
-    // A Stump set up before 1.0.0-beta.58 has its Heltec at .2 on its
-    // Wi-Fi: read as "on this Stump's Wi-Fi", it's saved at .200, where
-    // that Heltec isn't (16 Dec 2026: the form showed .200, the Stump had .2).
-    var sub0 = String(before.subnet || 4), old = before.heltecHost === "192.168." + sub0 + ".2";
-    if (sub0 !== String(a.subnet || 4).trim())
-      out.push("its number (the Heltec stays at 192.168." + sub0 + (old ? ".2" : "." + HELTEC_ON_HOTSPOT) + ")");
-    else if (old)
-      out.push("its Heltec's address (192.168." + sub0 + ".2, from before 1.0.0-beta.58, is saved as 192.168." + sub0 + "." + HELTEC_ON_HOTSPOT + ")");
+    // The address is the one chosen, kept as it is (Rodrigo, 16 Dec 2026:
+    // "whatever IP we choose, it should be it"); a new one means the
+    // Heltec is set up again.
+    var sub0 = String(before.subnet || 4), sub1 = String(a.subnet || 4).trim();
+    var ip0 = (before.aphost || "").trim() || "192.168." + sub0 + "." + HELTEC_ON_HOTSPOT;
+    var ip1 = (a.aphost || "").trim() || "192.168." + sub1 + "." + HELTEC_ON_HOTSPOT;
+    if (sub0 !== sub1) out.push("its number");
+    if (ip0 !== ip1) out.push("its Heltec's address (" + ip0 + " to " + ip1 + ")");
     return out;
   }
 

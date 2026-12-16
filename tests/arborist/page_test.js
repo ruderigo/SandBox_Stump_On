@@ -205,8 +205,8 @@ async function run(name, root, simArgs, fill, keep, pageFile, chip) {
     await page.fill("#f-opw", "barkeep55"); await page.fill("#f-opw2", "barkeep55");
     await page.fill("#f-ssid", "Home \"Net\""); await page.fill("#f-wpass", "pa'ss1234");
     await page.check("input[name=f-radio][value=ap]");
-    check("a Heltec on its hotspot: at .200, past the addresses the hotspot hands out", /192\.168\.4\.200/.test(await page.textContent("#f-ap-addr")),
-          await page.textContent("#f-ap-addr"));
+    check("a Heltec on its hotspot: .200 offered, past the addresses the hotspot hands out", (await page.inputValue("#f-aphost")) === "192.168.4.200",
+          await page.inputValue("#f-aphost"));
     check("radio section shows when a Heltec is enabled", await page.isVisible("#f-radio-params")
           && (await page.inputValue("#f-freq")) === "868.8" && (await page.inputValue("#f-bw")) === "125000");
     await page.fill("#f-freq", "915"); await page.selectOption("#f-sf", "10");
