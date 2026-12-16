@@ -893,6 +893,13 @@ propagation node.
   chain (UDP 4242, with its secret).
 - **Finding a Stump:** every Stump answers `STUMP?` on UDP 4244 with its
   name, release and addresses, and `"door": 4243` when it has one.
+- **Stumps on the same Wi-Fi meet by themselves** (since 1.0.0-beta.119,
+  the wild Stump): once a minute, a Stump with a door that joined a Wi-Fi
+  asks `STUMP?` there and says hello at every door that answers; each
+  learns the other, and Reticulum carries the rest. Two boards on one
+  home Wi-Fi meet with no chain. Not on a Stump in a chain (its Stumps
+  already link over it); `DOOR_KNOCK = False` in `config.py` turns it off.
+  The door's row in *Interfaces* says how many at the door are Stumps.
 - **Seeing it:** `/admin` → *On the air* → *Interfaces* (since
   1.0.0-beta.89) lists each interface on two lines: a plain label with up
   or down, then the interface as this Stump's Reticulum names it.

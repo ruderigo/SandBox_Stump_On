@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-beta.119
+**Boards on the same Wi-Fi meet with no chain** (`discovery.knock_round`, `door.knock`; roadmap M1.2, the wild Stump; Rodrigo, 15-16 Dec: "the Stump is wild by default"). A board can't run Reticulum's local discovery (no IPv6 in the ESP32's MicroPython), so it has the door, but a door only answers: two boards on one home Wi-Fi each waited for the other and never met without a chain. Now, once a minute (first after 15 s), a Stump with a door that has joined a Wi-Fi asks `STUMP?` there and says hello at every door that answers: same network, same port, never itself. The other learns it from the hello, this door learns the other from its ACK (only a door that answers is kept), and Reticulum carries the rest.
+- **Not on a Stump in a chain:** its Stumps already link over the chain, and a second road beside it could route `#wifi-mesh` over the door, where `rrc_mesh` doesn't count a sibling (that's M1.3). `DOOR_KNOCK = False` in `config.py` turns it off.
+- `/admin` → *On the air* → *Interfaces*: the door's row says how many are at the door and how many of them are Stumps. The log says `[discovery] knocked on <name>'s door (<address>)` the first time.
+- Not covered: a computer Stump with local discovery on has no door, so a board doesn't knock on it (M1.5); `#wifi-mesh` between Stumps met this way (M1.3).
+
+Tests: `tests/mp/door_knock.py` (the knock and its ACK, who is knocked on and who isn't: itself, another network, no door, another port, a bad answer, the same Stump twice; not in a chain; `DOOR_KNOCK`). Bench: `docs/BENCH.md`, *Boards meeting on the same Wi-Fi*.
+
 ## 1.0.0-beta.118
 **`--packs` on a board no longer crashes** (`provisioner.ask_stump_target`; Rodrigo's bench, 14 Dec). Choosing "A board on USB" called the board picker with no role, which answers (port, board kind) after asking the kind; `--packs` then handed that pair to mpremote, which crashed with "expected str … not tuple". Since beta.75. The picker now has a role "any": the port alone, no board-kind question and no chip read, since nothing is flashed. `--packs PORT` was never affected.
 

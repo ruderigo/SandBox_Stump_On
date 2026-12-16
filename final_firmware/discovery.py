@@ -249,6 +249,154 @@ async def watch_loop():
             pass
 
 
+# ── Knocking on the doors on this Wi-Fi (1.0.0-beta.119) ────────────────
+#
+# A board can't run Reticulum's local discovery (AutoInterface needs IPv6,
+# MicroPython's ESP32 sockets are IPv4 only), so it opens the door
+# (urns/interfaces/door.py) instead. But a door only answers: two boards on
+# the same home Wi-Fi each waited for the other to knock, and never met
+# without a chain (roadmap M1.2, the wild Stump). So, once a minute, a
+# Stump with a door that has joined a Wi-Fi asks "who's a Stump here?" on
+# it and says hello at every door that answers. Each learns the other (the
+# hello one way, its ACK the other), and Reticulum carries the rest: the
+# Stumps relay for each other like any two nodes on one network.
+#
+# Not on a Stump in a chain: its Stumps already link over the chain, and a
+# second road beside it would let Reticulum route chain lines over the
+# door (rrc_mesh counts a sibling only on a chain interface). TribeNet will
+# take the chain's place. DOOR_KNOCK = False in config.py turns it off.
+
+KNOCK_EVERY_S = 60      # how often the Stumps on this Wi-Fi are asked for and knocked on
+KNOCK_FIRST_S = 15      # after the start: the Wi-Fi joined, the door open
+KNOCK_WAIT_S = 2.0      # how long the answers to one question are listened for
+_knocked = {}           # ip -> {"name", "lxmf", "at"}: Stumps whose doors were knocked on
+
+
+def _door():
+    """This Stump's door while it is up, or None."""
+    try:
+        from urns.transport import Transport
+        for i in Transport.interfaces:
+            if i.__class__.__name__ == "DoorInterface" and getattr(i, "online", False):
+                return i
+    except Exception:
+        pass
+    return None
+
+
+def lan_ip():
+    """This Stump's address on the Wi-Fi it joined (a home or office
+    Wi-Fi, not its own hotspot), or None when it joined none."""
+    try:
+        import stump_host
+    except ImportError:
+        stump_host = None
+    if stump_host is not None:
+        return _route_ip()
+    try:
+        import network
+        w = network.WLAN(network.STA_IF)
+        if w.active() and w.isconnected():
+            ip = w.ifconfig()[0]
+            return ip if ip and ip != "0.0.0.0" else None
+    except Exception:
+        pass
+    return None
+
+
+def knock_wanted():
+    """Knock only on a Stump that is in no chain, unless turned off."""
+    try:
+        import config
+        if not getattr(config, "DOOR_KNOCK", True):
+            return False
+    except ImportError:
+        pass
+    try:
+        import chain
+        return chain.settings() is None
+    except Exception:
+        return True
+
+
+def knocked():
+    """[{"ip", "name", "lxmf", "heard_s"}], newest first: the Stumps whose
+    doors this Stump knocked on (each answered "STUMP?" with a door)."""
+    now = steady.s()
+    return [{"ip": ip, "name": v["name"], "lxmf": v["lxmf"], "heard_s": int(now - v["at"])}
+            for ip, v in sorted(_knocked.items(), key=lambda kv: -kv[1]["at"])]
+
+
+async def knock_round(door, me, sock=None, wait_s=KNOCK_WAIT_S):
+    """Asks "who's a Stump here?" on the network of `me` (this Stump's
+    address on the Wi-Fi it joined) and knocks on the door of every Stump
+    that answers with one on the same port: never itself, never another
+    network. The addresses knocked on."""
+    import uasyncio as asyncio
+    import socket
+    own = None
+    if sock is None:
+        sock = own = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        except Exception:
+            pass
+        sock.setblocking(False)
+    out = []
+    try:
+        prefix = me.rsplit(".", 1)[0]
+        for dest in ("255.255.255.255", prefix + ".255"):
+            try:
+                sock.sendto(QUERY, socket.getaddrinfo(dest, PORT)[0][-1])
+            except Exception:
+                pass
+        mine = addresses() + [me]
+        t0 = steady.ms()
+        while steady.ms() - t0 < wait_s * 1000:
+            try:
+                data, addr = sock.recvfrom(1024)
+            except OSError:
+                await asyncio.sleep(0.1)
+                continue
+            ip = _ip_of(addr)
+            if not ip or ip in out or ip in mine or not _same_net(ip, me):
+                continue
+            try:
+                c = json.loads(bytes(data))
+            except Exception:
+                continue
+            if not isinstance(c, dict) or c.get("stump") != 1 or c.get("door") != door.listen_port:
+                continue
+            if door.knock(ip):
+                out.append(ip)
+                if ip not in _knocked:
+                    print("[discovery] knocked on %s's door (%s)" % (c.get("name") or "a Stump", ip))
+                _knocked[ip] = {"name": str(c.get("name") or "")[:32],
+                                "lxmf": str(c.get("lxmf") or "")[:32], "at": steady.s()}
+    finally:
+        if own is not None:
+            try:
+                own.close()
+            except Exception:
+                pass
+    return out
+
+
+async def knock_loop():
+    """Knocks on the doors on this Wi-Fi for as long as the Stump runs."""
+    import uasyncio as asyncio
+    await asyncio.sleep(KNOCK_FIRST_S)
+    while True:
+        try:
+            door = _door()
+            me = lan_ip()
+            if door is not None and me and knock_wanted():
+                await knock_round(door, me)
+        except Exception as e:
+            print("[discovery] knock:", e)
+        await asyncio.sleep(KNOCK_EVERY_S)
+
+
 def caps():
     """What this Stump is and has, for the others (the beacon's sixth item,
     kept short: it goes over LoRa too): {"p": chain protocol, "r": release,

@@ -349,4 +349,6 @@ found. A board can't (its MicroPython has no IPv6): it has the door
 instead, Reticulum over UDP 4243 (since 1.0.0-beta.90). A computer Stump
 with this switched off gets the door too. Both relay between the apps on
 the network and the Stump's radio, so a message sent over LoRa reaches
-them at once. `/admin` → *On the air* → *Interfaces* shows which.
+them at once. Since 1.0.0-beta.119 a Stump with the door also knocks on
+the doors of the other Stumps on the same network, so boards there meet
+with no chain (`DOOR_KNOCK`). `/admin` → *On the air* → *Interfaces* shows which.

@@ -89,6 +89,22 @@ class DoorInterface(UDPInterface):
             return False           # a hello isn't a Reticulum packet
         return True
 
+    def knock(self, ip):
+        """Says hello at another Stump's door, on this door's port: a Stump
+        on the same Wi-Fi that discovery's knock found (1.0.0-beta.119). It
+        learns this Stump from the hello; this door learns it from its ACK
+        (accept), so only a door that answers is kept. Nothing is learned
+        here: an address that doesn't answer costs one datagram a round."""
+        if not self.online or not self._socket:
+            return False
+        try:
+            self._socket.sendto(HELLO, _resolve_addr(ip, self.listen_port))
+            self._socket.settimeout(0)
+            return True
+        except Exception as e:
+            log("Door knock on " + ip + " failed: " + str(e), LOG_DEBUG)
+            return False
+
     def process_outgoing(self, data):
         if not self.online or not self._socket or not self.peers:
             return False

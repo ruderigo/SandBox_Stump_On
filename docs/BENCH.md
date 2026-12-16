@@ -191,6 +191,15 @@ wrong (the replies are chat-room lines: `<nick> text`, `[DM] ...`).
       seconds (done on 29 Nov 2026); again after the handheld sat idle
       **15 minutes**; LaBuche off, the handheld's row goes within about
       two minutes, and comes back when LaBuche is on.
+- [ ] **Boards meeting on the same Wi-Fi, no chain** (beta.119, roadmap
+      M1.2): LaBuche and qwerty with `CHAIN_ENABLED = False`, both on Bob's
+      Glitch. Within about a minute of starting, each logs `[discovery]
+      knocked on <the other>'s door`, and `/admin` → *On the air* →
+      *Interfaces* → *Wi-Fi door* says "1 of them Stumps". Each Stump's
+      `/stumps.json` lists the other with a fresh `heard_s` once its beacon
+      has crossed (`/chain.json` says only `enabled: false` with no chain). Unplug one: the other carries on alone; plug it back:
+      they meet again within a minute. (`#wifi-mesh` between them is M1.3,
+      not this one.)
 - [ ] **Entering over LoRa, beta.90 against beta.91, timed**: the phone
       800 m away, enter `#lora-mesh` on a Stump on beta.90, then on one on
       beta.91. Note the seconds until the room shows and a first line goes
