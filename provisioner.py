@@ -380,7 +380,7 @@ EXPECTED_FILE_HASHES = {
     "docs/PC.md": "029c836197f9d4e7",
     "docs/PI.md": "9e9711862e13f9d7",
     "docs/PLUGINS.md": "88f77623ac80d92c",
-    "example_node.py": "5906a87a2c45e771",
+    "example_node.py": "43a3b75837f5bf8b",
     "features.py": "81e8af361c64a911",
     "fserv.py": "3fec6839152db4b3",
     "fservbot/plugin.json": "12b3c544160411e3",

@@ -139,6 +139,14 @@ async function scenario(name, extra, chunk) {
         R.heltecPairBreaks(B0, { radio: "ap", hotspot: "Café", hotspotIp: false, subnet: "4", ssid: "New home" }, "Stump").length === 0);
   const brk = R.heltecPairBreaks(B0, { radio: "ap", hotspot: "Café 2", hotspotIp: true, subnet: "9" }, "Stump");
   check("... its Wi-Fi's name, the address in it, its number changed: each said", brk.length === 3 && /192\.168\.4\.200/.test(brk[2]), JSON.stringify(brk));
+  const B2 = R.answersFrom({ SSID_NAME: "Café", CHAIN_SUBNET: 4, HELTEC: { enabled: true, host: "192.168.4.2" } });
+  const old2 = R.heltecPairBreaks(B2, { radio: "ap", hotspot: "Café", hotspotIp: false, subnet: "4" }, "Stump");
+  check("a Heltec at .2 from before beta.58, saved unchanged: said, it's saved at .200 (16 Dec)",
+        B2.radio === "ap" && B2.heltecHost === "192.168.4.2" && old2.length === 1 && /192\.168\.4\.2,.*192\.168\.4\.200/.test(old2[0]), JSON.stringify(old2));
+  const old3 = R.heltecPairBreaks(B2, { radio: "ap", hotspot: "Café", hotspotIp: false, subnet: "9" }, "Stump");
+  check("... and its number changed too: said once, where the Heltec stays (.2)", old3.length === 1 && /192\.168\.4\.2\)/.test(old3[0]), JSON.stringify(old3));
+  const B3 = R.answersFrom({ SSID_NAME: "Café", CHAIN_SUBNET: 4, HELTEC: { enabled: true, host: "192.168.4.200" } });
+  check("... a Heltec already at .200: no warning", R.heltecPairBreaks(B3, { radio: "ap", hotspot: "Café", hotspotIp: false, subnet: "4" }, "Stump").length === 0);
   check("... a Heltec on the router, or none: no warning (it doesn't join this Wi-Fi)",
         R.heltecPairBreaks({ radio: "lan", hotspot: "Café", subnet: 4 }, { radio: "lan", hotspot: "Other", subnet: "9" }, "Stump").length === 0
         && R.heltecPairBreaks({ radio: "none", hotspot: "Café", subnet: 4 }, { radio: "none", hotspot: "Other", subnet: "9" }, "Stump").length === 0);

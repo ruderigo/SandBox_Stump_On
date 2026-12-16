@@ -654,7 +654,7 @@
                                        || h.host === "192.168." + subnet + ".2") ? "ap" : "lan";
     return {
       name: c.NODE_NAME || "", bot: c.BOT_NAME || "BarKeep", greeting: c.MESH_GREETING || "",
-      ssid: c.WIFI_SSID || "", radio: radio, hhost: radio === "lan" ? h.host : "",
+      ssid: c.WIFI_SSID || "", radio: radio, hhost: radio === "lan" ? h.host : "", heltecHost: h.host || "",
       features: Array.isArray(c.FEATURES) ? c.FEATURES : FEATURES.slice(0, 3), theme: c.THEME || "paper",
       lang: LANGS.indexOf(c.DEFAULT_LANG) >= 0 ? c.DEFAULT_LANG : "fr",
       mode: c.AUTH_MODE || "open", hotspot: c.SSID_NAME || "", hotspotIp: !!c.SSID_INCLUDE_IP, chain: chain,
@@ -1072,7 +1072,14 @@
     var out = [], n0 = (before.hotspot || "").trim() || defaultSsid || "", n1 = (a.hotspot || "").trim() || defaultSsid || "";
     if (n0 !== n1) out.push("its Wi-Fi's name");
     if (!!before.hotspotIp !== !!a.hotspotIp) out.push("whether its address shows in the Wi-Fi's name");
-    if (String(before.subnet || 4) !== String(a.subnet || 4).trim()) out.push("its number (the Heltec stays at 192.168." + (before.subnet || 4) + ".200)");
+    // A Stump set up before 1.0.0-beta.58 has its Heltec at .2 on its
+    // Wi-Fi: read as "on this Stump's Wi-Fi", it's saved at .200, where
+    // that Heltec isn't (16 Dec 2026: the form showed .200, the Stump had .2).
+    var sub0 = String(before.subnet || 4), old = before.heltecHost === "192.168." + sub0 + ".2";
+    if (sub0 !== String(a.subnet || 4).trim())
+      out.push("its number (the Heltec stays at 192.168." + sub0 + (old ? ".2" : "." + HELTEC_ON_HOTSPOT) + ")");
+    else if (old)
+      out.push("its Heltec's address (192.168." + sub0 + ".2, from before 1.0.0-beta.58, is saved as 192.168." + sub0 + "." + HELTEC_ON_HOTSPOT + ")");
     return out;
   }
 
