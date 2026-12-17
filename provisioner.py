@@ -6419,6 +6419,7 @@ def push_config_to_board(port, board_type, profile):
             propagation_node=profile.get("propagation_node"),
             chain=profile.get("chain") or ({"enabled": False} if "chain" in profile else None),
             heltec_enabled=profile.get("heltec_enabled"),
+            heltec_wifi=_heltec_wifi(profile),
         )
     except Exception as e:
         print(f"FAILED to generate config.py: {e}")
@@ -6440,11 +6441,23 @@ def push_config_to_board(port, board_type, profile):
     return ok
 
 
+def _heltec_wifi(profile):
+    """The Heltec's Wi-Fi as chosen in the questions: "home" (the shared
+    Wi-Fi) or "stump" (the Stump's own); None with no Heltec on Wi-Fi."""
+    if not profile.get("heltec_enabled", True) or profile.get("pc_heltec") in ("usb", "ble", "none"):
+        return None
+    if profile.get("pc_heltec") == "wifi":
+        return "home"
+    if "heltec_on_hotspot" in profile:
+        return "stump" if profile["heltec_on_hotspot"] else "home"
+    return None
+
+
 def _generate_config_py(local_config_path, node_name, wifi_ssid, wifi_pass, heltec_host, heltec_port,
                          credits_enabled=None, credit_weights=None, bot_name=None,
                          mesh_greeting=None, plugin_config=None, ssid_include_ip=None,
                          ssid_name=_UNSET, theme=None, features=None, propagation_node=None,
-                         chain=None, heltec_enabled=None):
+                         chain=None, heltec_enabled=None, heltec_wifi=None):
     """
     Substitutes WIFI_SSID/WIFI_PASS/NODE_NAME and the Heltec Bridge
     interface's target_host/target_port into the existing config.py
@@ -6588,6 +6601,22 @@ def _generate_config_py(local_config_path, node_name, wifi_ssid, wifi_pass, helt
                       "CHAIN_CHANNEL", "CHAIN_SECRET", "CHAIN_PARENT_IP"):
                 if k in want:
                     out.append("%s = %r\n" % (k, want[k]))
+    if heltec_wifi in ("home", "stump"):
+        # The Heltec's connection as chosen (the shared Wi-Fi or the Stump's
+        # own), saved beside its address so Arborist reads it back instead
+        # of guessing it from the address (16 Dec 2026). The firmware
+        # doesn't read it.
+        rebuilt, put = [], False
+        for line in out:
+            if line.split("=", 1)[0].strip() == "HELTEC_WIFI" and "=" in line and not line.lstrip().startswith("#"):
+                rebuilt.append("HELTEC_WIFI = %r\n" % heltec_wifi)
+                put = True
+            else:
+                rebuilt.append(line)
+        out = rebuilt
+        if not put:
+            out.append("\n# ---- The Heltec's Wi-Fi as chosen: home (shared) or stump (its own) ----\n")
+            out.append("HELTEC_WIFI = %r\n" % heltec_wifi)
     if mesh_greeting is not None and not saw_greeting:
         out.append("\n# ---- Mesh auto-reply (added by the Provisioner) ----\n")
         out.append("MESH_GREETING = %r\n" % mesh_greeting)
@@ -8158,6 +8187,7 @@ def _pc_write_config(fw, folder, profile):
         propagation_node=profile.get("propagation_node"),
         chain=profile.get("chain") or {"enabled": False},
         heltec_enabled=profile.get("heltec_enabled"),
+        heltec_wifi=_heltec_wifi(profile),
     )
     (Path(folder) / "config.py").write_text(gen + _pc_config_block(profile), encoding="utf-8")
 
