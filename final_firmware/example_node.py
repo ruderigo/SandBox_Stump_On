@@ -35,7 +35,7 @@ except ImportError:
 STUMP_VERSION = "Beta A"
 # The exact release (a git tag "v" + this, built and signed by
 # .github/workflows/release.yml, which refuses a tag that doesn't match).
-STUMP_RELEASE = "1.0.0-beta.120"
+STUMP_RELEASE = "1.0.0-beta.121"
 
 # Node-type beacon: a second destination on this node's own identity,
 # aspect "stump.node", so clients can tell a Stump from a person without
@@ -358,8 +358,13 @@ def main():
             chain_sta_ip, chain_parent_ip = chain.connect_uplink(CHAIN)
         except Exception as e:
             print("[chain] uplink not joined (" + str(e) + "); will keep trying")
-    elif needs_wifi(CONFIG) or (CHAIN and CHAIN["lan"] and CHAIN["secret"] and WIFI_SSID):
-        # (the first Stump of a chain also takes chain links there: chain.py)
+    elif WIFI_SSID or needs_wifi(CONFIG):
+        # A home Wi-Fi filled in is joined, chain or not, Heltec or not: a
+        # Wi-Fi shared with other Stumps is one of the Stump's transports,
+        # often the most used (Rodrigo, 16 Dec 2026; 1.0.0-beta.121). Before,
+        # only a Heltec or a chain made it join, so a wild board never met
+        # the others there. (The first Stump of a chain also takes chain
+        # links there: chain.py.)
         # Degrade, don't die. An unreachable upstream network (router
         # down, wrong password, or simply no WiFi where this is
         # deployed) used to raise straight out of main(), which main.py
