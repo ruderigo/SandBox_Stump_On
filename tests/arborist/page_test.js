@@ -205,8 +205,8 @@ async function run(name, root, simArgs, fill, keep, pageFile, chip) {
     await page.fill("#f-opw", "barkeep55"); await page.fill("#f-opw2", "barkeep55");
     await page.fill("#f-ssid", "Home \"Net\""); await page.fill("#f-wpass", "pa'ss1234");
     await page.check("input[name=f-radio][value=ap]");
-    check("a Heltec on its hotspot: at .200, past the addresses the hotspot hands out", /192\.168\.4\.200/.test(await page.textContent("#f-ap-addr")),
-          await page.textContent("#f-ap-addr"));
+    check("a Heltec on its hotspot: .200 offered, past the addresses the hotspot hands out", (await page.inputValue("#f-aphost")) === "192.168.4.200",
+          await page.inputValue("#f-aphost"));
     check("radio section shows when a Heltec is enabled", await page.isVisible("#f-radio-params")
           && (await page.inputValue("#f-freq")) === "868.8" && (await page.inputValue("#f-bw")) === "125000");
     await page.fill("#f-freq", "915"); await page.selectOption("#f-sf", "10");
@@ -307,8 +307,9 @@ async function run(name, root, simArgs, fill, keep, pageFile, chip) {
     fs.writeFileSync(path.join(root, "lora_boards.py"), "LORA_BOARDS = {}\n");
     const out = execFileSync(MP, ["-c", "import config as c\nb=[i for i in c.CONFIG['interfaces'] if i['name']=='Heltec Bridge'][0]\n" +
       "print(repr((c.NODE_NAME, c.AUTH_ADMIN_PASSWORD, c.FSERVBOT_OP_PASSWORD, c.WIFI_PASS, c.CHAIN_ENABLED, c.CHAIN_UPLINK_SSID, c.CHAIN_SUBNET, b['target_host'])))"], { cwd: root }).toString().trim();
-    check("... as MicroPython reads them: name + chain changed, admin + Wi-Fi kept, BarKeep password changed on its own",
-          out === "('Le Coin', 's3cret!', 'newbar42', \"pa'ss1234\", True, 'First-Stump', 6, '192.168.6.200')", out);
+    // The Heltec's address as it was typed: changing the number doesn't move it (16 Dec, no hidden rules).
+    check("... as MicroPython reads them: name + chain changed, admin + Wi-Fi kept, BarKeep password changed on its own, the Heltec's address as it was",
+          out === "('Le Coin', 's3cret!', 'newbar42', \"pa'ss1234\", True, 'First-Stump', 6, '192.168.4.200')", out);
     fs.appendFileSync(cfgPath, "\n# changed by someone else\n");
     await page.fill("#f-name", "Other");
     await page.click("#set-save");

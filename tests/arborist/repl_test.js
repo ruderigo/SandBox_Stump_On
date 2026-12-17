@@ -138,7 +138,32 @@ async function scenario(name, extra, chunk) {
   check("a Heltec on its Wi-Fi, nothing that pairs it changed: no warning",
         R.heltecPairBreaks(B0, { radio: "ap", hotspot: "Café", hotspotIp: false, subnet: "4", ssid: "New home" }, "Stump").length === 0);
   const brk = R.heltecPairBreaks(B0, { radio: "ap", hotspot: "Café 2", hotspotIp: true, subnet: "9" }, "Stump");
-  check("... its Wi-Fi's name, the address in it, its number changed: each said", brk.length === 3 && /192\.168\.4\.200/.test(brk[2]), JSON.stringify(brk));
+  check("... its Wi-Fi's name, the address in it, its number changed: each said, the Heltec's address too", brk.length === 4 && brk[2] === "its number"
+        && /192\.168\.4\.200 to 192\.168\.9\.200/.test(brk[3]), JSON.stringify(brk));
+  // Rodrigo, 16 Dec: "whatever IP we choose, it should be it"; "arborist doesn't guess, we choose".
+  const B1 = R.answersFrom({ SSID_NAME: "Café", CHAIN_SUBNET: 4, HELTEC_WIFI: "home", HELTEC: { enabled: true, host: "192.168.4.2" } });
+  check("LaBuche's case: on the shared Wi-Fi at 192.168.4.2, saved as such: read back on the shared Wi-Fi, at .4.2 (not the Stump's own)",
+        B1.radio === "lan" && B1.hhost === "192.168.4.2", JSON.stringify(B1));
+  r = S({ radio: "lan", hhost: "192.168.4.2", ssid: "Bob's Glitch" });
+  check("... saved: the address as typed, and the choice beside it", !r.error && r.values.HELTEC.host === "192.168.4.2" && r.values.HELTEC_WIFI === "home",
+        JSON.stringify(r.error || r.values));
+  const B2 = R.answersFrom({ SSID_NAME: "Café", CHAIN_SUBNET: 4, HELTEC_WIFI: "stump", HELTEC: { enabled: true, host: "192.168.4.2" } });
+  check("on the Stump's own Wi-Fi at .2: read back there, at .2", B2.radio === "ap" && B2.aphost === "192.168.4.2", JSON.stringify(B2));
+  r = S({ radio: "ap", aphost: B2.aphost });
+  check("... saved unchanged: still .2, the choice beside it, no warning", !r.error && r.values.HELTEC.host === "192.168.4.2" && r.values.HELTEC_WIFI === "stump"
+        && R.heltecPairBreaks(B2, { radio: "ap", hotspot: "Café", hotspotIp: false, subnet: "4", aphost: "192.168.4.2" }, "Stump").length === 0,
+        JSON.stringify(r.error || r.values.HELTEC));
+  const mv = R.heltecPairBreaks(B2, { radio: "ap", hotspot: "Café", hotspotIp: false, subnet: "4", aphost: "192.168.4.200" }, "Stump");
+  check("... changed to .200: saved at .200, and said (the Heltec is set up again)", S({ radio: "ap", aphost: "192.168.4.200" }).values.HELTEC.host === "192.168.4.200"
+        && mv.length === 1 && /192\.168\.4\.2 to 192\.168\.4\.200/.test(mv[0]), JSON.stringify(mv));
+  check("... any address kept as typed (.57); blank: .200", S({ radio: "ap", aphost: "192.168.4.57" }).values.HELTEC.host === "192.168.4.57"
+        && S({ radio: "ap", aphost: "" }).values.HELTEC.host === "192.168.4.200");
+  const B0n = R.answersFrom({ SSID_NAME: "Café", CHAIN_SUBNET: 4, HELTEC: { enabled: true, host: "192.168.4.2" } });
+  check("a Stump saved before the choice was: nothing chosen, the address in both fields", B0n.radio === "" && B0n.hhost === "192.168.4.2"
+        && B0n.aphost === "192.168.4.2" && B0n.heltecKeep.host === "192.168.4.2", JSON.stringify(B0n));
+  r = S({ radio: "", heltecKeep: B0n.heltecKeep });
+  check("... saved without choosing: the Heltec left exactly as it was, no choice written", !r.error && r.values.HELTEC.enabled === true
+        && r.values.HELTEC.host === "192.168.4.2" && !("HELTEC_WIFI" in r.values), JSON.stringify(r.error || r.values.HELTEC));
   check("... a Heltec on the router, or none: no warning (it doesn't join this Wi-Fi)",
         R.heltecPairBreaks({ radio: "lan", hotspot: "Café", subnet: 4 }, { radio: "lan", hotspot: "Other", subnet: "9" }, "Stump").length === 0
         && R.heltecPairBreaks({ radio: "none", hotspot: "Café", subnet: 4 }, { radio: "none", hotspot: "Other", subnet: "9" }, "Stump").length === 0);
@@ -196,7 +221,7 @@ async function scenario(name, extra, chunk) {
         JSON.stringify(lanBad.map(([o]) => [o, S(o)])));
   check("answers from a router member's config.py: read back as one", R.answersFrom({ CHAIN_ENABLED: true, CHAIN_PARENT_IP: "192.168.0.173",
         CHAIN_UPLINK_SSID: "Home", CHAIN_SUBNET: 8, HELTEC: { enabled: true, host: "192.168.8.2" } }).chain === "lan"
-        && R.answersFrom({ CHAIN_ENABLED: true, CHAIN_UPLINK_SSID: "X", CHAIN_SUBNET: 8, HELTEC: { enabled: true, host: "192.168.8.2" } }).radio === "ap");
+        && R.answersFrom({ CHAIN_ENABLED: true, CHAIN_UPLINK_SSID: "X", CHAIN_SUBNET: 8, HELTEC_WIFI: "stump", HELTEC: { enabled: true, host: "192.168.8.2" } }).radio === "ap");
   r = S({ chain: "first", channel: "6", secret: "" });
   check("settings: the first Stump, no secret: allowed, with a warning", !r.error && r.values.CHAIN_SUBNET === 4 && r.values.CHAIN_CHANNEL === 6
         && r.warn.some((w) => /secret/.test(w)), JSON.stringify(r));

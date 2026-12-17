@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0-beta.120
+**No hidden rules for the Heltec's IP** (Arborist: `repl.answersFrom`, `settingsFrom`, `heltecPairBreaks`; the page's Settings and *Set up a Heltec V3*; the Provisioner's `config.py`; Rodrigo's bench, 16 Dec: "whatever IP we choose, it should be it", "arborist doesn't guess, we choose").
+- **The connection is saved as chosen.** Settings saves the choice (`HELTEC_WIFI = "home"` for the shared Wi-Fi, `"stump"` for the Stump's own) beside the Heltec's address, and reads both back as saved. Before, Arborist guessed the choice from the address: LaBuche's Heltec on the shared Wi-Fi at `192.168.4.2` showed as "It joins this Stump's Wi-Fi".
+- **A Stump saved before this** (by either tool) has no choice stored: nothing is selected, a note says so, and saving without choosing leaves the Heltec exactly as it was.
+- **The address is kept as typed,** on either Wi-Fi. "It joins this Stump's Wi-Fi" has an address field like "on the home Wi-Fi" (a new Stump gets `.200` filled in, to edit). Before, it was always saved at `.200`, and changing the Stump's number moved it. Changing the address or the number is said before saving, since the Heltec is then set up again.
+- ***Set up a Heltec V3* → *A Stump's own Wi-Fi*** has the Heltec's address field too, filled in from the Stump read last. Before, it always wrote `.200` to the Heltec.
+- **The Provisioner saves the choice too** (`_heltec_wifi`, `_generate_config_py`): "The router" or "This CAM's own hotspot" (and a computer's Heltec over Wi-Fi: the shared one) goes into `config.py` as `HELTEC_WIFI`, beside the address it asks for, so Arborist reads it back. No Heltec, or one on USB or Bluetooth: none written.
+- Checked for the rest: the Provisioner asks for the address every time (its suggestion can be changed), and the firmware uses `target_host` as written.
+
+Tests: `tests/arborist/repl_test.js` (LaBuche's case read back and saved; .2 kept; changed to .200 said; any address kept as typed; a Stump saved before the choice: nothing chosen, left as it was); `tests/arborist/page_test.js` (the address field; the Heltec's address unchanged when the number changes); `tests/provisioner_test.py` (`HELTEC_WIFI` written as chosen, replaced in place).
+
 ## 1.0.0-beta.119
 **Boards on the same Wi-Fi meet with no chain** (`discovery.knock_round`, `door.knock`; roadmap M1.2, the wild Stump; Rodrigo, 15-16 Dec: "the Stump is wild by default"). A board can't run Reticulum's local discovery (no IPv6 in the ESP32's MicroPython), so it has the door, but a door only answers: two boards on one home Wi-Fi each waited for the other and never met without a chain. Now, once a minute (first after 15 s), a Stump with a door that has joined a Wi-Fi asks `STUMP?` there and says hello at every door that answers: same network, same port, never itself. The other learns it from the hello, this door learns the other from its ACK (only a door that answers is kept), and Reticulum carries the rest.
 - **Not on a Stump in a chain:** its Stumps already link over the chain, and a second road beside it could route `#wifi-mesh` over the door, where `rrc_mesh` doesn't count a sibling (that's M1.3). `DOOR_KNOCK = False` in `config.py` turns it off.

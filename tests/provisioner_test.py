@@ -1317,6 +1317,26 @@ ns = {}
 exec(compile(txt, "config.py", "exec"), ns)
 check('chain over the home Wi-Fi: CHAIN_PARENT_IP written', ns.get("CHAIN_PARENT_IP") == "192.168.0.173"
       and ns.get("CHAIN_UPLINK_SSID") == "Bob's Glitch" and ns.get("CHAIN_SUBNET") == 6, {k: ns.get(k) for k in ("CHAIN_PARENT_IP", "CHAIN_UPLINK_SSID")})
+# The Heltec's connection as chosen, saved beside its address (16 Dec: no hidden rules for its IP)
+check('the Heltec on the shared Wi-Fi, on the Stump\'s own, on the computer\'s network; none for USB or no Heltec',
+      P._heltec_wifi({"heltec_enabled": True, "heltec_on_hotspot": False}) == "home"
+      and P._heltec_wifi({"heltec_enabled": True, "heltec_on_hotspot": True}) == "stump"
+      and P._heltec_wifi({"heltec_enabled": True, "pc_heltec": "wifi"}) == "home"
+      and P._heltec_wifi({"heltec_enabled": True, "pc_heltec": "usb"}) is None
+      and P._heltec_wifi({"heltec_enabled": False, "heltec_on_hotspot": False}) is None)
+for _hw, _host in (("home", "192.168.4.2"), ("stump", "192.168.6.2")):
+    _cp.write_text(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.py"), encoding="utf-8").read(), encoding="utf-8")
+    _t = P._generate_config_py(_cp, "LaBucheD", "Bob's Glitch", "pw", _host, 7633, heltec_wifi=_hw)
+    _t = _t if isinstance(_t, str) else _cp.read_text(encoding="utf-8")
+    _ns = {}
+    exec(compile(_t, "config.py", "exec"), _ns)
+    _b = [i for i in _ns["CONFIG"]["interfaces"] if i.get("name") == "Heltec Bridge"][0]
+    check('config.py: HELTEC_WIFI = %r beside the address as typed (%s)' % (_hw, _host),
+          _ns.get("HELTEC_WIFI") == _hw and _b["target_host"] == _host and _t.count("HELTEC_WIFI =") == 1, (_ns.get("HELTEC_WIFI"), _b.get("target_host")))
+    _cp.write_text(_t, encoding="utf-8")
+    _t2 = P._generate_config_py(_cp, "LaBucheD", "Bob's Glitch", "pw", _host, 7633, heltec_wifi="home" if _hw == "stump" else "stump")
+    _t2 = _t2 if isinstance(_t2, str) else _cp.read_text(encoding="utf-8")
+    check('... run again with the other choice: replaced in place, once', _t2.count("HELTEC_WIFI =") == 1 and ("'home'" in _t2) == (_hw == "stump"))
 check('summary: a chain member\'s address named for the Stump above\'s Wi-Fi',
       P._sta_note({"sta": "192.168.4.3", "ssid": "LaBuche-Stump.web.app"}) == ("Via the chain", "http://192.168.4.3/ on LaBuche-Stump.web.app")
       and P._sta_note({"sta": "192.168.0.179", "ssid": "Bob's Glitch"})[0] == "On the Wi-Fi")
