@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-beta.121
+**A board joins the home Wi-Fi whenever one is filled in** (`example_node.main`; Rodrigo's bench, 16 Dec: "a stump shared over a wifi is part of the transports and often the most used one"). A board joined `WIFI_SSID` only when its Heltec was on Wi-Fi or it was in a chain (`needs_wifi`). So qwerty, with the chain off and no Heltec, stayed on its own hotspot and never reached Bob's Glitch, and beta.119's knock (boards meeting on the same Wi-Fi with no chain, M1.2) had no Wi-Fi to knock on. Now a home Wi-Fi filled in is joined at every start; unreachable, the Stump carries on with its own Wi-Fi, as before. Blank: its own Wi-Fi only, as before. A chain member through a hotspot still joins the Stump before it instead.
+- Arborist's hint under *Home Wi-Fi* says so; `docs/REFERENCE.md` too.
+
 ## 1.0.0-beta.120
 **No hidden rules for the Heltec's IP** (Arborist: `repl.answersFrom`, `settingsFrom`, `heltecPairBreaks`; the page's Settings and *Set up a Heltec V3*; the Provisioner's `config.py`; Rodrigo's bench, 16 Dec: "whatever IP we choose, it should be it", "arborist doesn't guess, we choose").
 - **The connection is saved as chosen.** Settings saves the choice (`HELTEC_WIFI = "home"` for the shared Wi-Fi, `"stump"` for the Stump's own) beside the Heltec's address, and reads both back as saved. Before, Arborist guessed the choice from the address: LaBuche's Heltec on the shared Wi-Fi at `192.168.4.2` showed as "It joins this Stump's Wi-Fi".

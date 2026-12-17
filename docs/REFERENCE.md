@@ -1014,9 +1014,10 @@ NODE_NAME = "ESP32s3"               # mesh identity display name
 ```
 
 `WIFI_SSID`/`WIFI_PASS` join an **external, upstream router** — a
-separate, optional connection from the CAM's own hotspot below, mainly
-for the Heltec Bridge role's own need to reach the LAN (`needs_wifi()`
-in `example_node.py` gates whether this runs at all). The address that
+separate, optional connection from the CAM's own hotspot below. Filled
+in, it is joined at every start, chain or not, Heltec or not (since
+1.0.0-beta.121): Stumps sharing that Wi-Fi meet there, and the Heltec
+Bridge and a chain over the home Wi-Fi use it. Blank: the hotspot only. The address that
 connection gets — from that router's own DHCP, something like
 `192.168.0.x` — is exactly as reachable as any other device on that
 same router's network, and no further: only from devices also joined
