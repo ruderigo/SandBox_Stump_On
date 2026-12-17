@@ -35,7 +35,7 @@ except ImportError:
 STUMP_VERSION = "Beta A"
 # The exact release (a git tag "v" + this, built and signed by
 # .github/workflows/release.yml, which refuses a tag that doesn't match).
-STUMP_RELEASE = "1.0.0-beta.123"
+STUMP_RELEASE = "1.0.0-beta.124"
 
 # Node-type beacon: a second destination on this node's own identity,
 # aspect "stump.node", so clients can tell a Stump from a person without
@@ -525,6 +525,20 @@ def main():
             rns.config["enable_transport"] = True
     except Exception as e:
         print("[door] not added:", e)
+    # A computer with local discovery has no door; its road to the boards
+    # on its Wi-Fi, which can't do AutoInterface: it knocks on their doors
+    # and talks only with the Stumps that answer, not shown to apps
+    # (urns/interfaces/door.py StumpRoadInterface; 1.0.0-beta.124, M1.5).
+    try:
+        import settings as _settings
+        if not RESCUE and _settings.on_computer() and any(
+                i.get("type") == "AutoInterface" and i.get("enabled", True)
+                for i in rns.config.get("interfaces", [])):
+            rns.config["interfaces"] = list(rns.config.get("interfaces", [])) + \
+                [{"type": "StumpRoadInterface", "name": "Stumps on this Wi-Fi", "enabled": True, "gravity": 10}]
+            rns.config["enable_transport"] = True
+    except Exception as e:
+        print("[road] not added:", e)
     rns.setup_interfaces()
     # Who may be in #lora-mesh follows the access mode, like every room
     # (stumpid: open, hybrid, mandatory). LORA_MESH_LOCKED = True in

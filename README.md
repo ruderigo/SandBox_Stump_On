@@ -72,7 +72,9 @@ and travels exactly the same road as the built-in room of that reach
 **Apps on the Stump's Wi-Fi reach the mesh too** (since beta.90). A computer
 Stump finds Reticulum apps on its network by Reticulum's own local
 discovery. A board can't, so it has **the door**: Reticulum over UDP on port
-4243, nothing to set. Either way, a message sent over LoRa reaches a FireFly
+4243, nothing to set. Stumps on the same Wi-Fi meet by themselves: boards
+at each other's door, and a computer knocks on the boards' doors from its
+own road to them (since beta.124). Either way, a message sent over LoRa reaches a FireFly
 at home at once, instead of waiting at a propagation node
 ([CLIENT_QUICKSTART.md, the door](final_firmware/docs/CLIENT_QUICKSTART.md#the-door-reticulum-over-the-stumps-wi-fi-since-100-beta90)).
 

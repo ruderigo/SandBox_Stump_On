@@ -273,11 +273,12 @@ _knocked = {}           # ip -> {"name", "lxmf", "at"}: Stumps whose doors were 
 
 
 def _door():
-    """This Stump's door while it is up, or None."""
+    """This Stump's door while it is up, or None. On a computer: its road to
+    the boards (StumpRoadInterface, 1.0.0-beta.124), which knocks the same way."""
     try:
         from urns.transport import Transport
         for i in Transport.interfaces:
-            if i.__class__.__name__ == "DoorInterface" and getattr(i, "online", False):
+            if i.__class__.__name__ in ("DoorInterface", "StumpRoadInterface") and getattr(i, "online", False):
                 return i
     except Exception:
         pass
@@ -391,6 +392,8 @@ async def knock_loop():
             door = _door()
             me = lan_ip()
             if door is not None and me and knock_wanted():
+                if hasattr(door, "forget_quiet"):
+                    door.forget_quiet()       # a computer's road: boards that went away
                 await knock_round(door, me)
         except Exception as e:
             print("[discovery] knock:", e)

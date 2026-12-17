@@ -351,4 +351,9 @@ with this switched off gets the door too. Both relay between the apps on
 the network and the Stump's radio, so a message sent over LoRa reaches
 them at once. Since 1.0.0-beta.119 a Stump with the door also knocks on
 the doors of the other Stumps on the same network, so boards there meet
-with no chain (`DOOR_KNOCK`). `/admin` → *On the air* → *Interfaces* shows which.
+with no chain (`DOOR_KNOCK`). A computer with local discovery on has no
+door, but since 1.0.0-beta.124 it has a road to the boards on its network
+(*Stumps on this Wi-Fi*): it knocks on their doors the same way and talks
+only with the Stumps that answer, so a computer and a board meet with no
+chain too. Apps don't see that road (it isn't in the computer's `STUMP?`
+card): they keep local discovery. `/admin` → *On the air* → *Interfaces* shows which.
