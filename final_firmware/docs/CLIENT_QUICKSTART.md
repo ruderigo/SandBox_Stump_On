@@ -56,7 +56,8 @@ What changed for clients from 1.0.0-beta.4 to 1.0.0-beta.21:
   web, the computer's owner and whom they invite (`/lora invite <nick>`).
   Others then get `⊘ #lora-mesh LoRa — …` (`/rooms` marks it `[LoRa]`).
 - **No LoRa on mesh** (since 1.0.0-beta.58): with no radio on the Stump
-  nor along its chain, `#lora-mesh` refuses everyone from the chat (web,
+  nor along its chain (since 1.0.0-beta.123: nor on a Stump it reaches
+  over its Wi-Fi; the room is then left out of the room list), `#lora-mesh` refuses everyone from the chat (web,
   FireFly on Wi-Fi): `⊘ #lora-mesh no-lora — No LoRa on mesh: …`, and
   its topic starts with `⊘`. Read `/hw.json` `lora.state` (`none`) for a
   light. An LXMF app reaching the Stump over the local network lands in
@@ -72,7 +73,8 @@ What changed since 1.0.0-beta.3 (in beta.4):
   handhelds land there). The old name still works — `/join lxmf`,
   `#lxmf text`, `?room=lxmf` — but replies say `lora-mesh`: compare
   against that.
-- **`#wifi-mesh`, on a Stump in a chain**: the other Stumps of the
+- **`#wifi-mesh`, on a Stump in a chain** (and since 1.0.0-beta.123 on
+  any Stump with other Stumps on its Wi-Fi): the other Stumps of the
   chain and their people. Lines from another Stump's people show as
   `nick@thatstump`; only chat lines cross, not joins and parts. Anyone
   reached over the chain lands there, not in `#lora-mesh`. People on
@@ -279,7 +281,10 @@ there instead (see `COMMANDS.md` for the tier system). Don't hardcode
 room the peer actually landed in first, or read the server's reply.
 
 **`#wifi-mesh`, on a Stump in a chain** (`/chain.json` has `"enabled":
-true`). The other Stumps of the chain are in it, taken in as soon as
+true`), **or with other Stumps on its Wi-Fi** (since 1.0.0-beta.123: a
+Stump in no chain opens it once it finds a Stump there, over the door or
+AutoInterface, and keeps it until it restarts; `/rooms` lists it from
+then). The other Stumps of the chain are in it, taken in as soon as
 their beacon is heard over the chain, and so are the people on every
 Stump who join it. Lines from another Stump's people show as
 `nick@thatstump` (`"nick": "rod@Laptop"` in `/rrc/poll`); only chat
@@ -943,7 +948,7 @@ then ` — ` and a sentence for people:
 | `= #lora-mesh — …` | you're already in #lora-mesh (reply to `/join`, `/part`) |
 | `? /frob — …` | no such command |
 | `⊘ #vip minted — …` | that room's tier (`minted` or `hybrid`) refused you |
-| `⊘ #lora-mesh no-lora — …` | No LoRa on mesh: no radio on this Stump nor along its chain (`/hw.json` `lora.state` `none`), so `#lora-mesh` lets no one in from the chat -- a `/join`, or a line there (not posted). The poll moves you to `#main`; the room's topic says so. It opens again as soon as a Stump of the chain has a radio (since 1.0.0-beta.58) |
+| `⊘ #lora-mesh no-lora — …` | No LoRa on mesh: no radio on this Stump nor on the Stumps it reaches (`/hw.json` `lora.state` `none`), so `#lora-mesh` lets no one in from the chat -- a `/join`, or a line there (not posted). The poll moves you to `#main`; the room's topic says so. It opens again as soon as a Stump it reaches has a radio (since 1.0.0-beta.58). Since 1.0.0-beta.123 `/rooms` and the poll's room list leave `#lora-mesh` out meanwhile |
 | `⧗ — …` | slow down: lines too fast (3 at once, then one every 2 s, for anything others see), too many voice notes, or too many wrong passwords. The line wasn't sent: offer to resend it |
 
 Inside a DM, `♪ 5.0 s` is a voice note and its length: `[DM] <bob>: ♪ 5.0 s`.

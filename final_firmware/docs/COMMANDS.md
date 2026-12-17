@@ -285,8 +285,10 @@ actually expect.
 ```
 where `<status>` is either `open to everyone (default)` or `tiered '<tier>'`.
 
-`#lora-mesh` is a **fixed, always-present room** — seeded exactly like
-`#main`, not something this command creates or names. This is a status
+`#lora-mesh` is a **fixed room** — seeded exactly like
+`#main`, not something this command creates or names. Since
+1.0.0-beta.123 it's left out of `/rooms` while no radio is reachable
+(on this Stump or a Stump it reaches): it shows when there's a radio. This is a status
 query only; there is nothing left to set here. See
 [Part 3](#part-3--the-mesh-room) below for the full behavior.
 
@@ -431,7 +433,10 @@ same way a rejected web visitor's message is.
 **On a Stump in a chain**, a third room exists, `#wifi-mesh`: the other
 Stumps of the chain land there (taken in as soon as they're heard over
 the chain, no message needed), and so does anyone whose message came in
-over the chain. Between Stumps only chat lines cross, shown as
+over the chain. A Stump in no chain opens it too once it finds another
+Stump on its Wi-Fi (the door, AutoInterface; since 1.0.0-beta.123), and
+keeps it until it restarts; those Stumps then count as the chain's in
+what follows. Between Stumps only chat lines cross, shown as
 `<nick@thatstump>`; joins, parts and renames stay on their own Stump.
 People on other Stumps are DM contacts: `/msg rod@LaBuche text` is
 private, and rod's answer arrives as a DM from `you@yourstump`; a

@@ -26,6 +26,10 @@ rest reach the LoRa mesh through the chain.
   network it joins, so the whole chain uses the first Stump's channel.
   Pick the quietest: `bench/wifi_bench.py` lists the channels in use
   around a CAM (1, 6 and 11 don't overlap).
+- **Without a chain** (since 1.0.0-beta.123): Stumps sharing a home Wi-Fi
+  find each other there (the door's knock, 1.0.0-beta.119) and open
+  `#wifi-mesh` among themselves, with the same rooms, names and DMs as a
+  chain, over that Wi-Fi. The chain is for Stumps with no shared network.
 - **`#wifi-mesh`** is the chain's chat room, on every Stump of it: the
   other Stumps join it as soon as they're heard over the chain, lines
   from their people show as `<nick@thatstump>`, and people on different

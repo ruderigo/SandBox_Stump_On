@@ -497,8 +497,8 @@ global mode above, not field-hardened.**
 
 ### 3. The mesh room
 
-A LoRa mesh user who messages the node lands in **`#lora-mesh`**, always there
-and seeded like `#main`, and is told so (`→ #lora-mesh`). If `#lora-mesh` has been
+A LoRa mesh user who messages the node lands in **`#lora-mesh`**, seeded
+like `#main` (listed while a radio is reachable, since 1.0.0-beta.123), and is told so (`→ #lora-mesh`). If `#lora-mesh` has been
 given a tier (`/admin <password> room lora-mesh minted`) and they don't
 qualify, they land in `#main` instead, told why. `/admin <password>
 meshroom` shows `#lora-mesh`'s current tier.
@@ -611,8 +611,10 @@ error token. Moderation is on `/admin`. History:
 
 Rooms: `#main` (this Stump only), `#lora-mesh` (where LoRa phones and
 handhelds arrive, shared by the Stumps over the radio first; `#lxmf`
-before 1.0.0-beta.4, and the old name still works), `#wifi-mesh` on a
-Stump in a chain (shared over Wi-Fi only) and any made with `/join`. Who
+before 1.0.0-beta.4, and the old name still works; listed while a radio
+is reachable, since 1.0.0-beta.123), `#wifi-mesh` on a Stump in a chain
+or, since 1.0.0-beta.123, with other Stumps on its Wi-Fi (shared over
+Wi-Fi only) and any made with `/join`. Who
 may be in `#lora-mesh` follows the access mode, like every room
 (`LORA_MESH_LOCKED = True` in config.py keeps it, on a computer with its
 own Heltec, to LoRa users, the computer's owner and whom they

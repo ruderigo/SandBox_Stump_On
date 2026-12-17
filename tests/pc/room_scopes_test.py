@@ -63,7 +63,7 @@ now = time.time()
 ROOMS_FILE = os.path.join(stump_host.ROOT, ".test_rooms_%d.json" % os.getpid())
 rooms.reset(ROOMS_FILE)
 rooms._pw_ok = lambda pw, cid: pw == "s3cret"
-rrc.create_room(rrc.CHAIN_ROOM)                 # in a chain
+rrc.open_chain_room()                           # in a chain (as at boot)
 me = LXMRouter(identity=Identity())
 me.register_delivery_identity(me.identity, display_name="CAM")
 rrc.NODE.update({"name": "CAM", "lxmf": "ab" * 16})

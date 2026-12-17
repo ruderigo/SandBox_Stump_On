@@ -36,10 +36,12 @@ places are examples, and the distances aren't to scale: LoRa held about
 **In the village**
 - **A Stump's own Wi-Fi (1, 2).** Anyone nearby joins with a phone, a
   browser or a FireFly (5) and talks in `#main`, which stays on that Stump.
-- **The chain (1 to 4).** Stumps near each other link over Wi-Fi, their own
-  or the home network they share, with a shared secret, and relay for each
-  other. `#wifi-mesh` is one room across the whole chain. A Stump on a
-  computer (3) joins the same way
+- **Stumps on the same Wi-Fi (1 to 4).** A Stump joins the home Wi-Fi when
+  one is set, finds the other Stumps there by itself and opens
+  `#wifi-mesh` with them, no setup between them (since 1.0.0-beta.123).
+  The chain still links Stumps over each other's own Wi-Fi where there's
+  no shared network, with a shared secret; `#wifi-mesh` is then one room
+  across the whole chain. A Stump on a computer (3) joins the same way
   ([final_firmware/docs/CHAIN.md](final_firmware/docs/CHAIN.md)).
 - **The gateway (4).** A Stump with a Heltec V3 radio takes `#lora-mesh` up
   the hill. Chained Stumps without a radio reach LoRa through it.
@@ -58,8 +60,10 @@ places are examples, and the distances aren't to scale: LoRa held about
   takes the time from no one, and its admin can set the real time from
   `/admin`. Tourists (9) join its Wi-Fi for what is here and now.
 
-**Rooms.** `#main`, `#wifi-mesh` and `#lora-mesh` are always there and keep
-their reach. Any other room takes one of the same three reaches, set by the
+**Rooms.** `#main` is always there. `#wifi-mesh` shows when other Stumps
+share this Stump's Wi-Fi (or its chain), and `#lora-mesh` when a radio is
+reachable, on this Stump or one it reaches: a room for each road that
+exists. They keep their reach. Any other room takes one of the same three reaches, set by the
 Stump's admin (`/create` or `/setchan` with `-local`, `-wifi` or `-lora`),
 and travels exactly the same road as the built-in room of that reach
 ([COMMANDS.md](final_firmware/docs/COMMANDS.md)). Rooms can have ops and mods
