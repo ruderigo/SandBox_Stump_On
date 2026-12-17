@@ -39,6 +39,11 @@ async def main():
         print("CAM FAIL computer's LXMF address never known")
         return
     print("CAM path to the computer known")
+    # Its name again just before its line: announced once, at the start, a
+    # slow runner (the frozen build, no native crypto) took the line before
+    # the name and filed it under a number ("<63984590...>", 17 Dec 2026).
+    router.announce()
+    await asyncio.sleep(3)
     router.send_message(target, "hello from the CAM")
     print("CAM sent")
     await asyncio.sleep(25)
