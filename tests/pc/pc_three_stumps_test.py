@@ -214,8 +214,14 @@ try:
                               for n in STUMPS), 60)
     check("each person listed once on each Stump, as nick@stump when elsewhere -- someone quiet too (bob)",
           listed, names())
-    check("... and /names says the same", all(all(w in names_cmd()[n] for w in want[n]) and "mesh-" not in names_cmd()[n]
-                                              for n in STUMPS), names_cmd())
+    # Asked again for up to 30 s: an empty answer crashed the test instead
+    # of failing a check (CI, 17 Dec 2026).
+    said = {}
+
+    def names_said():
+        said.update(names_cmd())
+        return all(all(w in said[n] for w in want[n]) and "mesh-" not in said[n] for n in STUMPS)
+    check("... and /names says the same", wait(names_said, 30), said)
 
     # ── 6. What each Stump knows of the others ───────────────────────
     st = wait(lambda: {s.get("name") for s in chain_json("Alpha").get("stumps", [])} >= {"Bravo", "Charlie"}, 60)

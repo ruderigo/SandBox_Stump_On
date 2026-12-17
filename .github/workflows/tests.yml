@@ -144,6 +144,10 @@ jobs:
         os: [windows-latest, macos-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    # The macOS job still runs and reports, but doesn't fail the run:
+    # GitHub sometimes hands it no Mac at all (no runner, no step run,
+    # cancelled at 15 minutes: three of main's re-runs, 16-17 Dec 2026).
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
