@@ -163,8 +163,21 @@ _DEFAULT_TOPIC_KEYS = {DEFAULT_ROOM: "topic_default_main", MESH_ROOM: "topic_def
                        CHAIN_ROOM: "topic_default_mesh"}
 
 
+# This Stump is in a chain (open_chain_room at boot). A wild Stump opens
+# #wifi-mesh itself once a sibling Stump is on its Wi-Fi (open_wifi_room,
+# 1.0.0-beta.123, M1.4): the room is the same, this says whose it is.
+IN_CHAIN = [False]
+
+
 def open_chain_room():
     """Called at boot on a Stump in a chain."""
+    IN_CHAIN[0] = True
+    _rooms.setdefault(CHAIN_ROOM, [])
+
+
+def open_wifi_room():
+    """A wild Stump: #wifi-mesh, for the Stumps on its Wi-Fi (rrc_mesh,
+    when the first one is found; it stays until the Stump restarts)."""
     _rooms.setdefault(CHAIN_ROOM, [])
 
 
@@ -997,7 +1010,9 @@ def names_marked(room):
 def room_names():
     """'main' always first, the rest alphabetical -- a stable order, so
     the room list doesn't reshuffle under someone mid-click."""
-    others = sorted(r for r in _rooms if r != DEFAULT_ROOM)
+    # #lora-mesh shows when there's a radio, on this Stump or on one it
+    # reaches (1.0.0-beta.123, M1.4: a channel per transport that exists).
+    others = sorted(r for r in _rooms if r != DEFAULT_ROOM and not (r == MESH_ROOM and no_lora()))
     return [DEFAULT_ROOM] + others
 
 
@@ -1225,6 +1240,7 @@ def reset():
     _rooms.clear()
     _rooms[DEFAULT_ROOM] = []
     _rooms[MESH_ROOM] = []
+    IN_CHAIN[0] = False
     _topics.clear()
     _users.clear()
     _reachable.clear()

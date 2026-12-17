@@ -69,6 +69,7 @@ TESTS = [
     ("announce_clock", "assert", []),
     ("scope_roads", "assert", []),
     ("wifi_siblings", "assert", []),
+    ("wild_rooms", "assert", []),
     ("line_rejoin", "assert", []),
     ("announce_stamp", "assert", []),
     ("stamps", "assert", []),

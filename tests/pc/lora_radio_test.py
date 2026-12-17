@@ -124,7 +124,7 @@ radio_if.sent.clear()
 chain_if.sent.clear()
 h = other.hash.hex()
 rrc.mark_stump(h)
-rrc.create_room(rrc.CHAIN_ROOM)
+rrc.open_chain_room()             # in a chain (as at boot)
 rrc_mesh._peers[h] = {"nick": "LaBuche", "room": rrc.CHAIN_ROOM, "home_room": rrc.CHAIN_ROOM, "stump": True,
                       "last_seen": time.time(), "last_sent_id": 0, "lora_sent_id": 10 ** 9, "last_dm_id": 0}
 rrc.touch_user("127.0.0.1", nick="rod", room=rrc.CHAIN_ROOM)

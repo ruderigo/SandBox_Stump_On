@@ -96,6 +96,17 @@ def _on_chain(dest_hash_hex, message=None):
     if not rrc.room_exists(rrc.CHAIN_ROOM):
         return False
     iface = getattr(message, "receiving_interface", None) if message is not None else None
+    if not rrc.IN_CHAIN[0]:
+        # A wild Stump's #wifi-mesh (1.0.0-beta.123, M1.4): the Stumps on
+        # its Wi-Fi, reached over a Wi-Fi road (the door, AutoInterface, ...).
+        if not rrc.is_stump(dest_hash_hex):
+            return False
+        if iface is not None:
+            return type(iface).__name__ in _WIFI_ROADS
+        try:
+            return _wifi_road(bytes.fromhex(dest_hash_hex)) is not None
+        except Exception:
+            return False
     if iface is not None:
         return type(iface).__name__.startswith("Chain")
     try:
@@ -304,6 +315,15 @@ def _take_in_chain_stumps(router):
     (_flush_to_peer)."""
     now = steady.s()
     _tidy_replaced(now)
+    if not rrc.IN_CHAIN[0] and not rrc.room_exists(rrc.CHAIN_ROOM):
+        # A wild Stump opens #wifi-mesh once a sibling Stump is on its
+        # Wi-Fi (1.0.0-beta.123, M1.4); the loop below then takes it in
+        # there, as a chain Stump.
+        for h in list(rrc._stumps):
+            if _alive(h, now) and _wifi_sibling(h):
+                rrc.open_wifi_room()
+                print("[rrc_mesh] #wifi-mesh open: a Stump on this Wi-Fi (%s)" % h[:8])
+                break
     for h in list(rrc._stumps):
         if not _alive(h, now):
             # No announce has confirmed its route for STUMP_QUIET_S: gone (a
@@ -2117,7 +2137,7 @@ def _wifi_sibling(h):
     chain: it shares the rooms set -wifi or -lora, as a chain Stump does
     (1.0.0-beta.122, M1.3: a sibling recognized by any road). In a chain,
     nothing changes."""
-    if rrc.room_exists(rrc.CHAIN_ROOM) or not rrc.is_stump(h):
+    if rrc.IN_CHAIN[0] or not rrc.is_stump(h):
         return False
     try:
         return _wifi_road(bytes.fromhex(h)) is not None
@@ -2366,7 +2386,9 @@ def _queue_lora(router, dest_hash_hex, lines, title=None, room=False):
     title = title or "#" + rrc.MESH_ROOM
     # A room set -lora (room=True): out of a chain, the Wi-Fi road to a
     # sibling too, as the chain's for a chain Stump (beta.122, M1.3).
-    chain_if = _sibling_iface(dest) if room else _chain_iface(dest)
+    # A sibling over Wi-Fi out of a chain: that road, as the chain's for a
+    # chain Stump -- #lora-mesh too (1.0.0-beta.123, M1.4).
+    chain_if = _sibling_iface(dest)
     r = None if chain_if is not None else _radio()
     if r is None or _no_radio(dest_hash_hex):
         text = "\n".join(lines)
@@ -2521,7 +2543,7 @@ def _room_chain(h, peer=None):
     the first beacon, whatever the route: a Stump first heard over the
     radio is on the chain at once (1.0.0-beta.63). Out of a chain: a Stump
     reached over a Wi-Fi road (_wifi_sibling, 1.0.0-beta.122, M1.3)."""
-    if not rrc.room_exists(rrc.CHAIN_ROOM):
+    if not rrc.IN_CHAIN[0]:
         return _wifi_sibling(h)
     if _other_chain(h):
         return False              # its beacon: no chain, or another (1.0.0-beta.68)
@@ -2771,8 +2793,8 @@ def _lb_peers():
         if not p.get("stump") or not _lb_capable(h) or _no_radio(h):
             continue
         try:
-            if _chain_iface(bytes.fromhex(h)) is not None:
-                continue
+            if _sibling_iface(bytes.fromhex(h)) is not None:
+                continue                    # it gets #lora-mesh over Wi-Fi
         except Exception:
             continue
         out.append(h)
