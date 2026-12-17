@@ -108,6 +108,8 @@
       <label class="inline"><input type="checkbox" id="hel-ip"> Its address is shown in the name (“… 192.168.4.1”)</label>
       <label for="hel-num">The Stump's number <span class="hint">· 2 to 254, its Wi-Fi is 192.168.&lt;number&gt;.1 (4 unless it was changed)</span></label>
       <input type="number" id="hel-num" min="2" max="254" value="4" style="width:6em">
+      <label for="hel-sip">The Heltec's address on it <span class="hint">· the one set for it on the Stump</span></label>
+      <input type="text" id="hel-sip" placeholder="192.168.4.200" style="width:11em">
     </div>
     <div id="hel-home" class="hidden">
       <label for="hel-hssid">The home Wi-Fi</label>
@@ -239,6 +241,7 @@
   <p class="hint">Not needed: the Stump makes its own Wi-Fi. For a LoRa radio on the home Wi-Fi, or a chain that reaches it. This board only sees 2.4 GHz Wi-Fi.</p>
 
   <label>LoRa radio (a Heltec running RNode)</label>
+  <p class="warn hidden" id="f-radio-pick">Its Heltec's connection wasn't saved with this Stump yet: choose it below. Until you do, the Heltec stays as it is.</p>
   <label class="choice"><input type="radio" name="f-radio" value="none" checked> <span>None for now</span></label>
   <label class="choice"><input type="radio" name="f-radio" value="ap"> <span>It joins this Stump's Wi-Fi, at <input type="text" id="f-aphost" placeholder="192.168.4.200" style="width:11em;padding:3px 6px"></span></label>
   <label class="choice"><input type="radio" name="f-radio" value="lan"> <span>It's on the home Wi-Fi, at <input type="text" id="f-hhost" placeholder="192.168.0.222" style="width:11em;padding:3px 6px"></span></label>
@@ -478,7 +481,8 @@ function helTarget() {
   if (val("hel-where") === "stump") {
     if (!(sub >= 2 && sub <= 254) || String(sub) !== String(+$("hel-num").value || 4)) return { error: "The Stump's number: 2 to 254." };
     var hn = R.hotspotName($("hel-ssid").value.trim() || SSID, $("hel-ip").checked, sub);
-    return { own: true, ssid: hn.name, psk: "", ip: "192.168." + sub + "." + R.HELTEC_ON_HOTSPOT, nm: "255.255.255.0",
+    $("hel-sip").placeholder = "192.168." + sub + "." + R.HELTEC_ON_HOTSPOT;
+    return { own: true, ssid: hn.name, psk: "", ip: $("hel-sip").value.trim() || $("hel-sip").placeholder, nm: "255.255.255.0",
              where: "the Stump's Wi-Fi", tooLong: hn.over > 0 };
   }
   if (!pairCheck("hel-hpass", "hel-hpass2", "hel-hpass-match", 8)) return { error: "The two passwords aren't the same." };
@@ -502,10 +506,11 @@ function helView() {
 function rememberStump(v) {
   LAST_STUMP = { hotspot: v.SSID_NAME || "", ip: !!v.SSID_INCLUDE_IP, subnet: v.CHAIN_SUBNET || 4, ssid: v.WIFI_SSID || "" };
   $("hel-ssid").value = LAST_STUMP.hotspot; $("hel-ip").checked = LAST_STUMP.ip; $("hel-num").value = LAST_STUMP.subnet;
+  $("hel-sip").value = v.HELTEC_WIFI === "stump" && v.HELTEC ? v.HELTEC.host || "" : "";
   if (LAST_STUMP.ssid && !$("hel-hssid").value) $("hel-hssid").value = LAST_STUMP.ssid;
 }
 qa("input[name=hel-where]").forEach(function (r) { r.addEventListener("change", helView); });
-["hel-ssid", "hel-num", "hel-hssid", "hel-hpass", "hel-hpass2", "hel-hip"].forEach(function (id) { $(id).addEventListener("input", helView); });
+["hel-ssid", "hel-num", "hel-sip", "hel-hssid", "hel-hpass", "hel-hpass2", "hel-hip"].forEach(function (id) { $(id).addEventListener("input", helView); });
 $("hel-ip").addEventListener("change", helView);
 // Sets up the Heltec's Wi-Fi over USB: its own port, the RNode's serial
 // commands (repl.js heltecSetWifi), read back, then it restarts.
@@ -591,7 +596,10 @@ $("f-aphost").onfocus = function () { setVal("f-radio", "ap"); radioView(); };
   for (var s = 5; s <= 12; s++) opt("f-sf", s, "SF" + s, s === 8);
   for (var c = 5; c <= 8; c++) opt("f-cr", c, "4/" + c, c === 5);
 })();
-function radioView() { $("f-radio-params").classList.toggle("hidden", val("f-radio") === "none"); }
+function radioView() {
+  $("f-radio-params").classList.toggle("hidden", val("f-radio") === "none");
+  $("f-radio-pick").classList.toggle("hidden", !(TAB === "settings" && EDITING && EDITING.heltecKeep && !val("f-radio")));
+}
 qa("input[name=f-radio]").forEach(function (r) {
   r.onchange = function () {
     // On the home Wi-Fi: the suggested address filled in, to edit (the next
@@ -660,7 +668,7 @@ function answers(editing) {
     pw: $("f-pw").value, pw2: $("f-pw2").value, opw: $("f-opw").value, opw2: $("f-opw2").value, samePw: $("f-same").checked,
     hasPw: !!(editing && editing.hasPw), hasOpPw: !!(editing && editing.hasOpPw), requireAdmin: !editing,
     ssid: $("f-ssid").value, wpass: $("f-wpass").value, keepWifiPass: !!(editing && editing.hasWifiPass),
-    radio: val("f-radio"), hhost: $("f-hhost").value, aphost: $("f-aphost").value,
+    radio: val("f-radio"), hhost: $("f-hhost").value, aphost: $("f-aphost").value, heltecKeep: (editing && editing.heltecKeep) || null,
     freqMhz: $("f-freq").value, bandwidth: $("f-bw").value, sf: $("f-sf").value, cr: $("f-cr").value, txpower: $("f-txp").value,
     features: qa("input[name=f-feat]:checked").map(function (c) { return c.value; }),
     theme: $("f-theme").value, lang: $("f-lang").value, mode: $("f-mode").value, hotspot: $("f-hotspot").value, hotspotIp: $("f-hotspot-ip").checked, defaultSsid: SSID,

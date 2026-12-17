@@ -307,8 +307,9 @@ async function run(name, root, simArgs, fill, keep, pageFile, chip) {
     fs.writeFileSync(path.join(root, "lora_boards.py"), "LORA_BOARDS = {}\n");
     const out = execFileSync(MP, ["-c", "import config as c\nb=[i for i in c.CONFIG['interfaces'] if i['name']=='Heltec Bridge'][0]\n" +
       "print(repr((c.NODE_NAME, c.AUTH_ADMIN_PASSWORD, c.FSERVBOT_OP_PASSWORD, c.WIFI_PASS, c.CHAIN_ENABLED, c.CHAIN_UPLINK_SSID, c.CHAIN_SUBNET, b['target_host'])))"], { cwd: root }).toString().trim();
-    check("... as MicroPython reads them: name + chain changed, admin + Wi-Fi kept, BarKeep password changed on its own",
-          out === "('Le Coin', 's3cret!', 'newbar42', \"pa'ss1234\", True, 'First-Stump', 6, '192.168.6.200')", out);
+    // The Heltec's address as it was typed: changing the number doesn't move it (16 Dec, no hidden rules).
+    check("... as MicroPython reads them: name + chain changed, admin + Wi-Fi kept, BarKeep password changed on its own, the Heltec's address as it was",
+          out === "('Le Coin', 's3cret!', 'newbar42', \"pa'ss1234\", True, 'First-Stump', 6, '192.168.4.200')", out);
     fs.appendFileSync(cfgPath, "\n# changed by someone else\n");
     await page.fill("#f-name", "Other");
     await page.click("#set-save");

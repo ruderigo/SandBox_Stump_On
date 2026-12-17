@@ -340,12 +340,16 @@
   // file is kept as config.py.bak; a result that isn't Python is undone.
   var KEYS = ["NODE_NAME", "BOT_NAME", "MESH_GREETING", "WIFI_SSID", "AUTH_MODE", "FEATURES", "THEME", "DEFAULT_LANG", "SSID_NAME", "SSID_INCLUDE_IP",
               "CHAIN_ENABLED", "CHAIN_UPLINK_SSID", "CHAIN_UPLINK_PASS", "CHAIN_SUBNET", "CHAIN_CHANNEL", "CHAIN_SECRET",
-              "CHAIN_PARENT_IP"];
+              "CHAIN_PARENT_IP", "HELTEC_WIFI"];
   // A Heltec on the Stump's own hotspot: .200, past the addresses the
   // hotspot hands out itself (.2 to .101): at .2 a phone could take it
   // first (the Provisioner's HELTEC_ON_HOTSPOT, 1.0.0-beta.56). On the
   // router, each Heltec its own address from .222 (HELTEC_FIRST).
   var HELTEC_ON_HOTSPOT = 200, HELTEC_FIRST = 222;
+  // The Heltec's connection as chosen, saved beside its address
+  // (HELTEC_WIFI: "home" for the shared Wi-Fi, "stump" for the Stump's
+  // own) and read back as it was: nothing guessed from the address
+  // (Rodrigo, 16 Dec 2026: "arborist doesn't guess, we choose").
   // CHAIN_UPLINK_PASS for a member over the router: the home Wi-Fi's
   // password, which the page never reads back -- copied on the board.
   var FROM_WIFI_PASS = "\u0000WIFI_PASS";
@@ -637,8 +641,14 @@
       if (!ssid) return no("A Heltec on the home Wi-Fi needs the home Wi-Fi's name.");
       if (+host.split(".")[3] < 2 || +host.split(".")[3] > 254) return no("The Heltec's address: its last number from 2 to 254 (.222 is a good one).");
       v.HELTEC = { enabled: true, host: host, port: 7633 };
+      v.HELTEC_WIFI = "home";
     } else if (a.radio === "ap") {
       v.HELTEC = { enabled: true, host: (a.aphost || "").trim() || onAp, port: 7633 };
+      v.HELTEC_WIFI = "stump";
+    } else if (!a.radio && a.heltecKeep) {
+      // Read from a Stump saved before the choice was: not chosen yet, so
+      // the Heltec is left exactly as it was.
+      v.HELTEC = { enabled: !!a.heltecKeep.enabled, host: a.heltecKeep.host || onAp, port: a.heltecKeep.port || 7633 };
     } else {
       v.HELTEC = { enabled: false, host: a.hhost && isIp(a.hhost) ? a.hhost : onAp, port: 7633 };
     }
@@ -649,12 +659,12 @@
   function answersFrom(c) {
     var chain = !c.CHAIN_ENABLED ? "none" : c.CHAIN_PARENT_IP ? "lan" : c.CHAIN_UPLINK_SSID ? "member" : "first";
     var subnet = c.CHAIN_SUBNET || 4, h = c.HELTEC || {};
-    // On its hotspot: any address on 192.168.<number>.x, kept as it is
-    // (.200 is only the suggestion; a Stump from before 1.0.0-beta.58 has .2).
-    var radio = !h.enabled ? "none" : String(h.host || "").indexOf("192.168." + subnet + ".") === 0 ? "ap" : "lan";
+    // The choice as saved (HELTEC_WIFI); none saved yet: not chosen ("").
+    var radio = !h.enabled ? "none" : c.HELTEC_WIFI === "stump" ? "ap" : c.HELTEC_WIFI === "home" ? "lan" : "";
     return {
       name: c.NODE_NAME || "", bot: c.BOT_NAME || "BarKeep", greeting: c.MESH_GREETING || "",
-      ssid: c.WIFI_SSID || "", radio: radio, hhost: radio === "lan" ? h.host : "", aphost: radio === "ap" ? h.host : "",
+      ssid: c.WIFI_SSID || "", radio: radio, hhost: radio === "lan" || radio === "" ? h.host : "", aphost: radio === "ap" || radio === "" ? h.host : "",
+      heltecKeep: radio === "" ? { enabled: true, host: h.host, port: h.port || 7633 } : null,
       features: Array.isArray(c.FEATURES) ? c.FEATURES : FEATURES.slice(0, 3), theme: c.THEME || "paper",
       lang: LANGS.indexOf(c.DEFAULT_LANG) >= 0 ? c.DEFAULT_LANG : "fr",
       mode: c.AUTH_MODE || "open", hotspot: c.SSID_NAME || "", hotspotIp: !!c.SSID_INCLUDE_IP, chain: chain,
