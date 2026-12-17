@@ -95,7 +95,7 @@ q = rrc_mesh._get_peer(FAR, "Falaise")
 q["stump"] = True
 got = []
 real = rrc_mesh._queue_lora
-rrc_mesh._queue_lora = lambda router, h, lines, title=None: got.append((h, list(lines), title))
+rrc_mesh._queue_lora = lambda router, h, lines, title=None, room=False: got.append((h, list(lines), title))
 try:
     rrc_mesh._room_names(R, FAR, q, "veillee", "lora", rrc_mesh.steady.s())
 finally:
