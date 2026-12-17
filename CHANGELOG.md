@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-beta.122
+**A sibling Stump recognized by any road (M1.3)** (`rrc_mesh._wifi_sibling`, `_wifi_road`, `_sibling_iface`, `_room_chain`; Rodrigo's bench, 17 Dec). LaBuche (beta.120) and qwerty (beta.121) met at each other's door with the chain off ("1 at the door, 1 of them Stumps"), but #bavard, set `-wifi`, didn't cross: a room with a reach was shared only with a Stump reached over an interface named "Chain", and only while #wifi-mesh existed. Now a Stump in no chain shares its rooms set `-wifi` or `-lora` with the Stumps (by their beacon) it reaches over a Wi-Fi road: the door, AutoInterface, a UDP or TCP interface. Not the Heltec bridge, which is a radio even over Wi-Fi. Their reach and lines go over that road, one packet each, as over the chain. A Stump in a chain: unchanged.
+- Not in this release: #wifi-mesh without a chain (M1.4); a computer and a board meeting (M1.5); DM contacts and names lists for the people of a Stump at the door (still tied to the chain); #lora-mesh to a Stump at the door (unchanged: the radio first).
+- `final_firmware/docs/COMMANDS.md` (*Rooms with a scope*) says so.
+
+Tests: `tests/mp/wifi_siblings.py` (new): no chain, a Stump at the door shares a `-wifi` and a `-lora` room over the door; a Stump behind the Heltec doesn't; in a chain, unchanged. `tests/mp/room_names.py`: its stand-in for `_queue_lora` takes the new argument.
+
 ## 1.0.0-beta.121
 **A board joins the home Wi-Fi whenever one is filled in** (`example_node.main`; Rodrigo's bench, 16 Dec: "a stump shared over a wifi is part of the transports and often the most used one"). A board joined `WIFI_SSID` only when its Heltec was on Wi-Fi or it was in a chain (`needs_wifi`). So qwerty, with the chain off and no Heltec, stayed on its own hotspot and never reached Bob's Glitch, and beta.119's knock (boards meeting on the same Wi-Fi with no chain, M1.2) had no Wi-Fi to knock on. Now a home Wi-Fi filled in is joined at every start; unreachable, the Stump carries on with its own Wi-Fi, as before. Blank: its own Wi-Fi only, as before. A chain member through a hotspot still joins the Stump before it instead.
 - Arborist's hint under *Home Wi-Fi* says so; `docs/REFERENCE.md` too.

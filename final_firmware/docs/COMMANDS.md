@@ -495,6 +495,11 @@ Every room has a **scope**, which says how far it goes:
 | `wifi` | `#wifi-mesh` | every Stump of the chain, over its Wi-Fi, never on the air |
 | `lora` | `#lora-mesh` | the chain, and over LoRa the Stumps outside it that agree |
 
+A Stump in no chain (1.0.0-beta.122): the other Stumps it reaches over a
+Wi-Fi road (the door, AutoInterface, UDP, TCP; not the Heltec, a radio)
+count as the chain does for these two scopes: they share its `wifi` and
+`lora` rooms, over that road.
+
 The three built-in rooms keep theirs. An admin sets the others in the
 chat, with **this Stump's /admin password** (each Stump its own):
 

@@ -2091,6 +2091,49 @@ def _radio():
     return None
 
 
+# The Wi-Fi roads between Stumps out of a chain (1.0.0-beta.122, M1.3):
+# the door, AutoInterface, a UDP or TCP interface. Not a radio, the Heltec
+# bridge included (it runs over Wi-Fi, but it's a LoRa radio).
+_WIFI_ROADS = ("DoorInterface", "AutoInterface", "UDPInterface", "TCPClientInterface")
+
+
+def _wifi_road(dest_hash_bytes):
+    """The Wi-Fi road the path to this destination comes in on, out of a
+    chain, or None."""
+    try:
+        from urns.transport import Transport
+        from urns import const
+        e = Transport.path_table.get(bytes(dest_hash_bytes))
+        i = e[const.IDX_PT_RECV_IF] if e is not None else None
+        if i is not None and type(i).__name__ in _WIFI_ROADS:
+            return i
+    except Exception:
+        pass
+    return None
+
+
+def _wifi_sibling(h):
+    """A Stump (by its beacon) reached over a Wi-Fi road, this Stump in no
+    chain: it shares the rooms set -wifi or -lora, as a chain Stump does
+    (1.0.0-beta.122, M1.3: a sibling recognized by any road). In a chain,
+    nothing changes."""
+    if rrc.room_exists(rrc.CHAIN_ROOM) or not rrc.is_stump(h):
+        return False
+    try:
+        return _wifi_road(bytes.fromhex(h)) is not None
+    except Exception:
+        return False
+
+
+def _sibling_iface(dest_hash_bytes):
+    """The road a room's lines take to a sibling Stump: the chain's
+    interface, or out of a chain the Wi-Fi road to it; None otherwise."""
+    i = _chain_iface(dest_hash_bytes)
+    if i is None and _wifi_sibling(bytes(dest_hash_bytes).hex()):
+        i = _wifi_road(dest_hash_bytes)
+    return i
+
+
 def _chain_iface(dest_hash_bytes):
     """The chain interface the path to this Stump comes in on, or None."""
     try:
@@ -2299,7 +2342,7 @@ def _queue_wifi(router, dest_hash_hex, lines, title=""):
     packet on the chain but sent a bigger batch whole by whatever route,
     the radio included."""
     dest = bytes.fromhex(dest_hash_hex)
-    chain_if = _chain_iface(dest)
+    chain_if = _sibling_iface(dest)        # out of a chain: the Wi-Fi road to it (beta.122)
     for text in _radio_pieces(lines, parts=_parts_capable(dest_hash_hex), size=_packed_size(router, [dest]),
                               joined=_joins_capable(dest_hash_hex)):
         if chain_if is not None:
@@ -2308,7 +2351,7 @@ def _queue_wifi(router, dest_hash_hex, lines, title=""):
             _send_queue.append((router, dest, text, title))
 
 
-def _queue_lora(router, dest_hash_hex, lines, title=None):
+def _queue_lora(router, dest_hash_hex, lines, title=None, room=False):
     """The lora reach: lines for another Stump (#lora-mesh, or a room set
     -lora). Over the chain's Wi-Fi when the chain reaches it, over this
     Stump's radio (single packets) only when nothing else does.
@@ -2321,7 +2364,9 @@ def _queue_lora(router, dest_hash_hex, lines, title=None):
     answers."""
     dest = bytes.fromhex(dest_hash_hex)
     title = title or "#" + rrc.MESH_ROOM
-    chain_if = _chain_iface(dest)
+    # A room set -lora (room=True): out of a chain, the Wi-Fi road to a
+    # sibling too, as the chain's for a chain Stump (beta.122, M1.3).
+    chain_if = _sibling_iface(dest) if room else _chain_iface(dest)
     r = None if chain_if is not None else _radio()
     if r is None or _no_radio(dest_hash_hex):
         text = "\n".join(lines)
@@ -2474,9 +2519,10 @@ def _room_chain(h, peer=None):
     record keeps that: a route that went over a Heltec's LoRa for a while
     doesn't make it a stranger), or its beacon naming this chain -- from
     the first beacon, whatever the route: a Stump first heard over the
-    radio is on the chain at once (1.0.0-beta.63)."""
+    radio is on the chain at once (1.0.0-beta.63). Out of a chain: a Stump
+    reached over a Wi-Fi road (_wifi_sibling, 1.0.0-beta.122, M1.3)."""
     if not rrc.room_exists(rrc.CHAIN_ROOM):
-        return False
+        return _wifi_sibling(h)
     if _other_chain(h):
         return False              # its beacon: no chain, or another (1.0.0-beta.68)
     if _on_chain(h) or _same_chain_id(h):
@@ -2627,7 +2673,7 @@ def _flush_rooms(router, h, peer):
         if sc == "wifi":
             _queue_wifi(router, h, lines, "#" + room)
         else:
-            _queue_lora(router, h, lines, "#" + room)
+            _queue_lora(router, h, lines, "#" + room, room=on)
 
 
 def _lora_roster():
@@ -2648,7 +2694,7 @@ def _room_names(router, h, peer, room, sc, now):
         rr[room] = (roster, now)
         line = ["[NAMES] " + (roster or "-")]
         if sc == "lora":
-            _queue_lora(router, h, line, "#" + room)
+            _queue_lora(router, h, line, "#" + room, room=_room_chain(h, peer))
         else:
             _queue_wifi(router, h, line, "#" + room)
 
