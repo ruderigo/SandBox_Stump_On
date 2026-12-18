@@ -174,8 +174,25 @@ work = tempfile.mkdtemp(prefix="stump-join-")
 fw = P.STUMP_APP_DIR
 lxmf_file = os.path.join(work, "pc_lxmf")
 os.makedirs(os.path.join(work, "cam", "cam"))
+
+
+# Each process's output goes to a file, not a pipe read only at the end: on
+# Windows a pipe holds about 4 KB, and once full the process's next print
+# waits for a reader that never comes (pc_chain froze that way, beta.124).
+def to_file(name):
+    path = os.path.join(work, name + ".log")
+    return path, open(path, "w", encoding="utf-8")
+
+
+def read_file(path, f):
+    f.flush()
+    with open(path, encoding="utf-8", errors="replace") as g:
+        return g.read()
+
+
+cam_log_path, cam_log = to_file("cam")
 cam = subprocess.Popen([MP, os.path.join(ROOT, "tests", "mp", "pc_chain_cam_root.py"), "x", os.path.join(work, "cam"), lxmf_file],
-                       cwd=fw, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                       cwd=fw, stdout=cam_log, stderr=subprocess.STDOUT, text=True)
 time.sleep(6)
 check("a wrong secret isn't let in", P.chain_hello(CAM, "not-the-secret", ME) is False)
 check("a wrong secret isn't let in on the home Wi-Fi either", P.chain_hello(CAM_LAN, "not-the-secret", "127.0.6.9") is False)
@@ -195,8 +212,9 @@ cfg += P._pc_config_block({"pc_hotspot_name": "CAM", "pc_heltec": "none",
 cfg += "\nPC_HTTP_PORT = %d\nPC_HOTSPOT_IP = %r\nCHAIN_ENABLED = True\nCHAIN_UPLINK_SSID = 'CAM'\nCHAIN_SECRET = %r\n" % (
     PORT, PC, SECRET)
 open(os.path.join(folder, "config.py"), "w", encoding="utf-8").write(cfg)
+node_log_path, node_log = to_file("stump")
 node = subprocess.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder,
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                        stdout=node_log, stderr=subprocess.STDOUT, text=True)
 
 
 def get(path, data=None):
@@ -222,14 +240,18 @@ nick = (re.findall(r"~[\w-]+", names) or ["~camroot"])[-1]
 reply = get("/rrc/send", ("/msg %s hello from the laptop" % nick).encode())
 time.sleep(20)
 cam.kill()
-out = cam.communicate()[0]
+cam.wait()
+out = read_file(cam_log_path, cam_log)
 check("the computer's /msg reaches the CAM", "hello from the laptop" in out, (reply, out[-800:]))
 node.terminate()
 try:
-    log = node.communicate(timeout=20)[0]
+    node.wait(timeout=20)
 except subprocess.TimeoutExpired:
     node.kill()
-    log = node.communicate()[0]
+    node.wait()
+log = read_file(node_log_path, node_log)
+cam_log.close()
+node_log.close()
 check("no tracebacks in the computer Stump's log", "Traceback" not in log, log[log.find("Traceback"):][:1500])
 shutil.rmtree(work, ignore_errors=True)
 print("FAILURES", FAIL)
