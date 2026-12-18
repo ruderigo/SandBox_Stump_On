@@ -27,6 +27,12 @@ def _fail(msg):
 
 
 def main():
+    # Tests only: STUMP_DUMP_AFTER=<s> prints every thread's stack after s
+    # seconds, to see where a stuck start is stuck (a diagnostic, 17 Dec
+    # 2026: the computer Stump on Windows with its road to the boards).
+    if os.environ.get("STUMP_DUMP_AFTER"):
+        import faulthandler
+        faulthandler.dump_traceback_later(int(os.environ["STUMP_DUMP_AFTER"]), repeat=False)
     if sys.version_info < MIN_PYTHON:
         _fail("Stump needs Python %d.%d or newer (this is %s)." % (MIN_PYTHON + (sys.version.split()[0],)))
     if not os.path.exists(os.path.join(HERE, "example_node.py")):

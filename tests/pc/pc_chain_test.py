@@ -83,7 +83,8 @@ check("an update changes nothing, and keeps config.py", again == 0
       and "Test hotspot" in open(os.path.join(folder, "config.py"), encoding="utf-8").read(), again)
 
 node = subprocess.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder,
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                        env=dict(os.environ, STUMP_DUMP_AFTER="45"))   # diagnostic (Windows, beta.124)
 lxmf = None
 t0 = time.time()
 while time.time() - t0 < 60:
