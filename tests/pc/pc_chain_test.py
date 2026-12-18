@@ -87,17 +87,26 @@ node = subprocess.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder,
                         env=dict(os.environ, STUMP_DUMP_AFTER="45"))   # diagnostic (Windows, beta.124)
 lxmf = None
 t0 = time.time()
+why = []                                # diagnostic (Windows, beta.124): why each try failed
 while time.time() - t0 < 60:
     try:
         lxmf = json.loads(get("/node.json")[1])["lxmf"]
         break
-    except Exception:
+    except Exception as e:
+        why.append("%.0fs %s: %s" % (time.time() - t0, type(e).__name__, e))
         time.sleep(1)
 check("the computer Stump starts and serves /node.json", bool(lxmf))
 early_log = None
 if not lxmf:
+    print("why /node.json failed (first and last tries):")
+    for w in why[:3] + ["..."] + why[-3:]:
+        print("  " + w)
+    time.sleep(5)                       # past the 45 s stack dump, if it comes
     node.kill()
     early_log = node.communicate()[0]
+    print("---- the computer Stump's whole log ----")
+    print(early_log)
+    print("---- end of the log ----")
     annotate("computer Stump log: " + early_log[-3000:])
 if lxmf:
     for path in ("/", "/tools", "/rrc", "/admin", "/p/tavern/"):
