@@ -40,6 +40,45 @@ from ..log import log, LOG_DEBUG, LOG_NOTICE
 
 PORT = 4243
 HELLO = b"STUMPDOOR1"
+
+# The seam on the hello between Stumps (1.0.0-beta.124 + M1.6, plugins.Api
+# .hello): a pack sets prove() -> bytes and check(ip, proof) -> bool. With
+# a prove set, a Stump's knock and its answer to a Stump's knock carry
+# STUMP_MARK + the proof; an app's plain hello stays as it was. A Stump
+# whose marked hello fails check is refused at this door: not learned, its
+# packets dropped, until it passes. No pack: no mark, nothing changes. A
+# Stump from before the seam says a plain hello, so it's taken as an app
+# (Rodrigo, 18 Dec: backward compatible, the new feature once it's updated).
+STUMP_MARK = b"S"
+PROOF_MAX = 64
+SEAMS = {"prove": None, "check": None}
+
+
+def _proof():
+    """STUMP_MARK + the pack's proof, or b"" with no pack."""
+    fn = SEAMS["prove"]
+    if fn is None:
+        return b""
+    try:
+        p = fn() or b""
+        if isinstance(p, str):
+            p = p.encode()
+        return STUMP_MARK + bytes(p)[:PROOF_MAX]
+    except Exception as e:
+        log("Door: the pack's proof failed: " + str(e), LOG_NOTICE)
+        return STUMP_MARK
+
+
+def _passes(ip, proof):
+    """The pack's check on a Stump's proof; True with no pack."""
+    fn = SEAMS["check"]
+    if fn is None:
+        return True
+    try:
+        return bool(fn(ip, bytes(proof)))
+    except Exception as e:
+        log("Door: the pack's check failed: " + str(e), LOG_NOTICE)
+        return False
 MAX_PEERS = 16        # a board's memory; the quietest goes when a 17th comes, and only then
 
 
@@ -56,6 +95,7 @@ class DoorInterface(UDPInterface):
         config.setdefault("forward_ip", "127.0.0.1")
         super().__init__(config)
         self.peers = {}            # ip -> [addr, last heard]
+        self.refused = {}          # ip -> when: Stumps the pack's check refused (M1.6)
 
     @property
     def no_peers(self):
@@ -73,20 +113,46 @@ class DoorInterface(UDPInterface):
         else:
             p[1] = now
 
+    def _refuse(self, ip):
+        """A Stump whose marked hello failed the pack's check (M1.6)."""
+        if ip not in self.refused:
+            log("Door: " + ip + " refused (the pack's check)", LOG_NOTICE)
+        self.refused[ip] = time.time()
+        self.peers.pop(ip, None)
+
+    def _stump_hello(self, ip, rest):
+        """rest: what follows HELLO (or HELLO+ACK). A marked one goes
+        through the pack's check; True if this Stump may be learned."""
+        if rest[:1] != STUMP_MARK:
+            return True                    # an app's hello, or a Stump from before the seam
+        if not _passes(ip, rest[1:]):
+            self._refuse(ip)
+            return False
+        self.refused.pop(ip, None)
+        return True
+
     def accept(self, data, addr):
         ip = ip_of(addr)
         if ip is None:
             return False
-        self._learn(ip)
         if data[:len(HELLO)] == HELLO:
-            if data[len(HELLO):len(HELLO) + 3] != b"ACK":
+            rest = data[len(HELLO):]
+            if rest[:3] == b"ACK":
+                if self._stump_hello(ip, rest[3:]):
+                    self._learn(ip)
+            elif self._stump_hello(ip, rest):
+                self._learn(ip)
                 try:
-                    # The answer goes back where the hello came from.
-                    self._socket.sendto(HELLO + b"ACK", addr)
+                    # The answer goes back where the hello came from; to a
+                    # Stump's marked hello, with this Stump's proof.
+                    self._socket.sendto(HELLO + b"ACK" + (_proof() if rest[:1] == STUMP_MARK else b""), addr)
                     self._socket.settimeout(0)
                 except Exception:
                     pass
             return False           # a hello isn't a Reticulum packet
+        if ip in self.refused:
+            return False           # refused by the pack's check, until it passes
+        self._learn(ip)
         return True
 
     def knock(self, ip):
@@ -98,7 +164,7 @@ class DoorInterface(UDPInterface):
         if not self.online or not self._socket:
             return False
         try:
-            self._socket.sendto(HELLO, _resolve_addr(ip, self.listen_port))
+            self._socket.sendto(HELLO + _proof(), _resolve_addr(ip, self.listen_port))
             self._socket.settimeout(0)
             return True
         except Exception as e:
@@ -161,7 +227,8 @@ class StumpRoadInterface(DoorInterface):
         if ip is None:
             return False
         if data[:len(HELLO)] == HELLO:
-            if data[len(HELLO):len(HELLO) + 3] == b"ACK":
+            rest = data[len(HELLO):]
+            if rest[:3] == b"ACK" and self._stump_hello(ip, rest[3:]):
                 self._learn(ip)        # a Stump that answered our knock
             return False               # a hello isn't a Reticulum packet
         if ip not in self.peers:

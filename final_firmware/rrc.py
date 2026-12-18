@@ -163,6 +163,23 @@ _DEFAULT_TOPIC_KEYS = {DEFAULT_ROOM: "topic_default_main", MESH_ROOM: "topic_def
                        CHAIN_ROOM: "topic_default_mesh"}
 
 
+# The seam on the rooms that open by themselves (M1.6, plugins.Api
+# .auto_open): fn(room) -> bool. #wifi-mesh on a wild Stump and #lora-mesh
+# with a radio open only if it says yes. None: they open as they do.
+AUTO_OPEN = [None]
+
+
+def auto_open_ok(room):
+    fn = AUTO_OPEN[0]
+    if fn is None:
+        return True
+    try:
+        return bool(fn(room))
+    except Exception as e:
+        print("[rrc] the pack's auto_open failed:", e)
+        return True
+
+
 # This Stump is in a chain (open_chain_room at boot). A wild Stump opens
 # #wifi-mesh itself once a sibling Stump is on its Wi-Fi (open_wifi_room,
 # 1.0.0-beta.123, M1.4): the room is the same, this says whose it is.
@@ -1012,7 +1029,8 @@ def room_names():
     the room list doesn't reshuffle under someone mid-click."""
     # #lora-mesh shows when there's a radio, on this Stump or on one it
     # reaches (1.0.0-beta.123, M1.4: a channel per transport that exists).
-    others = sorted(r for r in _rooms if r != DEFAULT_ROOM and not (r == MESH_ROOM and no_lora()))
+    others = sorted(r for r in _rooms if r != DEFAULT_ROOM
+                    and not (r == MESH_ROOM and (no_lora() or not auto_open_ok(MESH_ROOM))))
     return [DEFAULT_ROOM] + others
 
 

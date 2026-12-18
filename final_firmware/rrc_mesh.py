@@ -315,7 +315,7 @@ def _take_in_chain_stumps(router):
     (_flush_to_peer)."""
     now = steady.s()
     _tidy_replaced(now)
-    if not rrc.IN_CHAIN[0] and not rrc.room_exists(rrc.CHAIN_ROOM):
+    if not rrc.IN_CHAIN[0] and not rrc.room_exists(rrc.CHAIN_ROOM) and rrc.auto_open_ok(rrc.CHAIN_ROOM):
         # A wild Stump opens #wifi-mesh once a sibling Stump is on its
         # Wi-Fi (1.0.0-beta.123, M1.4); the loop below then takes it in
         # there, as a chain Stump.

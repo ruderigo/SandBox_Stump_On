@@ -71,6 +71,7 @@ TESTS = [
     ("wifi_siblings", "assert", []),
     ("wild_rooms", "assert", []),
     ("stump_road", "assert", []),
+    ("seams", "assert", []),
     ("line_rejoin", "assert", []),
     ("announce_stamp", "assert", []),
     ("stamps", "assert", []),
