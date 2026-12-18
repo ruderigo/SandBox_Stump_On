@@ -6,6 +6,7 @@
 # oldest shared file makes room for a new one.
 # Run: python3 tests/pc/storage_test.py
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import stumplog          # the Stump's output in a file, not a 4 KB Windows pipe
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -68,8 +69,8 @@ check("... at most the quota, never more than the disk has free",
 import plugins
 check("no per-plugin RAM figure on a computer (it showed 0 B)", plugins._mem_free() is None)
 
-node = subprocess.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder,
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+node = stumplog.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder,
+                        stderr=subprocess.STDOUT, text=True)
 t0 = time.time()
 up = False
 while time.time() - t0 < 60 and not up:

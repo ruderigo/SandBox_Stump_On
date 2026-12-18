@@ -14,6 +14,7 @@
 # Also what each Stump knows of the others (/chain.json "stumps": name,
 # release, chain protocol). Linux only. Run: python3 tests/pc/pc_three_stumps_test.py
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
+import stumplog          # the Stump's output in a file, not a 4 KB Windows pipe
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -69,8 +70,8 @@ def write_config(name, secret=SECRET):
 
 
 def start(name):
-    procs[name] = subprocess.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder(name),
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    procs[name] = stumplog.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder(name),
+                                   stderr=subprocess.STDOUT, text=True)
 
 
 def stop(name):

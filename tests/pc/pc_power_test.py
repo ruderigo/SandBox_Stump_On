@@ -6,6 +6,7 @@
 # -- so launchd/systemd/the scheduled task don't either (they restart only
 # on a failure). Run: python3 tests/pc/pc_power_test.py
 import os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import stumplog          # the Stump's output in a file, not a 4 KB Windows pipe
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -52,8 +53,8 @@ check("Stop asks the Stump to turn off (radio off first), Start starts it",
       "/admin/poweroff" in stop.read_text(encoding="utf-8")
       and "stump_pc.py" in start.read_text(encoding="utf-8"), stop.read_text(encoding="utf-8")[:300])
 
-svc = subprocess.Popen([sys.executable, "-u", "stump_pc.py", "--service"], cwd=folder,
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+svc = stumplog.Popen([sys.executable, "-u", "stump_pc.py", "--service"], cwd=folder,
+                       stderr=subprocess.STDOUT, text=True)
 up = False
 t0 = time.time()
 while time.time() - t0 < 60 and not up:

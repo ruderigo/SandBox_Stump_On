@@ -6,6 +6,7 @@
 # check the answers. NO_ANNOUNCE=1: a client that hasn't announced since
 # the Mac started (it asks the chain for the key). Linux only. Run: python3 tests/pc/pc_lora_client_chain_test.py
 import json, os, pty, subprocess, sys, tempfile, threading, time, tty, urllib.request
+import stumplog          # the Stump's output in a file, not a 4 KB Windows pipe
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -115,8 +116,8 @@ def start(who, heltec, parent=None):
     cfg += ("\nNODE_NAME = %r\nPC_HTTP_PORT = %d\nPC_HOTSPOT_IP = %r\nCHAIN_ENABLED = True\n"
             "CHAIN_UPLINK_SSID = %r\nCHAIN_SECRET = %r\n" % (name, port, ip, "(home)" if parent else "", SECRET))
     open(os.path.join(folder, "config.py"), "w", encoding="utf-8").write(cfg)
-    nodes[name] = subprocess.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder,
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    nodes[name] = stumplog.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder,
+                                   stderr=subprocess.STDOUT, text=True)
 
 
 def get(who, path, data=None):

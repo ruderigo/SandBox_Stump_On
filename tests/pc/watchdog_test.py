@@ -8,6 +8,7 @@
 # normally" brings it back to a normal start.
 # Run: python3 tests/pc/watchdog_test.py
 import json, os, signal, subprocess, sys, tempfile, time, urllib.request
+import stumplog          # the Stump's output in a file, not a 4 KB Windows pipe
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -86,8 +87,8 @@ def mode():
         return None
 
 
-svc = subprocess.Popen([sys.executable, "-u", "stump_pc.py", "--service"], cwd=folder,
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+svc = stumplog.Popen([sys.executable, "-u", "stump_pc.py", "--service"], cwd=folder,
+                       stderr=subprocess.STDOUT, text=True)
 
 
 def scenario():
