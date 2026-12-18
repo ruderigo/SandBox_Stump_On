@@ -34,7 +34,7 @@ try:
 except ImportError:
     import json
 
-API_VERSION = 4
+API_VERSION = 5
 
 # In-house plugins: the only ones loaded in safe mode, and the only ones
 # allowed a gate priority below 20 (the access-control band).
@@ -160,6 +160,9 @@ def clear_marker():
 
 
 # ── the Api a plugin's setup() receives ───────────────────────────────
+
+_seam_owners = {}       # seam -> the pack that set it (Plugin API 5)
+
 
 class Api:
     """What setup(stump) gets: registration bound to one plugin's name."""
@@ -287,6 +290,37 @@ class Api:
         remote.is_open(), remote.close(). identify: prove the Stump's
         identity on it. Plugin API 3 (1.0.0-beta.55)."""
         return Remote(self.name, dest_hex, app_name, tuple(aspects), identify)
+
+    # seams between Stumps (Plugin API 5, 1.0.0-beta.125, M1.6): where a
+    # pack like TribeNet steps in. One pack each; nothing changes without one.
+    def _seam(self, holder, key, fn, what):
+        other = _seam_owners.get(what)
+        if other and other != self.name:
+            raise ValueError("%s is already %s's" % (what, other))
+        _seam_owners[what] = self.name
+        holder[key] = fn
+
+    def hello(self, prove, check):
+        """prove() -> bytes: what this Stump shows when it knocks on another
+        Stump's door or answers its knock (64 bytes at most). check(ip,
+        proof) -> bool: whether a Stump that showed a proof is taken; a
+        False refuses it at this door until it passes. Apps and Stumps from
+        before this seam say a plain hello and are taken as apps."""
+        from urns.interfaces import door
+        self._seam(door.SEAMS, "prove", prove, "the hello")
+        door.SEAMS["check"] = check
+
+    def knock_filter(self, fn):
+        """fn(card) -> bool: whether to knock on the Stump whose STUMP?
+        answer is card (name, lxmf, release, door...)."""
+        import discovery
+        self._seam(discovery.KNOCK_FILTER, 0, fn, "the knock filter")
+
+    def auto_open(self, fn):
+        """fn(room) -> bool: whether #wifi-mesh (a wild Stump with Stumps on
+        its Wi-Fi) and #lora-mesh (a radio reachable) open by themselves."""
+        import rrc
+        self._seam(rrc.AUTO_OPEN, 0, fn, "the rooms that open by themselves")
 
     def provide(self, service, obj):
         _services[service] = (self.name, obj)

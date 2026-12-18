@@ -328,6 +328,22 @@ def knocked():
             for ip, v in sorted(_knocked.items(), key=lambda kv: -kv[1]["at"])]
 
 
+# The seam on which Stumps to knock on (M1.6, plugins.Api.knock_filter):
+# fn(card) -> bool, card the Stump's STUMP? answer. None: every Stump.
+KNOCK_FILTER = [None]
+
+
+def _knock_ok(card):
+    fn = KNOCK_FILTER[0]
+    if fn is None:
+        return True
+    try:
+        return bool(fn(card))
+    except Exception as e:
+        print("[discovery] the pack's knock filter failed:", e)
+        return False
+
+
 async def knock_round(door, me, sock=None, wait_s=KNOCK_WAIT_S):
     """Asks "who's a Stump here?" on the network of `me` (this Stump's
     address on the Wi-Fi it joined) and knocks on the door of every Stump
@@ -368,6 +384,8 @@ async def knock_round(door, me, sock=None, wait_s=KNOCK_WAIT_S):
                 continue
             if not isinstance(c, dict) or c.get("stump") != 1 or c.get("door") != door.listen_port:
                 continue
+            if not _knock_ok(c):
+                continue                    # a pack chose not to (M1.6)
             if door.knock(ip):
                 out.append(ip)
                 if ip not in _knocked:

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-beta.125
+**Seams for packs between Stumps (M1.6), Plugin API 5** (`plugins.Api.hello`, `knock_filter`, `auto_open`; `urns/interfaces/door.py` `SEAMS`, `STUMP_MARK`, `refused`; `discovery.KNOCK_FILTER`; `rrc.AUTO_OPEN`). Where a pack like TribeNet steps in; nothing changes without one.
+- **`stump.hello(prove, check)`**: with a pack's `prove`, a Stump's knock and its answer to a Stump's knock carry a Stump mark and the proof (up to 64 bytes); the other side's `check(ip, proof)` decides. A Stump that showed a proof and failed is refused at that door: not learned, its packets dropped, until it passes. Covers the boards' doors and a computer's road to the boards (beta.124). Apps say a plain hello and are taken as before. A Stump from before the seam says a plain hello too, so it's taken as an app (Rodrigo, 18 Dec: backward compatible; the new feature once it's updated).
+- **`stump.knock_filter(fn)`**: `fn(card)` chooses which Stumps to knock on, from their `STUMP?` answer.
+- **`stump.auto_open(fn)`**: `fn(room)` decides whether `#wifi-mesh` (a Stump in no chain with Stumps on its Wi-Fi) and `#lora-mesh` (a radio reachable) open by themselves.
+- One pack per seam (a second one is refused at setup).
+- `final_firmware/docs/PLUGINS.md` documents the three.
+
+Tests: `tests/mp/seams.py` (new): no pack, nothing changes; a test pack's code on the hello: a Stump with it taken and answered with the code, one with a wrong code refused and its packets dropped until it shows the code, an app and a Stump from before the seam taken as apps, a computer's road the same; the knock filter; the pack stops `#wifi-mesh` from opening and keeps `#lora-mesh` unlisted. `tests/mp/plugin_api.py`: API 5.
+
 ## 1.0.0-beta.124
 **A computer and a board on the same Wi-Fi meet (M1.5)** (`urns/interfaces/door.py` `StumpRoadInterface`, `discovery._door`, `knock_loop`, `example_node.main`, `rrc_mesh._WIFI_ROADS`; Rodrigo, 17 Dec: option B). A computer Stump with local discovery (AutoInterface) has no door, and a board can't do AutoInterface (no IPv6), so they never met: the boards' knock (beta.119) only knocks on Stumps whose `STUMP?` card shows a door. Now such a computer has a road to the boards on its network, *Stumps on this Wi-Fi*, on the door's port: it knocks on their doors once a minute (`STUMP?`, as the boards do) and talks only with the Stumps that answered the hello (their ACK). It takes nothing from anyone else, isn't in its `STUMP?` card, so apps keep AutoInterface alone: one road per app. A board that stops answering for three rounds (`ROAD_QUIET_S`, 180 s) is dropped, and taken back when it answers again, at its new address if it changed. One interface for every board: a board's door always answers on port 4243, so there can be only one socket there. The boards see the computer at their door; the computer's road counts as a Wi-Fi road for sibling Stumps (beta.122, beta.123), so rooms and `#wifi-mesh` follow. Not on a Stump in a chain (no knock there), nor in a rescue start.
 - `/admin` → *Interfaces*: "Stumps on this Wi-Fi", with how many are on the road.

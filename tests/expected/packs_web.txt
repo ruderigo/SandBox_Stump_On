@@ -10,4 +10,4 @@
 200 OK True True True True
 200 OK application/json; charset=utf-8 {"closed": [], "open": [{"id": 1, "ends": <time>, "room": "main", "question": "Best <b>drink</b>?", "closed": null, "options": ["tea", "coffee"], "counts": [0, 1], "by": "alice"}]}
 cards: True False
-{"api": 4, "trigger": "!", "plugins": [{"pages": [], "commands": ["fsadd", "fsdel", "fshelp", "fslist", "fsset", "fsshow"], "name": "fservbot", "version": "1.1"}, {"pages": [], "commands": ["admin", "auth", "invite", "whoami"], "name": "stumpid", "version": "1.1"}, {"pages": ["/p/tavern/votes.json", "/p/tavern/"], "commands": ["8ball", "quote", "roll", "seen", "slap", "vote"], "name": "tavern", "version": "1.4"}]}
+{"api": 5, "trigger": "!", "plugins": [{"pages": [], "commands": ["fsadd", "fsdel", "fshelp", "fslist", "fsset", "fsshow"], "name": "fservbot", "version": "1.1"}, {"pages": [], "commands": ["admin", "auth", "invite", "whoami"], "name": "stumpid", "version": "1.1"}, {"pages": ["/p/tavern/votes.json", "/p/tavern/"], "commands": ["8ball", "quote", "roll", "seen", "slap", "vote"], "name": "tavern", "version": "1.4"}]}
