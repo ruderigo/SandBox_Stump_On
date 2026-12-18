@@ -2166,6 +2166,8 @@ def _render_admin_interfaces_section(lang):
             label = T("admin_chain_header")
         elif kind == "DoorInterface":
             label = T("admin_if_door")
+        elif kind == "StumpRoadInterface":
+            label = T("admin_if_road")
         elif kind.startswith("TCP"):
             label = "TCP"
         else:
@@ -2187,6 +2189,8 @@ def _render_admin_interfaces_section(lang):
             except Exception:
                 stumps = 0
             facts.append("Peers: %d at the door, %d of them Stumps" % (len(at), stumps))
+        elif kind == "StumpRoadInterface":
+            facts.append("Stumps: %d on the road" % len(getattr(i, "peers", None) or {}))
         facts.append("Traffic: \u2191" + _size(getattr(i, "txb", 0) or 0)
                      + " \u2193" + _size(getattr(i, "rxb", 0) or 0))
         rows += ("<p class='ifr'><b>" + ("\u25cf " if up else "\u25cb ") + label + "</b> "

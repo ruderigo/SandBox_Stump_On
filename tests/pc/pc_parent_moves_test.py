@@ -5,6 +5,7 @@
 # without anyone running the Provisioner. Two computer Stumps on loopback
 # (127.0.9.x); Linux only. Run: python3 tests/pc/pc_parent_moves_test.py
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
+import stumplog          # the Stump's output in a file, not a 4 KB Windows pipe
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -58,8 +59,8 @@ def write_config(who, parent=None, extra=""):
 
 
 def start(name):
-    procs[name] = subprocess.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder_of(name),
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    procs[name] = stumplog.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder_of(name),
+                                   stderr=subprocess.STDOUT, text=True)
 
 
 def stop(name):

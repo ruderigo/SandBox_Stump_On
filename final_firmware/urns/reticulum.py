@@ -140,6 +140,7 @@ class Reticulum:
         "ChainUplinkInterface": "chain",       # Stump-to-Stump over Wi-Fi (chain.py)
         "ChainHubInterface":    "chain",
         "DoorInterface":        "door",        # Reticulum for the apps on this Stump's Wi-Fi (door.py)
+        "StumpRoadInterface":   "door",        # a computer's road to the boards on its Wi-Fi (door.py)
     }
 
     def _resolve_board(self, iface_config):

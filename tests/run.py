@@ -70,6 +70,7 @@ TESTS = [
     ("scope_roads", "assert", []),
     ("wifi_siblings", "assert", []),
     ("wild_rooms", "assert", []),
+    ("stump_road", "assert", []),
     ("line_rejoin", "assert", []),
     ("announce_stamp", "assert", []),
     ("stamps", "assert", []),

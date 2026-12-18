@@ -2114,7 +2114,7 @@ def _radio():
 # The Wi-Fi roads between Stumps out of a chain (1.0.0-beta.122, M1.3):
 # the door, AutoInterface, a UDP or TCP interface. Not a radio, the Heltec
 # bridge included (it runs over Wi-Fi, but it's a LoRa radio).
-_WIFI_ROADS = ("DoorInterface", "AutoInterface", "UDPInterface", "TCPClientInterface")
+_WIFI_ROADS = ("DoorInterface", "StumpRoadInterface", "AutoInterface", "UDPInterface", "TCPClientInterface")
 
 
 def _wifi_road(dest_hash_bytes):

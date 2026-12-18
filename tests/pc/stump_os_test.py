@@ -5,6 +5,7 @@
 # shutdown asked from it lands as a request file in the Stump's folder (a
 # systemd path unit picks it up on the Pi). Run: python3 tests/pc/stump_os_test.py
 import os, re, subprocess, sys, tempfile, time, urllib.request, urllib.error, urllib.parse
+import stumplog          # the Stump's output in a file, not a 4 KB Windows pipe
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -65,8 +66,8 @@ open(os.path.join(folder, "config.py"), "w", encoding="utf-8").write(cfg)
 
 
 def start():
-    p = subprocess.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder,
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    p = stumplog.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder,
+                         stderr=subprocess.STDOUT, text=True)
     t0 = time.time()
     while time.time() - t0 < 60:
         try:

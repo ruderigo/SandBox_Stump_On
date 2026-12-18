@@ -902,6 +902,12 @@ propagation node.
   home Wi-Fi meet with no chain. Not on a Stump in a chain (its Stumps
   already link over it); `DOOR_KNOCK = False` in `config.py` turns it off.
   The door's row in *Interfaces* says how many at the door are Stumps.
+  A computer with local discovery (no door) knocks too, from its road to
+  the boards (*Stumps on this Wi-Fi*, since 1.0.0-beta.124): it talks only
+  with the Stumps that answer, isn't in its `STUMP?` card (apps keep
+  AutoInterface), drops a board that stops answering for three rounds and
+  takes it back when it answers again. A computer and a board meet with no
+  chain.
 - **Seeing it:** `/admin` → *On the air* → *Interfaces* (since
   1.0.0-beta.89) lists each interface on two lines: a plain label with up
   or down, then the interface as this Stump's Reticulum names it.

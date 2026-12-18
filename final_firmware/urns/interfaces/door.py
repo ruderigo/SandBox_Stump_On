@@ -132,3 +132,49 @@ class DoorInterface(UDPInterface):
         now = time.time()
         return [{"ip": ip, "heard_s": int(now - v[1])}
                 for ip, v in sorted(self.peers.items(), key=lambda kv: -kv[1][1])]
+
+
+# How long a Stump on the road stays without answering: three knock rounds
+# (discovery.KNOCK_EVERY_S is 60 s). Each round's ACK keeps it.
+ROAD_QUIET_S = 180
+
+
+class StumpRoadInterface(DoorInterface):
+    """A computer's road to the boards on its Wi-Fi (1.0.0-beta.124, M1.5).
+
+    A computer Stump reaches apps over AutoInterface and has no door; a
+    board can't do AutoInterface (no IPv6). This interface, on the door's
+    port, knocks on the boards' doors (discovery.knock_loop) and talks only
+    with the Stumps that answered: a hello's ACK puts one on the road,
+    nothing else does. It isn't shown in this Stump's STUMP? card, so apps
+    keep AutoInterface alone: one road per app. A board that stops
+    answering for ROAD_QUIET_S is dropped, and taken back when it answers
+    again, at its new address if it changed. One interface for every board:
+    a board's door always answers on this port, so there can be only one."""
+
+    def __init__(self, config):
+        config.setdefault("name", "Stumps on this Wi-Fi")
+        super().__init__(config)
+
+    def accept(self, data, addr):
+        ip = ip_of(addr)
+        if ip is None:
+            return False
+        if data[:len(HELLO)] == HELLO:
+            if data[len(HELLO):len(HELLO) + 3] == b"ACK":
+                self._learn(ip)        # a Stump that answered our knock
+            return False               # a hello isn't a Reticulum packet
+        if ip not in self.peers:
+            return False               # only the Stumps on the road
+        self.peers[ip][1] = time.time()
+        return True
+
+    def forget_quiet(self, now=None):
+        """Drops the Stumps that haven't answered for ROAD_QUIET_S; the
+        addresses dropped."""
+        now = time.time() if now is None else now
+        gone = [ip for ip, v in self.peers.items() if now - v[1] > ROAD_QUIET_S]
+        for ip in gone:
+            del self.peers[ip]
+            log("Road: " + ip + " stopped answering", LOG_NOTICE)
+        return gone
