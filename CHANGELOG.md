@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.126
+**A Stump that meshes with another is a Stump, on both sides** (Rodrigo, 18 Dec; `discovery.is_stump`, `_stumps`; `admin_web.py`). A board's `/admin` counted as Stumps only those it knocked on itself, so a computer's road (beta.124, no door in its `STUMP?` card, so never knocked on) showed at the door as a peer, not a Stump. Now every address that answered `STUMP?` as a Stump counts, door or no door: with the Mac and the other board on the Wi-Fi, each board shows `2 at the door, 2 of them Stumps`. Nothing changes on the wire; the road still stays out of the card, and who is knocked on is unchanged.
+
+Tests: `tests/mp/door_knock.py`: a computer Stump with no door is a Stump; a bad card or another network isn't.
+
 ## 1.0.0-beta.125
 **Seams for packs between Stumps (M1.6), Plugin API 5** (`plugins.Api.hello`, `knock_filter`, `auto_open`; `urns/interfaces/door.py` `SEAMS`, `STUMP_MARK`, `refused`; `discovery.KNOCK_FILTER`; `rrc.AUTO_OPEN`). Where a pack like TribeNet steps in; nothing changes without one.
 - **`stump.hello(prove, check)`**: with a pack's `prove`, a Stump's knock and its answer to a Stump's knock carry a Stump mark and the proof (up to 64 bytes); the other side's `check(ip, proof)` decides. A Stump that showed a proof and failed is refused at that door: not learned, its packets dropped, until it passes. Covers the boards' doors and a computer's road to the boards (beta.124). Apps say a plain hello and are taken as before. A Stump from before the seam says a plain hello too, so it's taken as an app (Rodrigo, 18 Dec: backward compatible; the new feature once it's updated).

@@ -2180,12 +2180,13 @@ def _render_admin_interfaces_section(lang):
         if kind == "AutoInterface":
             facts.append("Peers: %d reachable" % len(getattr(i, "peers", None) or {}))
         elif kind == "DoorInterface":
-            # Who is at the door, and how many of them are Stumps this one
-            # knocked on (discovery.knock_round, 1.0.0-beta.119).
+            # Who is at the door, and how many of them are Stumps: every
+            # address that answered "STUMP?" as a Stump, door or not
+            # (discovery.is_stump, 1.0.0-beta.126), whichever side knocked.
             at = getattr(i, "peers", None) or {}
             try:
                 import discovery
-                stumps = len([k for k in discovery.knocked() if k["ip"] in at])
+                stumps = len([ip for ip in at if discovery.is_stump(ip)])
             except Exception:
                 stumps = 0
             facts.append("Peers: %d at the door, %d of them Stumps" % (len(at), stumps))
