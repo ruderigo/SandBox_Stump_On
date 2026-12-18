@@ -94,6 +94,11 @@ check("... and nothing else: not itself, another network, no door, another port,
       ip_sent(ds.sent) == ["192.168.0.11", "192.168.0.20"], ip_sent(ds.sent))
 k = discovery.knocked()
 check("the Stumps knocked on are listed, with their names", sorted(x["name"] for x in k) == ["LaBuche", "qwerty"] and k[0]["heard_s"] >= 0, k)
+check("a computer Stump (no door, it knocks on ours) is a Stump all the same (beta.126)",
+      discovery.is_stump("192.168.0.189") and discovery.is_stump("192.168.0.11"), discovery._stumps)
+check("... and what isn't a Stump's card, or is on another network, isn't",
+      not discovery.is_stump("192.168.0.13") and not discovery.is_stump("192.168.0.14")
+      and not discovery.is_stump("10.0.0.5") and not discovery.is_stump(ME), discovery._stumps)
 
 # ── when a Stump knocks at all ─────────────────────────────────────────
 import config

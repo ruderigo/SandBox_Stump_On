@@ -357,7 +357,7 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 #   [print(f'    {str(f.relative_to(\"final_firmware\"))!r}: {hashlib.sha256(f.read_bytes()).hexdigest()[:16]!r},')
 #    for f in sorted(Path('final_firmware').rglob('*')) if f.is_file()]"
 EXPECTED_FILE_HASHES = {
-    "admin_web.py": "5e582a4859844789",
+    "admin_web.py": "bd3aad2d97b9d04f",
     "announcer.py": "555c52b729947a67",
     "barkeep.py": "7ee2737edf02b934",
     "billboard.py": "73e95795f9430ea5",
@@ -366,7 +366,7 @@ EXPECTED_FILE_HASHES = {
     "chain.py": "5a490e2bc7ffde1f",
     "config.py": "1d79c0849227c5a5",
     "conn.py": "b17cf4fb4f80fbbf",
-    "discovery.py": "2a299aba66bffc2b",
+    "discovery.py": "ba086e6cab06e327",
     "docs/ARBORIST.md": "a6751cc4b70b73ad",
     "docs/CHAIN.md": "d290425d55b4fe70",
     "docs/CLIENT_QUICKSTART.md": "2a1bdb35c74a15f0",
@@ -380,7 +380,7 @@ EXPECTED_FILE_HASHES = {
     "docs/PC.md": "1cdf92df3c725e5a",
     "docs/PI.md": "9e9711862e13f9d7",
     "docs/PLUGINS.md": "b899de82e7bfe927",
-    "example_node.py": "8e309a72c826c67f",
+    "example_node.py": "3373d9e61161d39d",
     "features.py": "81e8af361c64a911",
     "fserv.py": "3fec6839152db4b3",
     "fservbot/plugin.json": "12b3c544160411e3",

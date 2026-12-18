@@ -270,6 +270,7 @@ KNOCK_EVERY_S = 60      # how often the Stumps on this Wi-Fi are asked for and k
 KNOCK_FIRST_S = 15      # after the start: the Wi-Fi joined, the door open
 KNOCK_WAIT_S = 2.0      # how long the answers to one question are listened for
 _knocked = {}           # ip -> {"name", "lxmf", "at"}: Stumps whose doors were knocked on
+_stumps = {}            # ip -> steady.s(): every address that answered "STUMP?" as a Stump (beta.126)
 
 
 def _door():
@@ -328,6 +329,13 @@ def knocked():
             for ip, v in sorted(_knocked.items(), key=lambda kv: -kv[1]["at"])]
 
 
+def is_stump(ip):
+    """Whether ip is a Stump: it answered "STUMP?" as one, door or no door
+    (a computer's road has none, 1.0.0-beta.124). A Stump that meshes with
+    this one is a Stump (Rodrigo, 18 Dec), whichever side knocked first."""
+    return ip in _stumps or ip in _knocked
+
+
 # The seam on which Stumps to knock on (M1.6, plugins.Api.knock_filter):
 # fn(card) -> bool, card the Stump's STUMP? answer. None: every Stump.
 KNOCK_FILTER = [None]
@@ -382,7 +390,10 @@ async def knock_round(door, me, sock=None, wait_s=KNOCK_WAIT_S):
                 c = json.loads(bytes(data))
             except Exception:
                 continue
-            if not isinstance(c, dict) or c.get("stump") != 1 or c.get("door") != door.listen_port:
+            if not isinstance(c, dict) or c.get("stump") != 1:
+                continue
+            _stumps[ip] = steady.s()            # a Stump, whether or not it has a door to knock on
+            if c.get("door") != door.listen_port:
                 continue
             if not _knock_ok(c):
                 continue                    # a pack chose not to (M1.6)
