@@ -82,31 +82,36 @@ again = P._pc_copy_firmware(fw, folder)
 check("an update changes nothing, and keeps config.py", again == 0
       and "Test hotspot" in open(os.path.join(folder, "config.py"), encoding="utf-8").read(), again)
 
+# The Stump's output goes to a file, not a pipe read at the end: on Windows a
+# pipe holds about 4 KB, and once full the Stump's next print waits for a
+# reader that never comes -- its event loop froze and /node.json timed out
+# (beta.124: the road's few extra lines took the log past 4,065 bytes;
+# Linux and macOS pipes hold 64 KB).
+node_log_path = os.path.join(work, "stump.log")
+node_log = open(node_log_path, "w", encoding="utf-8")
 node = subprocess.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder,
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                        env=dict(os.environ, STUMP_DUMP_AFTER="45"))   # diagnostic (Windows, beta.124)
+                        stdout=node_log, stderr=subprocess.STDOUT, text=True)
+
+
+def node_output():
+    node_log.flush()
+    with open(node_log_path, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
 lxmf = None
 t0 = time.time()
-why = []                                # diagnostic (Windows, beta.124): why each try failed
 while time.time() - t0 < 60:
     try:
         lxmf = json.loads(get("/node.json")[1])["lxmf"]
         break
-    except Exception as e:
-        why.append("%.0fs %s: %s" % (time.time() - t0, type(e).__name__, e))
+    except Exception:
         time.sleep(1)
 check("the computer Stump starts and serves /node.json", bool(lxmf))
 early_log = None
 if not lxmf:
-    print("why /node.json failed (first and last tries):")
-    for w in why[:3] + ["..."] + why[-3:]:
-        print("  " + w)
-    time.sleep(5)                       # past the 45 s stack dump, if it comes
     node.kill()
-    early_log = node.communicate()[0]
-    print("---- the computer Stump's whole log ----")
-    print(early_log)
-    print("---- end of the log ----")
+    node.wait()
+    early_log = node_output()
     annotate("computer Stump log: " + early_log[-3000:])
 if lxmf:
     for path in ("/", "/tools", "/rrc", "/admin", "/p/tavern/"):
@@ -149,13 +154,15 @@ if early_log is not None:
 else:
     node.terminate()
     try:
-        log = node.communicate(timeout=20)[0]
+        node.wait(timeout=20)
     except subprocess.TimeoutExpired:
         node.kill()
-        log = node.communicate()[0]
+        node.wait()
+    log = node_output()
 check("no tracebacks in the computer Stump's log", "Traceback" not in log, log[log.find("Traceback"):][:1500])
 if any(f.startswith("a CAM joins it") for f in FAIL):
     print("computer Stump log (tail):\n" + log[-4000:])
+node_log.close()
 shutil.rmtree(work, ignore_errors=True)
 print("FAILURES", FAIL)
 sys.exit(1 if FAIL else 0)
