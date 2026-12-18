@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.127
+**The same line on a computer's road as on a board's door** (Rodrigo, 18 Dec; `admin_web.py`). `/admin` on a computer said `Stumps: N on the road`; it now says `Peers: N on the road, M of them Stumps`, as a board says `Peers: N at the door, M of them Stumps` (Stumps counted by `discovery.is_stump`, beta.126).
+
+Tests: `tests/mp/admin_interfaces.py`: a board's door and a computer's road give the same line.
+
 ## 1.0.0-beta.126
 **A Stump that meshes with another is a Stump, on both sides** (Rodrigo, 18 Dec; `discovery.is_stump`, `_stumps`; `admin_web.py`). A board's `/admin` counted as Stumps only those it knocked on itself, so a computer's road (beta.124, no door in its `STUMP?` card, so never knocked on) showed at the door as a peer, not a Stump. Now every address that answered `STUMP?` as a Stump counts, door or no door: with the Mac and the other board on the Wi-Fi, each board shows `2 at the door, 2 of them Stumps`. Nothing changes on the wire; the road still stays out of the card, and who is knocked on is unchanged.
 

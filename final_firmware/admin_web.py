@@ -2191,7 +2191,15 @@ def _render_admin_interfaces_section(lang):
                 stumps = 0
             facts.append("Peers: %d at the door, %d of them Stumps" % (len(at), stumps))
         elif kind == "StumpRoadInterface":
-            facts.append("Stumps: %d on the road" % len(getattr(i, "peers", None) or {}))
+            # The same line as a board's door (Rodrigo, 18 Dec): peers, then
+            # how many are Stumps (discovery.is_stump), on the road.
+            at = getattr(i, "peers", None) or {}
+            try:
+                import discovery
+                stumps = len([ip for ip in at if discovery.is_stump(ip)])
+            except Exception:
+                stumps = 0
+            facts.append("Peers: %d on the road, %d of them Stumps" % (len(at), stumps))
         facts.append("Traffic: \u2191" + _size(getattr(i, "txb", 0) or 0)
                      + " \u2193" + _size(getattr(i, "rxb", 0) or 0))
         rows += ("<p class='ifr'><b>" + ("\u25cf " if up else "\u25cb ") + label + "</b> "
