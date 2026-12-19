@@ -786,15 +786,28 @@ padlock, offline too.
   recommends an ordinary TLD (`.app` and `.dev` are HSTS-preloaded: a
   lapsed certificate there is an error nobody can click through).
 - The module is `stump_tls`, not `tls` (MicroPython has a built-in `tls`).
+- **Or your own CA (1.0.0-beta.130):** no name, no internet. The
+  Provisioner (`--make-ca`, then `--issue-cert PORT`) or Arborist
+  (Settings → *HTTPS from your own CA*) signs each Stump's certificate for
+  its **addresses**, its own Wi-Fi's and the shared Wi-Fi's (`info.json`
+  `"ips"`), with the same two CA files in either tool. Phones install the
+  CA once from `/ca`. Then `/admin` and the recorder move to
+  `https://<the address the visitor reached>`, on the shared Wi-Fi too,
+  after the same `/tls-ok` check. `/admin` shows the Stump's addresses
+  and any its certificate doesn't carry. The images ask the router for
+  the last address after a restart (1.0.0-beta.129), so it rarely changes.
+  Steps: `docs/HTTPS_SETUP.md`, *Your own CA*.
+- **The Stump image needs `ssl` frozen in** (1.0.0-beta.128): without it,
+  no HTTPS at all.
 
 *Status:* served under MicroPython to a client that verified it like a
 browser (test CA, ECDHE-ECDSA-AES256-GCM); the recorder window's hand-off
 tested in a browser engine with a fake microphone (record, hand back,
 encode to Opus, send; a recorder opened by another site refuses).
 `--install-cert` checks tested on valid, mismatched, expired,
-near-expiry, intermediate-less, RSA and wildcard certificates. Not yet
-measured on the ESP32 itself: handshake time and memory
-(`bench/tls_probe.py`, `HTTPS_SETUP.md` step 0).
+near-expiry, intermediate-less, RSA and wildcard certificates. Measured
+on a WROVER (19 Dec 2026, `bench/tls_probe.py`): a handshake 0.69–0.84 s,
+free memory steady; six at once, taken one after another, 1.4–2.3 s each.
 
 **Next field test:** `docs/FIELD_TEST.md` is the checklist for this
 build — what's new, in the order to check it on site, with the questions

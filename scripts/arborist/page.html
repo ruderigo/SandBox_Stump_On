@@ -1764,8 +1764,11 @@ async function caIssue() {
   CURRENT = repl;
   step(2);
   var addrs = await R.boardAddresses(repl), set = await R.readSettings(repl).catch(function () { return null; });
+  if (addrs.ssid && !addrs.wifi)
+    throw new Error("It didn't get on its Wi-Fi (" + addrs.ssid + "), so its address there isn't known: a certificate now would miss it. " +
+                    "Check the Wi-Fi is up and its password in its settings, then try again. Nothing changed.");
   var ips = [addrs.wifi, addrs.own].filter(Boolean);
-  if (!ips.length) throw new Error("The Stump didn't say any address: let it start (on its Wi-Fi), then try again. Nothing changed.");
+  if (!ips.length) throw new Error("The Stump didn't say any address. Nothing changed.");
   step(3);
   var cert = await R.issueCert(ca, ips, set && set.NODE_NAME || "");
   await R.putCert(repl, cert, CAF.cert);

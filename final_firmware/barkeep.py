@@ -2524,7 +2524,7 @@ def _render_ca_page(lang):
     steps = "".join("<h3>%s</h3><p>%s</p>" % (t("ca_" + w), t("ca_" + w + "_how"))
                     for w in ("iphone", "android", "mac", "windows"))
     return ("<h1>" + t("ca_title") + "</h1><p>" + t("ca_intro") + "</p>"
-            "<p><a class='btn' href='/ca.pem' download='stump-ca.crt'>" + t("ca_download") + "</a></p>"
+            "<p><a href='/ca.pem' download='stump-ca.crt'>" + t("ca_download") + "</a></p>"
             + steps + "<p class='sub'>" + t("ca_warn") + "</p>")
 
 
