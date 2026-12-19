@@ -3,3 +3,8 @@
 # image/build.sh).
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions-stump.csv"
+
+# After a restart of the board or of the router, ask the router for the
+# address it had before (kept in NVS), so its certificate still matches;
+# the router grants it if it's free (Rodrigo, 19 Dec; 1.0.0-beta.129).
+CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y

@@ -60,6 +60,15 @@ so it's 1 MiB on a 4 MiB WROVER and 5 MiB on an 8 MiB S3-CAM. Its tag
 (`image/stage.py partitions_tag`) is `STUMP_IMAGE_PARTITIONS` in the
 Provisioner; a test keeps them equal.
 
+## The address on a shared Wi-Fi
+
+Both images ask the router, after a restart of the board or of the router,
+for the address the board had before (`CONFIG_LWIP_DHCP_RESTORE_LAST_IP`
+in `boards/*/sdkconfig.stump`; ESP-IDF keeps it in NVS). The router grants
+it if no one else took it, so a board's HTTPS certificate keeps matching
+its address on the shared Wi-Fi (Rodrigo, 19 Dec 2026). An erase clears it:
+the board then takes whatever the router gives.
+
 ## Building it yourself
 
 In a checkout with ESP-IDF v5.5.1 set up (`. $IDF_PATH/export.sh`) and a
