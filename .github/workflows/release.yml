@@ -101,6 +101,11 @@ jobs:
         if: steps.mp-cache.outputs.cache-hit != 'true'
         run: sh scripts/build_micropython.sh ~/micropython-f32
 
+      - name: Python packages the tests use (as tests.yml)
+        # cryptography: the Provisioner's own CA (1.0.0-beta.130), which
+        # tests/arborist_test.py checks against Arborist's.
+        run: python3 -m pip install cryptography pyserial
+
       - name: Test suite (a release is never built from a failing tree)
         run: |
           export MICROPYTHON=$HOME/micropython-f32/micropython
