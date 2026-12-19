@@ -27,6 +27,10 @@ browser that blocks the window falls back to the phone's recorder app.
 The examples use `labuche.org` and `stump.labuche.org`. Replace them with
 yours everywhere.
 
+> **Or your own CA (1.0.0-beta.130), no domain at all:** see
+> [Your own CA](#your-own-ca) at the end. It works on any Wi-Fi, the shared
+> one too, for phones that install your CA once.
+
 > **Why not `labuche-stump.web.app`?** That name belongs to Google
 > (`web.app` is Firebase's domain). You can't add DNS records to it, and
 > the certificate's private key ends up on every Stump: anyone who took
@@ -275,3 +279,61 @@ then repeat steps 4 and 5.
 | Visitors stay on `http://` | Expected if the certificate expired (check `/admin`) or the phone's clock is wrong — renew, or fix the phone's date |
 | Phone shows a certificate warning | Someone typed the `https://` name directly after expiry; renew. (With a `.app`/`.dev` domain this error can't be bypassed — see step 1) |
 | ♪ still opens the recorder app | You're on `http://`, or on the router's LAN instead of the Stump's Wi-Fi |
+
+
+---
+
+## Your own CA
+
+No domain, no Let's Encrypt, no internet: **your own certificate
+authority** (CA) signs each Stump's certificate for its **addresses** —
+its own Wi-Fi's (`192.168.4.1`, or the chain's) and the shared Wi-Fi's
+(what the router gave it). It works on any Wi-Fi. Each phone, tablet or
+computer installs your CA **once**, from any Stump's `/ca` page; after
+that it trusts every Stump your CA signed.
+
+Made with the Provisioner or with Arborist: the same two files, so either
+tool uses a CA the other made.
+
+- **`ca.pem`**: the CA's certificate, what devices install.
+- **`ca-key.pem`**: its key, no passphrase. **Whoever has it can make
+  certificates your devices trust**: keep it safe, with a copy on a USB key.
+  Lose it, and every device installs a new CA.
+
+### With the Provisioner
+
+```bash
+python3 provisioner.py --make-ca                 # once: ~/.provisioner/ca/
+python3 provisioner.py --issue-cert PORT         # each Stump, on USB, started on its Wi-Fi
+```
+
+`--issue-cert` reads the Stump's two addresses, makes its certificate
+(824 days: Apple refuses a server certificate valid more than 825), and
+puts it on the board's `/tls/` with `ca.pem`. A CA kept elsewhere:
+`--issue-cert PORT --ca FOLDER`. A certificate made elsewhere:
+`--install-cert PORT fullchain.pem privkey.pem --ca-file ca.pem`.
+
+### With Arborist
+
+**Settings → HTTPS from your own CA**: *Make a CA* (two files in your
+downloads), then choose `ca.pem` and `ca-key.pem` and *Give it a
+certificate*. *Put certificate files from this computer on it* is
+`--install-cert`.
+
+### On the phones
+
+Open `http://<a Stump>/ca`: a download link and the steps for iPhone,
+Android, Mac and Windows. On an iPhone the CA also has to be turned on in
+Settings → General → About → Certificate Trust Settings.
+
+### When an address changes
+
+The board asks the router for its last address after a restart (the
+images, 1.0.0-beta.129), so it usually keeps it. If the router gives it
+another, `/admin` says which address isn't on its certificate: give it a
+new one (`--issue-cert`, or Arborist). A board moved to another Wi-Fi is
+set up again anyway. `/admin` shows its addresses, certificate or not.
+
+`/admin` and the voice recorder then move to `https://<the address the
+visitor reached>`, after the same `/tls-ok` check: a device without your
+CA stays on HTTP, with no warning.

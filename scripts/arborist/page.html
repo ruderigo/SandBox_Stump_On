@@ -157,6 +157,27 @@
     <p class="hint" id="id-info"></p>
     <div class="row"><button type="button" class="plain" id="id-put" disabled>Bring it back</button></div>
   </details>
+
+  <h3>HTTPS from your own CA</h3>
+  <p class="hint">Your own certificate authority (CA), made once and kept as two files, signs each Stump's certificate for its addresses: its own Wi-Fi's and the shared Wi-Fi's. Phones install the CA once, from the Stump's <code>/ca</code> page, and then reach your Stumps over HTTPS on any Wi-Fi. The same files as the Provisioner's (<code>--make-ca</code>, <code>--issue-cert</code>): either one uses a CA the other made. <b>Whoever has <code>ca-key.pem</code> can make certificates your phones trust: keep it safe, with a copy on a USB key.</b></p>
+  <div class="row"><button type="button" class="plain" id="ca-make">Make a CA</button></div>
+  <div class="two">
+    <div><label for="ca-cert">Your CA's <code>ca.pem</code></label><input type="file" id="ca-cert" accept=".pem,.crt,application/x-x509-ca-cert,text/plain"></div>
+    <div><label for="ca-key">Its <code>ca-key.pem</code></label><input type="file" id="ca-key" accept=".pem,text/plain"></div>
+  </div>
+  <p class="hint" id="ca-info" aria-live="polite"></p>
+  <div class="row"><button type="button" class="plain" id="ca-issue" disabled>Give it a certificate</button></div>
+  <details><summary>Put certificate files from this computer on it</summary>
+    <p class="hint">A certificate and its key made elsewhere: from your CA, or from Let's Encrypt for a name you own (as the Provisioner's <code>--install-cert</code>). With your CA's <code>ca.pem</code> chosen above, it goes on too, for phones.</p>
+    <div class="two">
+      <div><label for="tc-cert"><code>fullchain.pem</code></label><input type="file" id="tc-cert" accept=".pem,.crt,text/plain"></div>
+      <div><label for="tc-key"><code>privkey.pem</code></label><input type="file" id="tc-key" accept=".pem,.key,text/plain"></div>
+    </div>
+    <label for="tc-host">Its name <span class="hint">· only for a certificate with wildcard names</span></label>
+    <input type="text" id="tc-host" placeholder="stump.example.app" autocomplete="off" spellcheck="false">
+    <p class="hint" id="tc-info" aria-live="polite"></p>
+    <div class="row"><button type="button" class="plain" id="tc-put" disabled>Put it on the Stump</button></div>
+  </details>
 </section>
 
 <!-- Check ---------------------------------------------------------------------- -->
@@ -1710,6 +1731,80 @@ $("id-file").onchange = async function () {
   $("id-info").textContent = (r.name || "A Stump") + ", fingerprint " + await R.identityFingerprint(r.files) + ".";
   $("id-put").disabled = false;
 };
+// -- HTTPS from your own CA (1.0.0-beta.130) -------------------------------------
+var CAF = null;       // {cert, key} text of your CA, checked, or null
+function caIssueOk() { return !!CAF; }
+async function caRead() {
+  CAF = null; $("ca-issue").disabled = true; $("ca-info").className = "hint"; $("ca-info").textContent = "";
+  var c = $("ca-cert").files[0], k = $("ca-key").files[0];
+  if (!c || !k) return;
+  try {
+    var t = { cert: await c.text(), key: await k.text() }, ca = await R.loadCA(t.cert, t.key);
+    CAF = t;
+    $("ca-info").textContent = ca.info.cn + ", valid until " + new Date(ca.info.notAfter).toISOString().slice(0, 10) + ".";
+    $("ca-issue").disabled = false;
+  } catch (e) { $("ca-info").className = "err"; $("ca-info").textContent = e.message; }
+}
+$("ca-cert").onchange = caRead;
+$("ca-key").onchange = caRead;
+async function caMake() {
+  var ca = await R.makeCA();
+  download("ca.pem", ca.cert, "application/x-pem-file");
+  download("ca-key.pem", ca.key, "application/x-pem-file");
+  CAF = { cert: ca.cert, key: ca.key };
+  $("ca-info").className = "hint";
+  $("ca-info").textContent = ca.name + " is made: ca.pem and ca-key.pem are in your downloads. Keep both safe, with a copy on a USB key; choose them here next time.";
+}
+async function caIssue() {
+  if (!CAF) return false;
+  var ca = await R.loadCA(CAF.cert, CAF.key);
+  steps("A certificate from your CA", ["Choose the board", "Connect", "Read its addresses", "Make and put its certificate", "Restart"]);
+  step(0); await choosePort();
+  step(1); var repl = await readyRepl();
+  CURRENT = repl;
+  step(2);
+  var addrs = await R.boardAddresses(repl), set = await R.readSettings(repl).catch(function () { return null; });
+  var ips = [addrs.wifi, addrs.own].filter(Boolean);
+  if (!ips.length) throw new Error("The Stump didn't say any address: let it start (on its Wi-Fi), then try again. Nothing changed.");
+  step(3);
+  var cert = await R.issueCert(ca, ips, set && set.NODE_NAME || "");
+  await R.putCert(repl, cert, CAF.cert);
+  step(4); await R.restart(repl); await closePort(); CURRENT = null;
+  done("");
+  $("result").appendChild(para("Its certificate is on it, for " + ips.join(" and ") + ", valid until " +
+                               new Date(cert.info.not_after * 1000).toISOString().slice(0, 10) + ". It uses it from this restart. " +
+                               "Phones install your CA once from its /ca page. When its /admin says an address isn't on the certificate, give it a new one here."));
+}
+async function tcRead() {
+  $("tc-put").disabled = true; $("tc-info").className = "hint"; $("tc-info").textContent = "";
+  var c = $("tc-cert").files[0], k = $("tc-key").files[0];
+  if (!c || !k) return;
+  try {
+    var info = R.installInfo(await c.text(), $("tc-host").value.trim() || null);
+    if (info.not_after * 1000 < Date.now()) throw new Error("the certificate has expired");
+    $("tc-info").textContent = (info.host ? "For " + info.host : "For " + info.ips.join(", ")) + ", valid until " +
+                               new Date(info.not_after * 1000).toISOString().slice(0, 10) + ".";
+    $("tc-put").disabled = false;
+  } catch (e) { $("tc-info").className = "err"; $("tc-info").textContent = e.message; }
+}
+$("tc-cert").onchange = tcRead;
+$("tc-key").onchange = tcRead;
+$("tc-host").oninput = tcRead;
+async function tcPut() {
+  var full = await $("tc-cert").files[0].text(), key = await $("tc-key").files[0].text();
+  var info = R.installInfo(full, $("tc-host").value.trim() || null);
+  steps("Putting its certificate on it", ["Choose the board", "Connect", "Put its certificate", "Restart"]);
+  step(0); await choosePort();
+  step(1); var repl = await readyRepl();
+  CURRENT = repl;
+  step(2); await R.putCert(repl, { fullchain: full, key: key, info: info }, CAF ? CAF.cert : null);
+  step(3); await R.restart(repl); await closePort(); CURRENT = null;
+  done("");
+  $("result").appendChild(para("The certificate is on it (" + (info.host || info.ips.join(", ")) + "). It uses it from this restart: its /admin says whether HTTPS is on."));
+}
+$("ca-make").onclick = function () { act(caMake, "set-err"); };
+$("ca-issue").onclick = function () { act(caIssue, "set-err"); };
+$("tc-put").onclick = function () { act(tcPut, "set-err"); };
 $("id-save").onclick = function () { act(identitySave, "set-err"); };
 $("id-put").onclick = function () { act(identityPut, "set-err"); };
 
@@ -1839,6 +1934,8 @@ async function act(fn, errId) {
     $("set-put").disabled = !$("set-file").files.length;
     $("card-pack-go").disabled = !PACK;
     $("id-put").disabled = !KEEP;
+    $("ca-issue").disabled = !CAF;
+    $("tc-put").disabled = !($("tc-cert").files.length && $("tc-key").files.length);
   }
 }
 $("make-go").onclick = function () { act(mode() === "heltec" ? function () { return heltecWifi(helTarget()); } : make, "make-err"); };

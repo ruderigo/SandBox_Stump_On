@@ -134,7 +134,22 @@ def main():
               and hdr.get("files") and all(hashlib.sha256(body[o:o + l]).hexdigest() == h for _, o, l, h in hdr["files"]),
               {k: v for k, v in hdr.items() if k not in ("config_template", "files")})
         (work / "template.py").write_text(tpl, encoding="utf-8")
+        # Your own CA: the Provisioner's, used by Arborist (repl_test.js), and back.
+        import provisioner as PC
+        PC.make_ca(work / "pyca")
+        os.environ["STUMP_PYCA"] = str(work / "pyca")
         node_test("repl_test.js", MP, work / "repl", work / "template.py", B.FW)
+        try:
+            jc, jk = PC.load_ca(work / "repl" / "jsca")
+            (work / "leaf").mkdir()
+            f, k = PC.issue_cert_files(jc, jk, ["192.168.0.11", "192.168.4.1"], "LaBuche", work / "leaf")
+            info = PC.check_cert(str(f), str(k))
+            from cryptography import x509 as X
+            ok = X.load_pem_x509_certificate(f.read_bytes()).verify_directly_issued_by(jc) is None
+        except Exception as e:
+            info, ok = (None, [repr(e)], []), False
+        check("Arborist's CA, in the Provisioner: its Stump's certificate checks, for both addresses",
+              ok and info[0] and info[0]["ips"] == ["192.168.0.11", "192.168.4.1"] and not info[1], info)
         try:
             subprocess.run(["node", "-e", "require('playwright')"], check=True, capture_output=True, timeout=60)
             node_test("page_test.js", page, MP, work / "page", page_img)

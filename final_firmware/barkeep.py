@@ -2518,6 +2518,16 @@ _NO_REDIRECT = ("/home-file", "/tls-ok", "/rrc/poll", "/rrc/voice", "/rrc/send",
                 "/files.json", "/plugins.json", "/chain.json", "/stumps.json", "/hw.json", "/admin/radio.json", "/admin/poweroff", "/admin/bluetooth.json", "/admin/bt.json", "/admin/radiolink.json", "/tool?", "/lang", "/upload", "/post", "/chat")
 
 
+def _render_ca_page(lang):
+    """/ca: how to install your own CA on a phone or a computer, once."""
+    t = lambda k: i18n.t(k, lang)
+    steps = "".join("<h3>%s</h3><p>%s</p>" % (t("ca_" + w), t("ca_" + w + "_how"))
+                    for w in ("iphone", "android", "mac", "windows"))
+    return ("<h1>" + t("ca_title") + "</h1><p>" + t("ca_intro") + "</p>"
+            "<p><a class='btn' href='/ca.pem' download='stump-ca.crt'>" + t("ca_download") + "</a></p>"
+            + steps + "<p class='sub'>" + t("ca_warn") + "</p>")
+
+
 def _own_ap_ip():
     """This Stump's address on its own Wi-Fi."""
     try:
@@ -3458,6 +3468,18 @@ async def _serve(reader, writer, secure=False):
                                 "Content-Length: 0\r\nConnection: close\r\n\r\n")
             return
 
+        if method == "GET" and path.split("?")[0] in ("/ca", "/ca.pem"):
+            # Your own CA, for phones (stump_tls.py): install it once, and
+            # this Stump's HTTPS (and every Stump it made) is trusted.
+            pem = tls.ca_pem()
+            if pem is None:
+                await _send(writer, "404 Not Found", i18n.t("ca_none", i18n.get_lang(identifier)), "text/plain")
+            elif path.split("?")[0] == "/ca.pem":
+                await _send(writer, "200 OK", pem, "application/x-x509-ca-cert")
+            else:
+                await _send(writer, "200 OK", _page(_render_ca_page(i18n.get_lang(identifier))))
+            return
+
         if method == "GET" and path.startswith("/tls-ok"):
             # What the upgrade page fetches over HTTPS: reaching it at all
             # means the browser accepted the certificate.
@@ -3588,7 +3610,7 @@ async def run_barkeep_server(port=80):
     if ctx is not None:
         try:
             await asyncio.start_server(_handle_tls, "0.0.0.0", 443, ssl=ctx)
-            print("[web] HTTPS on 443 for", tls.status()["host"])
+            print("[web] HTTPS on 443 for", tls.status()["host"] or ", ".join(tls.status()["ips"]))
         except Exception as e:
             tls.mark_failed("couldn't open port 443: %s" % e, "port", str(e))
             print("[web] HTTPS not started:", e)

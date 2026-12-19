@@ -357,9 +357,9 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 #   [print(f'    {str(f.relative_to(\"final_firmware\"))!r}: {hashlib.sha256(f.read_bytes()).hexdigest()[:16]!r},')
 #    for f in sorted(Path('final_firmware').rglob('*')) if f.is_file()]"
 EXPECTED_FILE_HASHES = {
-    "admin_web.py": "2b37e572c5afb145",
+    "admin_web.py": "9e255cfb81e1bdb1",
     "announcer.py": "555c52b729947a67",
-    "barkeep.py": "7ee2737edf02b934",
+    "barkeep.py": "4eb4886e67ec631e",
     "billboard.py": "73e95795f9430ea5",
     "boot_common.py": "dc95827c3989d1ca",
     "captive_portal.py": "d1820b686ce5364b",
@@ -375,17 +375,17 @@ EXPECTED_FILE_HASHES = {
     "docs/FIELD_TEST.md": "7c13a96e77865b34",
     "docs/HIDDEN_FEATURES.md": "568bc132ab83a91b",
     "docs/HOME_BRANDING.md": "e1a1a9cf854dcdce",
-    "docs/HTTPS_SETUP.md": "12cbbf2de7c38810",
+    "docs/HTTPS_SETUP.md": "59042d89ba02729b",
     "docs/PACKS.md": "6c3df7358d00c64c",
     "docs/PC.md": "1cdf92df3c725e5a",
     "docs/PI.md": "9e9711862e13f9d7",
     "docs/PLUGINS.md": "b899de82e7bfe927",
-    "example_node.py": "d55a159ea5fb4c1c",
+    "example_node.py": "e74bbe57c2399cce",
     "features.py": "81e8af361c64a911",
     "fserv.py": "3fec6839152db4b3",
     "fservbot/plugin.json": "12b3c544160411e3",
     "guard.py": "e3ff61be5367b086",
-    "i18n.py": "8a48cbab6d8a0d26",
+    "i18n.py": "0beebf0cab5b9596",
     "keepalive.py": "fa8151f09d9a7641",
     "layout.py": "48b030ed144b50fd",
     "lib/bz2_fast_xtensawin.mpy": "ac55d9eda2126432",
@@ -409,7 +409,7 @@ EXPECTED_FILE_HASHES = {
     "settings.py": "32438f0730040da7",
     "steady.py": "e6f40196d9b7b8e5",
     "store.py": "24355bf33b6af39b",
-    "stump_tls.py": "32a9394408ae392e",
+    "stump_tls.py": "f42be2cdf399480e",
     "stumpid/plugin.json": "6b19e9911bbf4b75",
     "theme.py": "f4012514d7f00016",
     "third_party/codec2/COPYING": "9ebb6f82b7380a62",
@@ -3470,8 +3470,14 @@ def check_cert(cert_path, key_path, host=None):
     except Exception as e:
         return None, ["can't read the certificate: %s" % e], []
     names = [v for k, v in d.get("subjectAltName", ()) if k == "DNS"]
+    ips = [v for k, v in d.get("subjectAltName", ()) if k == "IP Address"]
     not_after = int(ssl.cert_time_to_seconds(d["notAfter"]))
     days = (not_after - int(_time.time())) // 86400
+    if ips and not names and host is None:
+        # From your own CA (--issue-cert, or Arborist): for addresses, not a name.
+        if days < 0:
+            problems.append("the certificate expired %d days ago" % -days)
+        return {"host": None, "ips": ips, "not_after": not_after}, problems, warnings
     if host is None:
         exact = [n for n in names if not n.startswith("*.")]
         if not exact:
@@ -3501,9 +3507,10 @@ def check_cert(cert_path, key_path, host=None):
     return {"host": host, "not_after": not_after}, problems, warnings
 
 
-def install_cert(port, cert_path, key_path, host=None):
+def install_cert(port, cert_path, key_path, host=None, ca_path=None):
     """--install-cert: checks the certificate here, then copies it to the
-    board's /tls/ (internal flash). The node uses it from its next boot."""
+    board's /tls/ (internal flash). The node uses it from its next boot.
+    ca_path: your own CA's certificate, copied too (phones fetch it at /ca)."""
     print(bold("\nInstalling HTTPS certificate"))
     info, problems, warnings = check_cert(cert_path, key_path, host)
     for w in warnings:
@@ -3514,21 +3521,145 @@ def install_cert(port, cert_path, key_path, host=None):
         print("Nothing was copied to the board.")
         return False
     import time as _time
-    print("  host: %s | valid until %s (%d days)" % (
-        info["host"], _time.strftime("%Y-%m-%d", _time.gmtime(info["not_after"])),
+    print("  %s | valid until %s (%d days)" % (
+        "host: " + info["host"] if info.get("host") else "addresses: " + ", ".join(info.get("ips") or []),
+        _time.strftime("%Y-%m-%d", _time.gmtime(info["not_after"])),
         (info["not_after"] - int(_time.time())) // 86400))
     with tempfile.TemporaryDirectory() as tmp:
         info_path = Path(tmp) / "info.json"
         info_path.write_text(json.dumps(info))
         run(["mpremote", "connect", port, "fs", "mkdir", ":/tls"], timeout=15)
-        for src, dst in ((cert_path, ":/tls/fullchain.pem"), (key_path, ":/tls/privkey.pem"),
-                         (str(info_path), ":/tls/info.json")):
+        copies = [(cert_path, ":/tls/fullchain.pem"), (key_path, ":/tls/privkey.pem"), (str(info_path), ":/tls/info.json")]
+        if ca_path:
+            copies.append((ca_path, ":/tls/ca.pem"))
+        for src, dst in copies:
             ok, out = run(["mpremote", "connect", port, "fs", "cp", str(src), dst], timeout=60)
             if not ok:
                 print("  FAILED copying %s: %s" % (src, out))
                 return False
-    print(green("  Installed. Reboot the node; its boot log should say \"[web] HTTPS on 443 for %s\"." % info["host"]))
+    print(green("  Installed. Reboot the node; its boot log should say \"[web] HTTPS on 443 for %s\"."
+                % (info.get("host") or ", ".join(info.get("ips") or []))))
     return True
+
+
+# Your own CA (1.0.0-beta.130, the end-to-end DM plan): made once on this
+# computer, it signs each Stump's certificate for its ADDRESSES (its own
+# Wi-Fi's and the shared Wi-Fi's), so HTTPS works on any Wi-Fi for phones
+# that installed the CA (the Stump offers it at /ca). Two files, no
+# passphrase (Rodrigo, 19 Dec): ca.pem and ca-key.pem, PKCS#8, EC P-256 --
+# the same files Arborist makes and reads, so either tool uses the other's.
+CA_DIR = Path.home() / ".provisioner" / "ca"
+CA_DAYS = 3650
+CERT_DAYS = 824          # Apple refuses a server certificate valid more than 825 days
+
+
+def _ca_name(value):
+    from cryptography import x509
+    from cryptography.x509.oid import NameOID
+    return x509.Name([x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Project Stump"),
+                      x509.NameAttribute(NameOID.COMMON_NAME, value)])
+
+
+def make_ca(ca_dir=None):
+    """--make-ca: a new CA in ca_dir (default ~/.provisioner/ca). Never over
+    an existing one: every phone that installed it would have to again."""
+    import datetime, secrets
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    d = Path(ca_dir or CA_DIR).expanduser()
+    if (d / "ca.pem").exists() or (d / "ca-key.pem").exists():
+        print("There is a CA already in %s: keep using it (phones trust it). To start over, move it away first." % d)
+        return None
+    d.mkdir(parents=True, exist_ok=True)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = _ca_name("Stump CA %s %s" % (now.strftime("%Y-%m-%d"), secrets.token_hex(2)))
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(hours=1)).not_valid_after(now + datetime.timedelta(days=CA_DAYS))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .add_extension(x509.KeyUsage(digital_signature=False, content_commitment=False, key_encipherment=False,
+                                         data_encipherment=False, key_agreement=False, key_cert_sign=True,
+                                         crl_sign=True, encipher_only=False, decipher_only=False), critical=True)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+            .sign(key, hashes.SHA256()))
+    kp = d / "ca-key.pem"
+    kp.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                     serialization.NoEncryption()))
+    os.chmod(kp, 0o600)
+    (d / "ca.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    print(green("Your CA is made: %s" % d))
+    print("  ca.pem      its certificate: what phones install (each Stump offers it at /ca)")
+    print("  ca-key.pem  its key: whoever has it can make certificates your phones trust.")
+    print(yellow("  Keep a copy of the folder somewhere safe (a USB key): lose it, and every phone installs a new CA."))
+    return d
+
+
+def load_ca(ca_dir=None):
+    """(certificate, key) of the CA in ca_dir, checked to belong together."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+    d = Path(ca_dir or CA_DIR).expanduser()
+    try:
+        cert = x509.load_pem_x509_certificate((d / "ca.pem").read_bytes())
+        key = serialization.load_pem_private_key((d / "ca-key.pem").read_bytes(), None)
+    except FileNotFoundError:
+        raise SystemExit("No CA in %s: make one with --make-ca, or point --ca at the folder with ca.pem and ca-key.pem." % d)
+    pub = serialization.PublicFormat.SubjectPublicKeyInfo
+    if key.public_key().public_bytes(serialization.Encoding.DER, pub) != cert.public_key().public_bytes(serialization.Encoding.DER, pub):
+        raise SystemExit("ca-key.pem in %s isn't the key of ca.pem there." % d)
+    return cert, key
+
+
+def issue_cert_files(ca_cert, ca_key, ips, cn, out_dir):
+    """A Stump's certificate for ips, signed by the CA: out_dir/fullchain.pem
+    (the Stump's, then the CA's) and out_dir/privkey.pem."""
+    import datetime, ipaddress
+    from cryptography import x509
+    from cryptography.x509.oid import ExtendedKeyUsageOID
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    ips = [a for i, a in enumerate(ips) if a and a not in ips[:i]]
+    now = datetime.datetime.now(datetime.timezone.utc)
+    key = ec.generate_private_key(ec.SECP256R1())
+    ski = ca_cert.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
+    cert = (x509.CertificateBuilder().subject_name(_ca_name(cn or ips[0])).issuer_name(ca_cert.subject)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(hours=1)).not_valid_after(now + datetime.timedelta(days=CERT_DAYS))
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(x509.KeyUsage(digital_signature=True, content_commitment=False, key_encipherment=False,
+                                         data_encipherment=False, key_agreement=False, key_cert_sign=False,
+                                         crl_sign=False, encipher_only=False, decipher_only=False), critical=True)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.IPv4Address(a)) for a in ips]), critical=False)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(ski), critical=False)
+            .sign(ca_key, hashes.SHA256()))
+    out = Path(out_dir)
+    (out / "fullchain.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM)
+                                       + ca_cert.public_bytes(serialization.Encoding.PEM))
+    (out / "privkey.pem").write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                        serialization.NoEncryption()))
+    return out / "fullchain.pem", out / "privkey.pem"
+
+
+def issue_cert(port, ca_dir=None):
+    """--issue-cert: the Stump on port gets a certificate from your CA for
+    its addresses now (its own Wi-Fi's, the shared Wi-Fi's), installed with
+    the CA for phones. Again whenever /admin says an address isn't on it."""
+    print(bold("\nA certificate from your CA"))
+    ca_cert, ca_key = load_ca(ca_dir)
+    addrs = get_stump_ip(port)
+    if not addrs or not (addrs.get("sta") or addrs.get("ap")):
+        print("  The Stump didn't say its addresses: let it start (on its Wi-Fi), then try again. Nothing changed.")
+        return False
+    ips = [a for a in (addrs.get("sta"), addrs.get("ap")) if a]
+    print("  its addresses: %s" % ", ".join(ips))
+    d = Path(ca_dir or CA_DIR).expanduser()
+    with tempfile.TemporaryDirectory() as tmp:
+        cert, key = issue_cert_files(ca_cert, ca_key, ips, None, tmp)
+        return install_cert(port, str(cert), str(key), ca_path=str(d / "ca.pem"))
 
 
 # Before every command to a board over USB: its watchdog (keepalive.py,
@@ -8969,10 +9100,21 @@ def main():
     elif "--install-cert" in args:
         idx = args.index("--install-cert")
         if len(args) < idx + 4:
-            print("Usage: provisioner.py --install-cert PORT fullchain.pem privkey.pem [--host stump.example.app]")
+            print("Usage: provisioner.py --install-cert PORT fullchain.pem privkey.pem [--host stump.example.app] [--ca-file ca.pem]")
             sys.exit(1)
         host = args[args.index("--host") + 1] if "--host" in args and args.index("--host") + 1 < len(args) else None
-        sys.exit(0 if install_cert(args[idx + 1], args[idx + 2], args[idx + 3], host) else 1)
+        cafile = args[args.index("--ca-file") + 1] if "--ca-file" in args and args.index("--ca-file") + 1 < len(args) else None
+        sys.exit(0 if install_cert(args[idx + 1], args[idx + 2], args[idx + 3], host, cafile) else 1)
+    elif "--make-ca" in args:
+        idx = args.index("--make-ca")
+        sys.exit(0 if make_ca(args[idx + 1] if idx + 1 < len(args) and not args[idx + 1].startswith("--") else None) else 1)
+    elif "--issue-cert" in args:
+        idx = args.index("--issue-cert")
+        if len(args) < idx + 2:
+            print("Usage: provisioner.py --issue-cert PORT [--ca FOLDER]   (the CA from --make-ca: ~/.provisioner/ca)")
+            sys.exit(1)
+        ca = args[args.index("--ca") + 1] if "--ca" in args and args.index("--ca") + 1 < len(args) else None
+        sys.exit(0 if issue_cert(args[idx + 1], ca) else 1)
     elif "--heltec-for-cam" in args:
         # Asked by the RK3326 Provisioner team (docs/ROADMAP.md, 4): a Heltec
         # set up for a CAM with no one at the keyboard and no internet. Not

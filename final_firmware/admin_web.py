@@ -441,6 +441,11 @@ def _render_admin_tls_line(lang):
     import time
     st = tls.status()
     head = "<h2 class='sub'>HTTPS</h2>"
+    # Its addresses, always: the shared Wi-Fi's (from the router) and its
+    # own Wi-Fi's -- what a certificate from your own CA must carry.
+    here = tls.addresses()
+    head += "<p class='sub'>" + i18n.t("admin_tls_addresses", lang, wifi=here["wifi"] or "—",
+                                       own=here["own"] or "—") + "</p>"
     if not st["active"]:
         why = i18n.t("admin_tls_why_" + (st.get("code") or "failed"), lang, detail=st.get("detail") or st["reason"])
         return head + "<p class='sub'>" + i18n.t("admin_tls_off", lang, reason=billboard._esc(why)) + "</p>"
@@ -460,11 +465,20 @@ def _render_admin_tls_line(lang):
         until = "%04d-%02d-%02d" % (y, mo, d)
     except Exception:
         until = "?"
-    line = i18n.t("admin_tls_on", lang, host=billboard._esc(st["host"] or "?"), until=until,
-                  days=days if days is not None else "?")
+    line = i18n.t("admin_tls_on", lang, host=billboard._esc(st["host"] or ", ".join(st.get("ips") or []) or "?"),
+                  until=until, days=days if days is not None else "?")
     if days is not None and days < 21:
         line = "<b>" + line + " — " + i18n.t("admin_tls_renew", lang) + "</b>"
-    return head + "<p class='sub'>" + line + "</p>"
+    out = head + "<p class='sub'>" + line + "</p>"
+    if st.get("ips"):
+        # From your own CA: an address it doesn't carry (the router gave
+        # another, a new Wi-Fi) is refused by browsers there.
+        gone = tls.missing(here)
+        if gone:
+            out += "<p class='sub'><b>" + i18n.t("admin_tls_mismatch", lang, addrs=", ".join(gone)) + "</b></p>"
+        if tls.ca_pem() is not None:
+            out += "<p class='sub'>" + i18n.t("admin_tls_ca", lang) + "</p>"
+    return out
 
 
 def _render_admin_chain_section(lang):

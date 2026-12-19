@@ -54,6 +54,7 @@ TESTS = [
     ("admin_session_layout", "assert", []),
     ("hardening", "assert", []),
     ("https_voice", "assert", []),
+    ("https_own_ca", "assert", []),
     ("librarian", "assert", []),
     ("mesh_room", "assert", []),
     ("names_parts", "assert", []),
