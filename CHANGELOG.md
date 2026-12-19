@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-beta.130
+**HTTPS from your own CA, in the Provisioner and in Arborist** (the end-to-end DM plan, E2; `provisioner.py` `--make-ca`, `--issue-cert`, `--install-cert --ca-file`; `scripts/arborist/repl.js` `makeCA`, `loadCA`, `issueCert`, `installInfo`, `boardAddresses`, `putCert`; Arborist's Settings → *HTTPS from your own CA*; `stump_tls.py`; `/ca`, `/ca.pem`; `/admin`). Rodrigo, 18–19 Dec: a local CA; no passphrase on its key; Arborist does what the Provisioner does.
+- **Your CA:** made once (EC P-256, 10 years), two files: `ca.pem` and `ca-key.pem` (PKCS#8). The Provisioner keeps them in `~/.provisioner/ca/` (the key readable by you only) and never makes one over another. Arborist hands them to you as downloads. Either tool reads the other's.
+- **A Stump's certificate:** for its addresses, its own Wi-Fi's and the shared Wi-Fi's, read off the board. 824 days (Apple refuses more than 825), serverAuth, signed by your CA, and put on the board's `/tls/` with `ca.pem`. Arborist builds it in the browser (WebCrypto for the keys and signatures, the certificate written in `repl.js`).
+- **Certificate files from elsewhere:** Arborist puts them on too, as `--install-cert` does.
+- **On the Stump:** `/ca` shows how to install the CA on an iPhone, Android, a Mac or Windows, with `/ca.pem` to download (in the visitor's language). `/admin`'s HTTPS card now always shows its addresses (shared Wi-Fi, own Wi-Fi), and with your CA's certificate, any address it doesn't carry and what to do. `/admin` and the recorder move to `https://<the address the visitor reached>` when the certificate carries it, after the same `/tls-ok` check, so a phone without the CA stays on HTTP. A certificate for a name (Let's Encrypt) works as before.
+- `docs/HTTPS_SETUP.md`: *Your own CA*.
+
+Checked: MicroPython's TLS serves the two-certificate chain with its PKCS#8 key (TLS 1.2, ECDHE-ECDSA), verified against the CA by a client; OpenSSL verifies both tools' certificates for an SSL server.
+
+Tests: `tests/mp/https_own_ca.py` (new); `tests/arborist/repl_test.js` (the CA, a Stump's certificate, refusals, onto a board's `/tls/`, the Provisioner's CA used by Arborist); `tests/arborist_test.py` (Arborist's CA used by the Provisioner); `tests/arborist/page_test.js` (Make a CA).
+
 ## 1.0.0-beta.129
 **A board asks the router for its last address back** (`image/boards/*/sdkconfig.stump`, `image/README.md`). After a restart of the board or of the router (an outage, a switch to a generator), the board asks for the address it had before on the shared Wi-Fi, and the router grants it if no one else took it. This keeps its HTTPS certificate (end-to-end DM plan, E2) matching that address without a fixed IP: the router still decides, so two devices never share one. ESP-IDF's `CONFIG_LWIP_DHCP_RESTORE_LAST_IP`, kept in NVS; an erase clears it. Images only (`stump-<v>-s3cam.bin`, `stump-<v>-wrover.bin`); a board running stock MicroPython is unchanged.
 

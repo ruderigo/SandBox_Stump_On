@@ -1586,6 +1586,206 @@
     return Array.from(d.subarray(0, 6)).map(function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
   }
 
+  // -- your own CA (1.0.0-beta.130, the end-to-end DM plan) ---------------------------
+  // The same as the Provisioner's --make-ca / --issue-cert / --install-cert,
+  // in the browser: a CA made here (EC P-256, 10 years) and kept by the
+  // person as two files, ca.pem and ca-key.pem (PKCS#8, no passphrase:
+  // Rodrigo, 19 Dec); a Stump's certificate for its ADDRESSES (its own
+  // Wi-Fi's, the shared Wi-Fi's), 824 days (Apple's limit is 825), signed
+  // by that CA, put on the board's /tls/ with the CA for phones (/ca). The
+  // files are the Provisioner's, byte for byte in format: either tool uses
+  // a CA the other made. WebCrypto makes the keys and signatures; the
+  // certificate itself (DER) is written here.
+  var CA_DAYS = 3650, CERT_DAYS = 824, DAY = 86400000;
+  function cat(parts) {
+    var n = 0; parts.forEach(function (p) { n += p.length; });
+    var o = new Uint8Array(n), i = 0;
+    parts.forEach(function (p) { o.set(p, i); i += p.length; });
+    return o;
+  }
+  function derLen(n) {
+    if (n < 128) return [n];
+    var b = []; while (n) { b.unshift(n & 255); n >>= 8; }
+    return [0x80 | b.length].concat(b);
+  }
+  function tlv(tag, content) { content = bytes(content); return cat([new Uint8Array([tag].concat(derLen(content.length))), content]); }
+  function dseq() { return tlv(0x30, cat([].slice.call(arguments))); }
+  function dset() { return tlv(0x31, cat([].slice.call(arguments))); }
+  function dint(u8) {
+    var i = 0; while (i < u8.length - 1 && u8[i] === 0) i++;
+    u8 = u8.slice(i);
+    return tlv(0x02, u8[0] & 0x80 ? cat([new Uint8Array([0]), u8]) : u8);
+  }
+  function doid(s) {
+    var p = s.split(".").map(Number), o = [40 * p[0] + p[1]];
+    p.slice(2).forEach(function (v) { var b = [v & 127]; v = Math.floor(v / 128); while (v) { b.unshift(128 | (v & 127)); v = Math.floor(v / 128); } o = o.concat(b); });
+    return tlv(0x06, new Uint8Array(o));
+  }
+  function dtime(d) {
+    var y = d.getUTCFullYear(), z = function (n) { return ("0" + n).slice(-2); };
+    var s = z(d.getUTCMonth() + 1) + z(d.getUTCDate()) + z(d.getUTCHours()) + z(d.getUTCMinutes()) + z(d.getUTCSeconds()) + "Z";
+    return y < 2050 ? tlv(0x17, String(y).slice(2) + s) : tlv(0x18, String(y) + s);
+  }
+  function dbits(u8, unused) { return tlv(0x03, cat([new Uint8Array([unused || 0]), u8])); }
+  function dext(id, critical, value) {
+    return critical ? dseq(doid(id), tlv(0x01, new Uint8Array([255])), tlv(0x04, value)) : dseq(doid(id), tlv(0x04, value));
+  }
+  function dname(cn) { return dseq(dset(dseq(doid("2.5.4.10"), tlv(0x0c, "Project Stump"))), dset(dseq(doid("2.5.4.3"), tlv(0x0c, cn)))); }
+  // A DER reader: [{tag, start, head, end}] for the elements of u8[from..to].
+  function dkids(u8, from, to) {
+    var out = [], i = from;
+    while (i < to) {
+      var tag = u8[i], n = u8[i + 1], h = 2;
+      if (n & 0x80) { var k = n & 127; n = 0; for (var j = 0; j < k; j++) n = n * 256 + u8[i + 2 + j]; h = 2 + k; }
+      out.push({ tag: tag, start: i, head: i + h, end: i + h + n });
+      i += h + n;
+    }
+    return out;
+  }
+  function pemOf(label, der) {
+    var b = b64(der), lines = [];
+    for (var i = 0; i < b.length; i += 64) lines.push(b.slice(i, i + 64));
+    return "-----BEGIN " + label + "-----\n" + lines.join("\n") + "\n-----END " + label + "-----\n";
+  }
+  function derOf(pem, label) {
+    var m = new RegExp("-----BEGIN " + label + "-----([\\s\\S]*?)-----END " + label + "-----").exec(String(pem));
+    if (!m) return null;
+    var s = atob(m[1].replace(/\s+/g, "")), u = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return u;
+  }
+  var EC = { name: "ECDSA", namedCurve: "P-256" }, SIGN = { name: "ECDSA", hash: "SHA-256" };
+  var ECDSA_SHA256 = "1.2.840.10045.4.3.2";
+  function rnd(n) { var u = new Uint8Array(n); crypto.getRandomValues(u); return u; }
+  function serial() { var u = rnd(16); u[0] = (u[0] & 0x7f) | 0x40; return u; }
+  async function sha1(u8) { return new Uint8Array(await crypto.subtle.digest("SHA-1", u8)); }
+  // The certificate around a TBS, signed by key (ECDSA's r||s made DER).
+  async function signCert(tbs, key) {
+    var rs = new Uint8Array(await crypto.subtle.sign(SIGN, key, tbs));
+    var sig = dseq(dint(rs.slice(0, 32)), dint(rs.slice(32)));
+    return dseq(tbs, dseq(doid(ECDSA_SHA256)), dbits(sig, 0));
+  }
+  function ipBytes(a) {
+    var p = String(a).split(".").map(Number);
+    if (p.length !== 4 || p.some(function (x) { return !(x >= 0 && x <= 255) || isNaN(x); })) throw new Error(a + " isn't an IPv4 address");
+    return new Uint8Array(p);
+  }
+  // A new CA: {cert: ca.pem text, key: ca-key.pem text, name}.
+  async function makeCA(now) {
+    now = now || new Date();
+    var kp = await crypto.subtle.generateKey(EC, true, ["sign", "verify"]);
+    var spki = new Uint8Array(await crypto.subtle.exportKey("spki", kp.publicKey));
+    var ski = await sha1(spki.slice(spki.length - 65));
+    var name = "Stump CA " + now.toISOString().slice(0, 10) + " " + hexOf(rnd(2));
+    var nm = dname(name);
+    var tbs = dseq(tlv(0xa0, dint(new Uint8Array([2]))), dint(serial()), dseq(doid(ECDSA_SHA256)), nm,
+                   dseq(dtime(new Date(now - 3600000)), dtime(new Date(+now + CA_DAYS * DAY))), nm, spki,
+                   tlv(0xa3, dseq(dext("2.5.29.19", true, dseq(tlv(0x01, new Uint8Array([255])), dint(new Uint8Array([0])))),
+                                  dext("2.5.29.15", true, dbits(new Uint8Array([0x06]), 1)),
+                                  dext("2.5.29.14", false, tlv(0x04, ski)))));
+    var cert = await signCert(tbs, kp.privateKey);
+    return { cert: pemOf("CERTIFICATE", cert), key: pemOf("PRIVATE KEY", new Uint8Array(await crypto.subtle.exportKey("pkcs8", kp.privateKey))), name: name };
+  }
+  function hexOf(u8) { return Array.from(u8).map(function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  // What a certificate says: {subject (DER), cn, ips, dns, notAfter (ms), ca, ski, spki}.
+  function certInfo(pem) {
+    var der = derOf(pem, "CERTIFICATE");
+    if (!der) throw new Error("not a certificate (no BEGIN CERTIFICATE)");
+    var top = dkids(der, 0, der.length)[0], cert = dkids(der, top.head, top.end), tbsEl = cert[0];
+    var t = dkids(der, tbsEl.head, tbsEl.end), k = t[0].tag === 0xa0 ? 1 : 0;
+    var subj = t[k + 4], val = dkids(der, t[k + 3].head, t[k + 3].end)[1], spkiEl = t[k + 5];
+    var out = { subject: der.slice(subj.start, subj.end), spki: der.slice(spkiEl.start, spkiEl.end), ips: [], dns: [], ca: false, ski: null, cn: "" };
+    var ts = dec.decode(der.slice(val.head, val.end));
+    var Y = val.tag === 0x17 ? (+ts.slice(0, 2) < 50 ? 2000 : 1900) + +ts.slice(0, 2) : +ts.slice(0, 4), r = val.tag === 0x17 ? ts.slice(2) : ts.slice(4);
+    out.notAfter = Date.UTC(Y, +r.slice(0, 2) - 1, +r.slice(2, 4), +r.slice(4, 6), +r.slice(6, 8), +r.slice(8, 10));
+    dkids(der, subj.head, subj.end).forEach(function (rdn) {
+      dkids(der, rdn.head, rdn.end).forEach(function (atv) {
+        var p = dkids(der, atv.head, atv.end);
+        if (hexOf(der.slice(p[0].head, p[0].end)) === "550403") out.cn = dec.decode(der.slice(p[1].head, p[1].end));
+      });
+    });
+    var ext = t.filter(function (e) { return e.tag === 0xa3; })[0];
+    if (ext) {
+      var list = dkids(der, ext.head, ext.end)[0];
+      dkids(der, list.head, list.end).forEach(function (e) {
+        var p = dkids(der, e.head, e.end), id = hexOf(der.slice(p[0].head, p[0].end)), v = p[p.length - 1];
+        var inner = dkids(der, v.head, v.end)[0];
+        if (id === "551d11") dkids(der, inner.head, inner.end).forEach(function (g) {
+          var b = der.slice(g.head, g.end);
+          if (g.tag === 0x87 && b.length === 4) out.ips.push(Array.from(b).join("."));
+          if (g.tag === 0x82) out.dns.push(dec.decode(b));
+        });
+        if (id === "551d13") { var bc = dkids(der, inner.head, inner.end); out.ca = !!(bc[0] && bc[0].tag === 0x01 && der[bc[0].head] === 255); }
+        if (id === "551d0e") out.ski = der.slice(inner.head, inner.end);
+      });
+    }
+    return out;
+  }
+  // The CA's files, checked: the key must be the certificate's.
+  async function loadCA(certPem, keyPem) {
+    var info = certInfo(certPem);
+    if (!info.ca) throw new Error("that certificate isn't a CA (ca.pem, made by the Provisioner or Arborist)");
+    var der = derOf(keyPem, "PRIVATE KEY");
+    if (!der) throw new Error("that key isn't a PKCS#8 key (ca-key.pem, made by the Provisioner or Arborist)");
+    var key = await crypto.subtle.importKey("pkcs8", der, EC, false, ["sign"]);
+    var pub = await crypto.subtle.importKey("spki", info.spki, EC, false, ["verify"]);
+    var probe = rnd(32), sig = await crypto.subtle.sign(SIGN, key, probe);
+    if (!await crypto.subtle.verify(SIGN, pub, sig, probe)) throw new Error("ca-key.pem isn't this CA's key");
+    return { info: info, key: key, pem: certPem };
+  }
+  // A Stump's certificate from the CA, for its addresses: {fullchain, key, info}.
+  async function issueCert(ca, ips, cn, now) {
+    now = now || new Date();
+    ips = ips.filter(function (a, i) { return a && ips.indexOf(a) === i; });
+    if (!ips.length) throw new Error("no address to put on the certificate: is the Stump on a Wi-Fi?");
+    var kp = await crypto.subtle.generateKey(EC, true, ["sign", "verify"]);
+    var spki = new Uint8Array(await crypto.subtle.exportKey("spki", kp.publicKey));
+    var after = new Date(+now + CERT_DAYS * DAY);
+    var exts = [dext("2.5.29.19", true, dseq()),
+                dext("2.5.29.15", true, dbits(new Uint8Array([0x80]), 7)),
+                dext("2.5.29.37", false, dseq(doid("1.3.6.1.5.5.7.3.1"))),
+                dext("2.5.29.17", false, dseq.apply(null, ips.map(function (a) { return tlv(0x87, ipBytes(a)); }))),
+                dext("2.5.29.14", false, tlv(0x04, await sha1(spki.slice(spki.length - 65))))];
+    if (ca.info.ski) exts.push(dext("2.5.29.35", false, dseq(tlv(0x80, ca.info.ski))));
+    var tbs = dseq(tlv(0xa0, dint(new Uint8Array([2]))), dint(serial()), dseq(doid(ECDSA_SHA256)), ca.info.subject,
+                   dseq(dtime(new Date(now - 3600000)), dtime(after)), dname(cn || ips[0]), spki,
+                   tlv(0xa3, dseq.apply(null, exts)));
+    var leaf = await signCert(tbs, ca.key);
+    return { fullchain: pemOf("CERTIFICATE", leaf) + ca.pem.trim() + "\n",
+             key: pemOf("PRIVATE KEY", new Uint8Array(await crypto.subtle.exportKey("pkcs8", kp.privateKey))),
+             info: { host: null, ips: ips, not_after: Math.floor(after / 1000) } };
+  }
+  // A certificate and key from this computer (--install-cert): the info
+  // the board keeps, as the Provisioner's check_cert works it out.
+  function installInfo(fullchainPem, host) {
+    var c = certInfo(fullchainPem), exact = c.dns.filter(function (n) { return n.indexOf("*.") !== 0; });
+    if (c.ca) throw new Error("that's a CA's certificate, not a Stump's");
+    if (c.ips.length && !c.dns.length) return { host: null, ips: c.ips, not_after: Math.floor(c.notAfter / 1000) };
+    host = host || exact[0];
+    if (!host) throw new Error("the certificate only has wildcard names (" + c.dns.join(", ") + "): give its name");
+    return { host: host, not_after: Math.floor(c.notAfter / 1000) };
+  }
+  // The Stump's addresses now: {wifi, own}.
+  async function boardAddresses(repl) {
+    var m = /ADDR(\{.*\})/.exec(await repl.run(
+      "import network, json\nsta = network.WLAN(network.STA_IF)\nap = network.WLAN(network.AP_IF)\n" +
+      "w = sta.ifconfig()[0] if sta.active() and sta.isconnected() else None\no = ap.ifconfig()[0] if ap.active() else None\n" +
+      "print('ADDR' + json.dumps({'wifi': w if w != '0.0.0.0' else None, 'own': o if o != '0.0.0.0' else None}))\n"));
+    if (!m) throw new Error("the board didn't say its addresses");
+    return JSON.parse(m[1]);
+  }
+  // On the board's /tls/: the chain, its key, info.json, and the CA for phones.
+  async function putCert(repl, cert, caPem, progress) {
+    var files = [["tls/fullchain.pem", cert.fullchain], ["tls/privkey.pem", cert.key], ["tls/info.json", JSON.stringify(cert.info)]];
+    if (caPem) files.push(["tls/ca.pem", caPem]);
+    var list = [];
+    for (var i = 0; i < files.length; i++) {
+      var d = enc.encode(files[i][1]);
+      list.push({ path: files[i][0], data: d, sha256: await shaHex(d) });
+    }
+    return upload(repl, list, progress);
+  }
+
   var api = { Repl: Repl, prepare: prepare, restart: restart, upload: upload, uploadPlan: uploadPlan, haveOnBoard: haveOnBoard,
               clearLeftovers: clearLeftovers, flashUse: flashUse, boardInfo: boardInfo, memory: memory,
               scanWifi: scanWifi, lookAround: lookAround, offers: offers, chainIdOf: chainIdOf, wifiPass: wifiPass,
@@ -1602,6 +1802,7 @@
               settingsFrom: settingsFrom, answersFrom: answersFrom, bootSummary: bootSummary, randomSecret: function () { return hex(8); },
               readRadio: readRadio, writeRadio: writeRadio, radioFrom: radioFrom, radioAnswers: radioAnswers,
               RADIO_BW: RADIO_BW, RADIO_DEFAULT: RADIO_DEFAULT,
+              makeCA: makeCA, certInfo: certInfo, loadCA: loadCA, issueCert: issueCert, installInfo: installInfo, boardAddresses: boardAddresses, putCert: putCert, CERT_DAYS: CERT_DAYS,
               FEATURES: FEATURES, THEMES: THEMES, LANGS: LANGS, MODES: MODES, sleep: sleep, b64: b64 };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.StumpRepl = api;

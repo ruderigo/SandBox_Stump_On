@@ -25,6 +25,14 @@ How it fits together:
     phone's recorder app, with no warning. Visitors on the router's LAN
     never try: there the hostname resolves to the public internet.
 
+Or a certificate from your own CA (1.0.0-beta.130, the end-to-end DM
+plan): made by the Provisioner (--make-ca, --issue-cert) or Arborist, for
+this Stump's ADDRESSES -- its own Wi-Fi's and the shared Wi-Fi's -- not a
+name. info.json then has "ips". It works on any Wi-Fi, for phones that
+installed the CA once (/ca on the Stump offers it). /admin and the
+recorder move to https://<the address the visitor reached>, the same
+/tls-ok check first: a phone without the CA stays on HTTP, no warning.
+
 With no certificate installed, or a MicroPython without TLS server
 support, nothing changes: the node serves plain HTTP as before.
 """
@@ -34,7 +42,8 @@ import ujson as json
 TLS_DIR = "/tls"
 CERT_FILE = TLS_DIR + "/fullchain.pem"
 KEY_FILE = TLS_DIR + "/privkey.pem"
-INFO_FILE = TLS_DIR + "/info.json"      # {"host", "not_after"} written at install
+INFO_FILE = TLS_DIR + "/info.json"      # {"host", "not_after"} written at install; "ips" for your own CA's
+CA_FILE = TLS_DIR + "/ca.pem"           # your own CA's certificate, for phones (/ca)
 AP_PREFIX = "192.168.4."                # the Stump's own Wi-Fi (chain.py may move it)
 
 
@@ -50,7 +59,7 @@ def _ap_prefix():
 # "code" names the reason for /admin, which says it in the reader's
 # language (i18n admin_tls_why_<code>); "detail" is the technical part.
 _state = {"active": False, "reason": "no certificate installed", "code": "no_cert", "detail": "",
-          "host": None, "not_after": None}
+          "host": None, "not_after": None, "ips": []}
 
 
 def _read(path):
@@ -66,7 +75,8 @@ def context():
     except (OSError, ValueError):
         _state.update(active=False, reason="no certificate installed", code="no_cert", detail="")
         return None
-    _state.update(host=info.get("host"), not_after=info.get("not_after"))
+    _state.update(host=info.get("host"), not_after=info.get("not_after"),
+                  ips=[str(a) for a in (info.get("ips") or [])])
     try:
         import ssl
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -89,14 +99,61 @@ def status():
     return dict(_state)
 
 
-def https_redirect(peer_ip, path):
-    """The https:// URL a plain-HTTP visitor's browser should TRY, or None. Only for
-    visitors on the Stump's own Wi-Fi, where the hostname resolves here."""
-    if not _state["active"] or not _state["host"]:
+def addresses():
+    """This Stump's addresses now: {"wifi": on the shared Wi-Fi or None,
+    "own": its own Wi-Fi's or None}."""
+    out = {"wifi": None, "own": None}
+    try:
+        import network
+        sta = network.WLAN(network.STA_IF)
+        if sta.active() and sta.isconnected():
+            out["wifi"] = sta.ifconfig()[0]
+        ap = network.WLAN(network.AP_IF)
+        if ap.active():
+            out["own"] = ap.ifconfig()[0]
+    except Exception:
+        pass
+    for k in ("wifi", "own"):
+        if out[k] in ("0.0.0.0", ""):
+            out[k] = None
+    return out
+
+
+def missing(now=None):
+    """This Stump's addresses that its certificate from your own CA doesn't
+    carry (an address that changed, a new Wi-Fi): browsers there refuse
+    it. [] with no such certificate."""
+    if not _state["ips"]:
+        return []
+    now = now or addresses()
+    return [a for a in (now["wifi"], now["own"]) if a and a not in _state["ips"]]
+
+
+def https_redirect(peer_ip, path, now=None):
+    """The https:// URL a plain-HTTP visitor's browser should TRY, or None.
+    A certificate for a name: only visitors on the Stump's own Wi-Fi, where
+    the name resolves here. One from your own CA: the address the visitor
+    reached -- the own Wi-Fi's or the shared Wi-Fi's -- when the
+    certificate carries it."""
+    if not _state["active"]:
         return None
-    if not (peer_ip or "").startswith(_ap_prefix()):
+    on_own = (peer_ip or "").startswith(_ap_prefix())
+    path = path if path.startswith("/") else "/"
+    if _state["ips"]:
+        now = now or addresses()
+        a = now["own"] if on_own else now["wifi"]
+        return "https://" + a + path if a and a in _state["ips"] else None
+    if not _state["host"] or not on_own:
         return None
-    return "https://" + _state["host"] + (path if path.startswith("/") else "/")
+    return "https://" + _state["host"] + path
+
+
+def ca_pem():
+    """Your own CA's certificate, for phones (/ca.pem), or None."""
+    try:
+        return _read(CA_FILE)
+    except OSError:
+        return None
 
 
 def days_left(now_unix):

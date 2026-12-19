@@ -766,6 +766,62 @@ with zipfile.ZipFile(out / "climb.zip", "w") as zf:
     check("bootSummary: the Stump's last announce count", sum.stamps && sum.stamps.listed === 6 && sum.stamps.stamped === 0, JSON.stringify(sum.stamps));
     check("... none said: null", R.bootSummary("[web] serving\n").stamps === null);
   }
+  {
+    // HTTPS from your own CA (1.0.0-beta.130): the Provisioner's --make-ca,
+    // --issue-cert and --install-cert, in the browser; the same files.
+    const { X509Certificate } = crypto;
+    const ca = await R.makeCA();
+    const xc = new X509Certificate(ca.cert);
+    check("makeCA: a CA, 10 years, its key PKCS#8", xc.ca && /BEGIN PRIVATE KEY/.test(ca.key) && /^Stump CA \d{4}-\d\d-\d\d [0-9a-f]{4}$/.test(ca.name)
+          && Math.round((Date.parse(xc.validTo) - Date.now()) / 864e5) === 3650, xc.validTo);
+    const c = await R.loadCA(ca.cert, ca.key);
+    const leaf = await R.issueCert(c, ["192.168.0.10", "192.168.6.1", "192.168.0.10", null], "qwerty");
+    const x = new X509Certificate(leaf.fullchain);
+    const span = (Date.parse(x.validTo) - Date.parse(x.validFrom)) / 864e5;
+    check("issueCert: signed by the CA, for both addresses once each", x.checkIssued(xc) && x.verify(xc.publicKey)
+          && x.subjectAltName === "IP Address:192.168.0.10, IP Address:192.168.6.1" && !x.ca, x.subjectAltName);
+    check("... under Apple's 825 days, a server certificate", span < 825 && span > 823, span);
+    check("... the chain: the Stump's, then the CA's", (leaf.fullchain.match(/BEGIN CERTIFICATE/g) || []).length === 2
+          && leaf.fullchain.trim().endsWith(ca.cert.trim()));
+    check("... what the board keeps", JSON.stringify(leaf.info.ips) === '["192.168.0.10","192.168.6.1"]' && leaf.info.host === null
+          && Math.abs(leaf.info.not_after * 1000 - Date.parse(x.validTo)) < 2000, JSON.stringify(leaf.info));
+    check("certInfo / installInfo: an address certificate", JSON.stringify(R.installInfo(leaf.fullchain)) === JSON.stringify(leaf.info));
+    let msg = "";
+    try { await R.loadCA(ca.cert, (await R.makeCA()).key); } catch (e) { msg = e.message; }
+    check("loadCA: another CA's key refused", /isn't this CA's key/.test(msg), msg);
+    msg = "";
+    try { await R.loadCA(leaf.fullchain, leaf.key); } catch (e) { msg = e.message; }
+    check("loadCA: a Stump's certificate isn't a CA", /isn't a CA/.test(msg), msg);
+    msg = "";
+    try { R.installInfo(ca.cert); } catch (e) { msg = e.message; }
+    check("installInfo: a CA's certificate refused", /CA's certificate/.test(msg), msg);
+    msg = "";
+    try { await R.issueCert(c, [null], ""); } catch (e) { msg = e.message; }
+    check("issueCert: no address, nothing made", /no address/.test(msg), msg);
+    // The Provisioner's CA, used here (STUMP_PYCA: made by tests/arborist_test.py)
+    if (process.env.STUMP_PYCA) {
+      const pc = fs.readFileSync(path.join(process.env.STUMP_PYCA, "ca.pem"), "utf8");
+      const p = await R.loadCA(pc, fs.readFileSync(path.join(process.env.STUMP_PYCA, "ca-key.pem"), "utf8"));
+      const l2 = await R.issueCert(p, ["10.1.2.3"], "LaBuche");
+      check("the Provisioner's CA, here: its Stump's certificate checks", new X509Certificate(l2.fullchain).verify(new X509Certificate(pc).publicKey));
+    }
+    const out = path.join(SCRATCH, "jsca");
+    fs.mkdirSync(out, { recursive: true });
+    fs.writeFileSync(path.join(out, "ca.pem"), ca.cert);
+    fs.writeFileSync(path.join(out, "ca-key.pem"), ca.key);
+    // Onto a board: /tls/, the CA too
+    const root = path.join(SCRATCH, "tls");
+    const repl = board(root);
+    try {
+      await R.prepare(repl, 8000);
+      await R.putCert(repl, leaf, ca.cert);
+      const rd = (n) => fs.readFileSync(path.join(root, "tls", n), "utf8");
+      check("putCert: the chain, its key, info.json and the CA on the board's /tls/",
+            rd("fullchain.pem") === leaf.fullchain && rd("privkey.pem") === leaf.key && rd("ca.pem") === ca.cert
+            && JSON.parse(rd("info.json")).ips.length === 2);
+    } catch (e) { check("putCert: ran through", false, e.stack); }
+    finally { repl.stop(); }
+  }
   console.log("FAILURES: " + JSON.stringify(FAIL));
   process.exit(FAIL.length ? 1 : 0);
 })();

@@ -381,10 +381,21 @@ async function run(name, root, simArgs, fill, keep, pageFile, chip) {
     const k = JSON.parse(fs.readFileSync(kp, "utf8"));
     check("Save its identity: a .stump-identity file, the board's identity in it",
           /\.stump-identity$/.test(got.suggestedFilename()) && Buffer.from(k.files["rns/identity"], "base64").equals(mine), got.suggestedFilename());
+    // HTTPS from your own CA (1.0.0-beta.130): Make a CA gives its two files
+    // and readies "Give it a certificate"; no board needed for it.
+    const cas = [];
+    page.on("download", (d) => cas.push(d));
+    await page.click("#ca-make");
+    await page.waitForFunction(() => /is made: ca.pem and ca-key.pem/.test(document.getElementById("ca-info").textContent), null, { timeout: 30000 });
+    await page.waitForTimeout(500);
+    check("Make a CA: ca.pem and ca-key.pem downloaded, Give it a certificate ready",
+          cas.map((d) => d.suggestedFilename()).sort().join(",") === "ca-key.pem,ca.pem" && !(await page.isDisabled("#ca-issue")),
+          cas.map((d) => d.suggestedFilename()));
+    page.removeAllListeners("download");
     const other = nodeCrypto.randomBytes(64);
     const okp = path.join(SCRATCH, "other.stump-identity");
     fs.writeFileSync(okp, JSON.stringify({ stump_identity: 1, name: "Gearn", files: { "rns/identity": other.toString("base64") } }));
-    await page.click("#tab-settings details:last-of-type summary");
+    await page.click("#tab-settings details:has(#id-file) summary");
     await page.setInputFiles("#id-file", okp);
     await page.waitForFunction(() => /Gearn, fingerprint/.test(document.getElementById("id-info").textContent), null, { timeout: 15000 });
     const dl2 = page.waitForEvent("download", { timeout: 60000 });
