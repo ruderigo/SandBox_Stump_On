@@ -33,6 +33,9 @@ Usage:
     python3 provisioner.py --stamp-announces [PORT|FOLDER] [--wait S]   # its announce stamps, worked out here
     python3 provisioner.py --install-pack PORT PACK   # add a pack (folder or .zip) to a node
     python3 provisioner.py --remove-plugin PORT NAME  # take a plugin off a node
+    python3 provisioner.py --make-ca [FOLDER]         # your own CA, once (~/.provisioner/ca)
+    python3 provisioner.py --issue-cert PORT [--ca FOLDER]   # a Stump's HTTPS certificate from your CA
+    python3 provisioner.py --install-cert PORT fullchain.pem privkey.pem [--host NAME] [--ca-file ca.pem]
     python3 provisioner.py --hash-pack FOLDER         # pack authors: hash before publishing
     python3 provisioner.py --check-tools   # verify esptool/mpremote/rnodeconf present
     python3 provisioner.py --pc [FOLDER]   # Stump on THIS computer: set up or update (docs/PC.md)
@@ -359,7 +362,7 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 EXPECTED_FILE_HASHES = {
     "admin_web.py": "9e255cfb81e1bdb1",
     "announcer.py": "555c52b729947a67",
-    "barkeep.py": "4eb4886e67ec631e",
+    "barkeep.py": "55e11f1fcff01b10",
     "billboard.py": "73e95795f9430ea5",
     "boot_common.py": "dc95827c3989d1ca",
     "captive_portal.py": "d1820b686ce5364b",
@@ -380,7 +383,7 @@ EXPECTED_FILE_HASHES = {
     "docs/PC.md": "1cdf92df3c725e5a",
     "docs/PI.md": "9e9711862e13f9d7",
     "docs/PLUGINS.md": "b899de82e7bfe927",
-    "example_node.py": "e74bbe57c2399cce",
+    "example_node.py": "81ef0e91f3dbd005",
     "features.py": "81e8af361c64a911",
     "fserv.py": "3fec6839152db4b3",
     "fservbot/plugin.json": "12b3c544160411e3",
@@ -3549,6 +3552,36 @@ def install_cert(port, cert_path, key_path, host=None, ca_path=None):
 # passphrase (Rodrigo, 19 Dec): ca.pem and ca-key.pem, PKCS#8, EC P-256 --
 # the same files Arborist makes and reads, so either tool uses the other's.
 CA_DIR = Path.home() / ".provisioner" / "ca"
+PROV_VENV = Path.home() / ".provisioner" / "venv"
+
+
+def with_cryptography():
+    """The CA needs the Python package cryptography, which the Provisioner
+    otherwise doesn't. Here: nothing to do. Missing: the Provisioner's own
+    Python environment (~/.provisioner/venv) is made with it, this once
+    (internet), and this command runs again in it (Rodrigo, 19 Dec) --
+    a Homebrew Python refuses a plain pip install."""
+    try:
+        import cryptography  # noqa: F401
+        return
+    except ImportError:
+        pass
+    if os.environ.get("STUMP_PROVISIONER_VENV"):
+        raise SystemExit("cryptography is still missing in %s: remove that folder and try again." % PROV_VENV)
+    py = _pc_python(PROV_VENV.parent)        # its venv/bin/python (Scripts\python.exe on Windows)
+    if not py.exists():
+        print("The CA needs the Python package cryptography: making the Provisioner's own Python "
+              "environment (%s), this once ..." % PROV_VENV)
+        r = subprocess.run([sys.executable, "-m", "venv", str(PROV_VENV)])
+        if r.returncode != 0:
+            raise SystemExit("Couldn't make it (on Linux: sudo apt install python3-venv). Nothing changed.")
+    if subprocess.run([str(py), "-c", "import cryptography"], capture_output=True).returncode != 0:
+        print("  Installing cryptography into it (needs internet, this once) ...")
+        if subprocess.run([str(py), "-m", "pip", "install", "--quiet", "--upgrade", "cryptography"]).returncode != 0:
+            raise SystemExit("Couldn't install cryptography (no internet?). Nothing changed.")
+    r = subprocess.run([str(py), str(Path(__file__).resolve())] + sys.argv[1:],
+                       env=dict(os.environ, STUMP_PROVISIONER_VENV="1"))
+    sys.exit(r.returncode)
 CA_DAYS = 3650
 CERT_DAYS = 824          # Apple refuses a server certificate valid more than 825 days
 
@@ -3593,6 +3626,8 @@ def make_ca(ca_dir=None):
     print("  ca.pem      its certificate: what phones install (each Stump offers it at /ca)")
     print("  ca-key.pem  its key: whoever has it can make certificates your phones trust.")
     print(yellow("  Keep a copy of the folder somewhere safe (a USB key): lose it, and every phone installs a new CA."))
+    print("  Arborist uses these same two files. The folder is hidden in Finder: in a file picker,")
+    print("  Cmd+Shift+. shows hidden folders, or copy the two files somewhere you see them.")
     return d
 
 
@@ -3644,22 +3679,57 @@ def issue_cert_files(ca_cert, ca_key, ips, cn, out_dir):
     return out / "fullchain.pem", out / "privkey.pem"
 
 
+# A Stump's addresses for its certificate, read on the board: its own
+# Wi-Fi's as the Stump works it out (chain.ap_ip), and the shared Wi-Fi's,
+# joined from config.py if it isn't yet (a board just started, or stopped
+# early). The same lines as Arborist's boardAddresses (repl.js).
+CERT_ADDRESSES_PY = (
+    "import network, json, time\n"
+    "try:\n import config as c\n ss, pw = getattr(c, 'WIFI_SSID', '') or '', getattr(c, 'WIFI_PASS', '') or ''\n"
+    "except Exception:\n ss, pw = '', ''\n"
+    "try:\n import chain\n own = chain.ap_ip()\n"
+    "except Exception:\n a = network.WLAN(network.AP_IF)\n own = a.ifconfig()[0] if a.active() else None\n"
+    "w = network.WLAN(network.STA_IF)\nwifi = None\n"
+    "if ss:\n w.active(True)\n if not w.isconnected():\n  try:\n   w.connect(ss, pw)\n  except Exception:\n   pass\n"
+    "  t = time.time()\n  while not w.isconnected() and time.time() - t < 20:\n   time.sleep(0.3)\n"
+    " if w.isconnected():\n  wifi = w.ifconfig()[0]\n"
+    "print('ADDR' + json.dumps({'ssid': ss, 'wifi': wifi, 'own': own}))\n")
+
+
+def cert_addresses(port):
+    """{"ssid", "wifi", "own"} read on the board, or None."""
+    ok, out = run(["mpremote", "connect", port, "exec", CERT_ADDRESSES_PY], timeout=60)
+    m = re.search(r"ADDR(\{.*\})", out or "")
+    return json.loads(m.group(1)) if m else None
+
+
 def issue_cert(port, ca_dir=None):
     """--issue-cert: the Stump on port gets a certificate from your CA for
     its addresses now (its own Wi-Fi's, the shared Wi-Fi's), installed with
     the CA for phones. Again whenever /admin says an address isn't on it."""
     print(bold("\nA certificate from your CA"))
     ca_cert, ca_key = load_ca(ca_dir)
-    addrs = get_stump_ip(port)
-    if not addrs or not (addrs.get("sta") or addrs.get("ap")):
-        print("  The Stump didn't say its addresses: let it start (on its Wi-Fi), then try again. Nothing changed.")
+    addrs = cert_addresses(port)
+    if not addrs:
+        print("  The Stump didn't say its addresses (is it a Stump, on this port?). Nothing changed.")
+        run(["mpremote", "connect", port, "reset"], timeout=15)
         return False
-    ips = [a for a in (addrs.get("sta"), addrs.get("ap")) if a]
+    if addrs.get("ssid") and not addrs.get("wifi"):
+        print("  It didn't get on its Wi-Fi (%s), so its address there isn't known: a certificate now would miss it."
+              % addrs["ssid"])
+        print("  Check the Wi-Fi is up and its password in its settings, then try again. Nothing changed.")
+        run(["mpremote", "connect", port, "reset"], timeout=15)
+        return False
+    ips = [a for a in (addrs.get("wifi"), addrs.get("own")) if a]
     print("  its addresses: %s" % ", ".join(ips))
     d = Path(ca_dir or CA_DIR).expanduser()
     with tempfile.TemporaryDirectory() as tmp:
         cert, key = issue_cert_files(ca_cert, ca_key, ips, None, tmp)
-        return install_cert(port, str(cert), str(key), ca_path=str(d / "ca.pem"))
+        ok = install_cert(port, str(cert), str(key), ca_path=str(d / "ca.pem"))
+    run(["mpremote", "connect", port, "reset"], timeout=15)       # the Stump starts again, with it
+    if ok:
+        print("  It restarted with it. Phones install your CA once from http://%s/ca" % ips[0])
+    return ok
 
 
 # Before every command to a board over USB: its watchdog (keepalive.py,
@@ -9106,6 +9176,7 @@ def main():
         cafile = args[args.index("--ca-file") + 1] if "--ca-file" in args and args.index("--ca-file") + 1 < len(args) else None
         sys.exit(0 if install_cert(args[idx + 1], args[idx + 2], args[idx + 3], host, cafile) else 1)
     elif "--make-ca" in args:
+        with_cryptography()
         idx = args.index("--make-ca")
         sys.exit(0 if make_ca(args[idx + 1] if idx + 1 < len(args) and not args[idx + 1].startswith("--") else None) else 1)
     elif "--issue-cert" in args:
@@ -9114,6 +9185,7 @@ def main():
             print("Usage: provisioner.py --issue-cert PORT [--ca FOLDER]   (the CA from --make-ca: ~/.provisioner/ca)")
             sys.exit(1)
         ca = args[args.index("--ca") + 1] if "--ca" in args and args.index("--ca") + 1 < len(args) else None
+        with_cryptography()
         sys.exit(0 if issue_cert(args[idx + 1], ca) else 1)
     elif "--heltec-for-cam" in args:
         # Asked by the RK3326 Provisioner team (docs/ROADMAP.md, 4): a Heltec

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0-beta.131
+**Your own CA: what 1.0.0-beta.130 missed** (Rodrigo, 19 Dec: fix it, and review for other misses before building).
+- **The Provisioner without `cryptography`:** `--make-ca` stopped with `No module named 'cryptography'`; the Provisioner never needed that package before. Now, when it's missing, the Provisioner makes its own Python environment (`~/.provisioner/venv`) with it, this once (internet), and runs the command again in it. A Homebrew Python refuses a plain `pip install`.
+- **The addresses, read reliably** (`provisioner.py` `CERT_ADDRESSES_PY`, Arborist's `boardAddresses`, the same lines):
+  - Its own Wi-Fi's address is now worked out as the Stump does it (`chain.ap_ip`). Before, it was read from a hotspot that's off when the board was stopped early.
+  - Its address on the shared Wi-Fi is now read after joining the Wi-Fi from `config.py` if it isn't joined yet. Arborist opening the port restarts the board, which is stopped before it joins, so a certificate made by Arborist would have missed that address.
+  - A Stump whose Wi-Fi is set but won't join gets no certificate, with a message to check its Wi-Fi.
+- **`--issue-cert` restarts the Stump** afterwards, as Arborist does. Before, the board was left stopped at its prompt.
+- **The CA folder is hidden in Finder** (`~/.provisioner/ca`): `--make-ca` now says how to reach it from Arborist's file picker.
+- `/ca`: the download link no longer uses a style that doesn't exist.
+- Docs: the Provisioner's usage lines (`--make-ca`, `--issue-cert`, `--install-cert`); `docs/REFERENCE.md`'s HTTPS section (your own CA, `ssl` in the image, the WROVER's measured handshakes).
+- Fixed separately, in the release workflow: `cryptography` installed before the test suite (#151).
+
 ## 1.0.0-beta.130
 **HTTPS from your own CA, in the Provisioner and in Arborist** (the end-to-end DM plan, E2; `provisioner.py` `--make-ca`, `--issue-cert`, `--install-cert --ca-file`; `scripts/arborist/repl.js` `makeCA`, `loadCA`, `issueCert`, `installInfo`, `boardAddresses`, `putCert`; Arborist's Settings → *HTTPS from your own CA*; `stump_tls.py`; `/ca`, `/ca.pem`; `/admin`). Rodrigo, 18–19 Dec: a local CA; no passphrase on its key; Arborist does what the Provisioner does.
 - **Your CA:** made once (EC P-256, 10 years), two files: `ca.pem` and `ca-key.pem` (PKCS#8). The Provisioner keeps them in `~/.provisioner/ca/` (the key readable by you only) and never makes one over another. Arborist hands them to you as downloads. Either tool reads the other's.

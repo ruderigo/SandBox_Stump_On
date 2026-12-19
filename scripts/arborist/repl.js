@@ -1765,12 +1765,23 @@
     if (!host) throw new Error("the certificate only has wildcard names (" + c.dns.join(", ") + "): give its name");
     return { host: host, not_after: Math.floor(c.notAfter / 1000) };
   }
-  // The Stump's addresses now: {wifi, own}.
+  // The Stump's addresses for its certificate: {ssid, wifi, own}. Its own
+  // Wi-Fi's as the Stump works it out (chain.ap_ip); the shared Wi-Fi's
+  // joined from config.py, since the Stump was stopped before it joined
+  // (the port opening restarts the board). The Provisioner's
+  // CERT_ADDRESSES_PY, the same lines.
+  var CERT_ADDRESSES_PY = "import network, json, time\n" +
+    "try:\n import config as c\n ss, pw = getattr(c, 'WIFI_SSID', '') or '', getattr(c, 'WIFI_PASS', '') or ''\n" +
+    "except Exception:\n ss, pw = '', ''\n" +
+    "try:\n import chain\n own = chain.ap_ip()\n" +
+    "except Exception:\n a = network.WLAN(network.AP_IF)\n own = a.ifconfig()[0] if a.active() else None\n" +
+    "w = network.WLAN(network.STA_IF)\nwifi = None\n" +
+    "if ss:\n w.active(True)\n if not w.isconnected():\n  try:\n   w.connect(ss, pw)\n  except Exception:\n   pass\n" +
+    "  t = time.time()\n  while not w.isconnected() and time.time() - t < 20:\n   time.sleep(0.3)\n" +
+    " if w.isconnected():\n  wifi = w.ifconfig()[0]\n" +
+    "print('ADDR' + json.dumps({'ssid': ss, 'wifi': wifi, 'own': own}))\n";
   async function boardAddresses(repl) {
-    var m = /ADDR(\{.*\})/.exec(await repl.run(
-      "import network, json\nsta = network.WLAN(network.STA_IF)\nap = network.WLAN(network.AP_IF)\n" +
-      "w = sta.ifconfig()[0] if sta.active() and sta.isconnected() else None\no = ap.ifconfig()[0] if ap.active() else None\n" +
-      "print('ADDR' + json.dumps({'wifi': w if w != '0.0.0.0' else None, 'own': o if o != '0.0.0.0' else None}))\n"));
+    var m = /ADDR(\{.*\})/.exec(await repl.run(CERT_ADDRESSES_PY, 45000));
     if (!m) throw new Error("the board didn't say its addresses");
     return JSON.parse(m[1]);
   }
@@ -1802,7 +1813,7 @@
               settingsFrom: settingsFrom, answersFrom: answersFrom, bootSummary: bootSummary, randomSecret: function () { return hex(8); },
               readRadio: readRadio, writeRadio: writeRadio, radioFrom: radioFrom, radioAnswers: radioAnswers,
               RADIO_BW: RADIO_BW, RADIO_DEFAULT: RADIO_DEFAULT,
-              makeCA: makeCA, certInfo: certInfo, loadCA: loadCA, issueCert: issueCert, installInfo: installInfo, boardAddresses: boardAddresses, putCert: putCert, CERT_DAYS: CERT_DAYS,
+              makeCA: makeCA, certInfo: certInfo, loadCA: loadCA, issueCert: issueCert, installInfo: installInfo, boardAddresses: boardAddresses, putCert: putCert, CERT_DAYS: CERT_DAYS, CERT_ADDRESSES_PY: CERT_ADDRESSES_PY,
               FEATURES: FEATURES, THEMES: THEMES, LANGS: LANGS, MODES: MODES, sleep: sleep, b64: b64 };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.StumpRepl = api;
