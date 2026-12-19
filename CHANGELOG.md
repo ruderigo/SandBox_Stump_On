@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.128
+**HTTPS works again on a Stump image** (`image/manifest.py`). The image left out MicroPython's networking bundle, which is what brings the `ssl` module; the TLS engine itself was in the firmware. So a board flashed with a Stump image (`stump-<v>-s3cam.bin`, `stump-<v>-wrover.bin`) couldn't start HTTPS at all: `/admin` over HTTPS and the voice recorder stayed off, and `bench/tls_probe.py` said "no module named 'ssl'". Found on qwerty (WROVER) on 19 Dec. The image now freezes `ssl` (`require("ssl")`), and only it from the bundle.
+
+Measured on qwerty with `ssl` added by hand (19 Dec, `bench/tls_probe.py`): a handshake 0.69–0.84 s, free memory steady; six at once, taken one after another, 1.5–2.3 s each.
+
 ## 1.0.0-beta.127
 **The same line on a computer's road as on a board's door** (Rodrigo, 18 Dec; `admin_web.py`). `/admin` on a computer said `Stumps: N on the road`; it now says `Peers: N on the road, M of them Stumps`, as a board says `Peers: N at the door, M of them Stumps` (Stumps counted by `discovery.is_stump`, beta.126).
 
