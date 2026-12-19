@@ -73,6 +73,27 @@ import admin_web
 for n, want in ((0, "0 B"), (999, "999 B"), (1000, "1.00 KB"), (10880, "10.88 KB"), (2500000, "2.50 MB"), (3 * 10**9, "3.00 GB")):
     check("size %d: %s" % (n, want), admin_web._size(n) == want, admin_web._size(n))
 
+# A board's door and a computer's road say the same line (beta.127)
+import discovery
+
+
+def _iface(kind, ips):
+    cls = type(kind, (), {"name": kind, "online": True, "mode": 1, "txb": 0, "rxb": 0,
+                          "peers": dict((ip, 1) for ip in ips), "__str__": lambda self: kind})
+    return cls()
+
+
+discovery._stumps["192.168.0.11"] = 0
+discovery._stumps["192.168.0.10"] = 0
+del Transport.interfaces[:]
+Transport.interfaces.extend([_iface("DoorInterface", ["192.168.0.11", "192.168.0.50"])])
+check("a board's door: peers, then how many are Stumps", "Peers: 2 at the door, 1 of them Stumps" in card(), card())
+del Transport.interfaces[:]
+Transport.interfaces.extend([_iface("StumpRoadInterface", ["192.168.0.11", "192.168.0.10"])])
+check("a computer's road: the same line, on the road", "Peers: 2 on the road, 2 of them Stumps" in card(), card())
+del Transport.interfaces[:]
+Transport.interfaces.extend([WiFiSerialInterface(), ChainUplinkInterface(), AutoInterface(), OddInterface()])
+
 fr = admin_web._render_admin_interfaces_section("fr")
 check("in French: the label and up/down translated, line 2 and the fields not",
       "Radio LoRa</b> en ligne" in fr and "Chaîne de Bûches</b> hors ligne" in fr
