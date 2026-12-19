@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.0-beta.129
+**A board asks the router for its last address back** (`image/boards/*/sdkconfig.stump`, `image/README.md`). After a restart of the board or of the router (an outage, a switch to a generator), the board asks for the address it had before on the shared Wi-Fi, and the router grants it if no one else took it. This keeps its HTTPS certificate (end-to-end DM plan, E2) matching that address without a fixed IP: the router still decides, so two devices never share one. ESP-IDF's `CONFIG_LWIP_DHCP_RESTORE_LAST_IP`, kept in NVS; an erase clears it. Images only (`stump-<v>-s3cam.bin`, `stump-<v>-wrover.bin`); a board running stock MicroPython is unchanged.
+
 ## 1.0.0-beta.128
 **HTTPS works again on a Stump image** (`image/manifest.py`). The image left out MicroPython's networking bundle, which is what brings the `ssl` module; the TLS engine itself was in the firmware. So a board flashed with a Stump image (`stump-<v>-s3cam.bin`, `stump-<v>-wrover.bin`) couldn't start HTTPS at all: `/admin` over HTTPS and the voice recorder stayed off, and `bench/tls_probe.py` said "no module named 'ssl'". Found on qwerty (WROVER) on 19 Dec. The image now freezes `ssl` (`require("ssl")`), and only it from the bundle.
 
