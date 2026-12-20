@@ -768,11 +768,15 @@ internal flash). The captive DNS answers every name with the node's
 address, so on its Wi-Fi that name reaches the node with a normal
 padlock, offline too.
 
-- **Only two things use it:** the voice recorder, a small window the
-  chat opens at `/rrc/rec` that records and hands the audio back to the
-  chat, and `/admin`, where a password is typed. The chat and the other
-  pages stay on plain HTTP: its 2-second polls would each be a new TLS
-  handshake for the CAM. The chat opened over HTTPS goes back to HTTP.
+- **Three things use it:** the voice recorder, a small window the chat
+  opens at `/rrc/rec` that records and hands the audio back to the chat;
+  `/admin`, where a password is typed; and **the chat** (1.0.0-beta.133):
+  over HTTPS a connection stays open after its answer for the next
+  request (`conn.py`, "kept": at most 2 per address, 8 in all on a board,
+  20 s idle), so its 2-second polls no longer cost a handshake each
+  (~0.7 s on a WROVER). On plain HTTP, a chat on a Stump with your own CA
+  says it isn't secure, with a link to `/ca`; it keeps working. The other
+  pages stay on plain HTTP.
 - **The phone decides, never a warning page:** before using HTTPS the
   browser fetches `https://<name>/tls-ok`; with an expired certificate,
   a wrong phone clock or no answer, ♪ uses the phone's recorder app and

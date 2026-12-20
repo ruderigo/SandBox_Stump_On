@@ -28,6 +28,8 @@ import radio
 
 STYLE = """
 *{box-sizing:border-box;}
+#insecure{margin:0; padding:4px 12px; color:var(--err); border-bottom:1px solid var(--border); font-size:13px;}
+#insecure a{color:inherit;}
 body{
   background:var(--bg); color:var(--text); margin:0;
   font-family:ui-monospace,'Cascadia Code','SF Mono','Courier New',monospace;
@@ -1082,7 +1084,7 @@ def _nav_links(lang):
 _esc = webtext.esc
 
 
-def render_page(room, nick, lang=None, rec_url=None):
+def render_page(room, nick, lang=None, rec_url=None, insecure=False):
     """The whole client, one self-contained page.
 
     room/nick go through json.dumps, not hand-written quotes: clean_nick
@@ -1132,7 +1134,8 @@ def render_page(room, nick, lang=None, rec_url=None):
         "<script>" + theme.startup_script() + "</script></head><body>"
         "<header><b>RRC</b><span id='topic'></span>"
         + _nav_links(lang) + "</header>"
-        + i18n.switcher_html(lang, "/rrc") +
+        + i18n.switcher_html(lang, "/rrc")
+        + ("<p id='insecure' role='status'>\u26a0 " + i18n.t("rrc_not_secure", lang) + "</p>" if insecure else "") +
         "<main><div id='side'><div id='rooms'></div><div id='profile'><button id='me-btn' type='button' aria-haspopup='dialog'>"
         "<span id='hw' class='hw-dot none'></span><span id='me'>" + _esc(nick) + "</span></button>"
         "<div id='pop' role='dialog' hidden></div></div></div>"

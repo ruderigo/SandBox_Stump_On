@@ -22,8 +22,11 @@ check("no certificate: chat page, no recorder window", s.startswith('200') and '
 
 tls._state.update(active=True, host='stump.test')
 s, ct, b = req('/rrc')
-check("chat stays on plain HTTP", s.startswith('200') and '<title>RRC' in b, s)
+check("chat tries HTTPS first (1.0.0-beta.133)", "https://stump.test/tls-ok" in b and "https://stump.test/rrc" in b, b[:300])
+s, ct, b = req('/rrc?plain=1')
+check("... falls back to plain HTTP when the phone refuses the certificate", s.startswith('200') and '<title>RRC' in b, s)
 check("chat knows the HTTPS recorder", 'var REC_URL="https://stump.test/rrc/rec"' in b)
+check("... no not-secure notice for a certificate for a name (no CA to install)", "id='insecure'" not in b)
 check("chat checks the certificate before using it", "recOrigin+'/tls-ok'" in b)
 s, ct, b = req('/')
 check("home stays on plain HTTP (no upgrade page)", s.startswith('200') and "tls-ok" not in b)
@@ -35,8 +38,8 @@ check("/admin tries HTTPS first (a password is typed there)", "https://stump.tes
 s, ct, b = req('/admin?plain=1')
 check("/admin falls back to HTTP when the phone refuses the certificate", "admin_pass" in b)
 s, ct, b = req('/rrc', headers=('Host: stump.test',), secure=True)
-check("chat opened over HTTPS goes back to HTTP", s.startswith('302') and header('Location') == 'http://stump.test/rrc',
-      (s, header('Location')))
+check("chat over HTTPS: served there (1.0.0-beta.133)", s.startswith('200') and '<title>RRC' in b and 'var REC_URL=""' in b,
+      (s, b[:120]))
 s, ct, b = req('/rrc/rec?o=http%3A%2F%2F192.168.4.1', headers=('Host: stump.test',), secure=True)
 check("recorder page over HTTPS", s.startswith('200') and "id='rec'" in b and 'getUserMedia' in b, s)
 check("recorder hands audio back only to this Stump's chat",

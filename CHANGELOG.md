@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0-beta.133
+**The chat on HTTPS** (the end-to-end plan, E3; `conn.py`, `barkeep.py` `_handle`, `_send`, `_serve`; `rrc_ui.py`). Rodrigo, 19–20 Dec: the whole chat on HTTPS, at most 2 kept connections per visitor; visitors without the CA keep working, shown as not secure.
+- **Kept connections:** over HTTPS a connection stays open after its answer and serves the next request (`Connection: keep-alive`). The chat's 2-second polls then reuse it, instead of a full handshake each (~0.7 s on a WROVER, measured 19 Dec; MicroPython's TLS server resumes no session). Limits:
+  - at most `CONN_KEEP_PER_CLIENT` (2) kept per address, and `CONN_KEEP_MAX` in all (8 on a board, 120 on a computer), so newcomers still get in;
+  - a kept connection idle `CONN_KEEP_S` (20 s) closes, or after 3 s once the Stump is three quarters full;
+  - a request whose body wasn't all read, an error, or a response written by hand closes as before.
+
+  Plain HTTP is unchanged: one answer, then closed.
+- **The chat over HTTPS:** `/rrc` on plain HTTP tries HTTPS first, as `/admin` does (the browser's `/tls-ok` check, at the address the visitor reached for your own CA). The chat opened over HTTPS stays there instead of going back to HTTP. On HTTPS the microphone opens in the page itself.
+- **Not secure, said:** on plain HTTP, on a Stump serving HTTPS from your own CA, the chat works and says at the top that others on the Wi-Fi can read it, with a link to `/ca`, in the visitor's language.
+- `docs/REFERENCE.md`: HTTPS now covers the chat.
+
+Tests:
+- `tests/mp/https_own_ca.py`: three polls on one HTTPS connection; a request with a body, then the next; HTTP closes after one; a third connection from one address isn't kept; released at the end; the notice on HTTP only.
+- `tests/mp/https_voice.py`: the chat tries HTTPS first and is served over it.
+
 ## 1.0.0-beta.132
 **Your CA in a folder you see: `~/Stump CA/`** (`provisioner.py` `CA_DIR`, `_ca_dir`; `docs/HTTPS_SETUP.md`). Rodrigo, 20 Dec: in the hidden `~/.provisioner/ca/`, `ca.pem` couldn't be installed from Finder on the Mac, nor chosen in Arborist's file picker; he had to move it. `--make-ca` now makes it in `~/Stump CA/`. A CA already in `~/.provisioner/ca/` (1.0.0-beta.130/.131) is still found and used, with a note to move the folder. `HTTPS_SETUP.md` now says it plainly: one CA for all your Stumps, its two files given for each board.
 
