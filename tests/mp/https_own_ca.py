@@ -74,4 +74,48 @@ tls._state.update(host="stump.test", ips=[])
 check("a name: own Wi-Fi only, as before", tls.https_redirect("192.168.4.50", "/admin") == "https://stump.test/admin"
       and tls.https_redirect("192.168.0.31", "/admin") is None)
 check("... nothing missing (no addresses on it)", tls.missing() == [])
+# The chat on HTTPS (1.0.0-beta.133, E3): kept connections, the
+# not-secure notice on HTTP
+tls._state.update(active=True, host=None, ips=["192.168.0.10", "192.168.4.1"])
+NOW["wifi"] = "192.168.0.10"
+open("ca-test.pem", "w").write("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n")
+i18n.set_lang('192.168.4.50', 'en')
+s, ct, b = req('/rrc')
+check("chat over HTTP: tries HTTPS at its address first", "https://192.168.4.1/tls-ok" in b and "https://192.168.4.1/rrc" in b, b[:300])
+s, ct, b = req('/rrc?plain=1')
+check("... stays on HTTP when the phone hasn't the CA: works, says it isn't secure, points to /ca",
+      s.startswith('200') and "id='insecure'" in b and "Not secure" in b and "href='/ca'" in b, b[:200])
+s, ct, b = req('/rrc', secure=True)
+check("chat over HTTPS: no not-secure notice", s.startswith('200') and "id='insecure'" not in b)
+
+
+def conn_answers(requests, secure=True, ip='192.168.4.50'):
+    """Several requests on one connection: the answers' heads, and the
+    connections kept while it ran."""
+    raw = b''.join(requests)
+    w = Wr(ip)
+    asyncio.run(barkeep._handle(Rd([raw]), w, secure=secure))
+    out = b''.join(w.w).decode('utf-8', 'replace')
+    return [h for h in out.split('HTTP/1.1 ')[1:]]
+
+
+import conn
+P = b'GET /rrc/poll HTTP/1.1\r\n\r\n'
+heads = conn_answers([P, P, P])
+check("HTTPS: three polls answered on one connection", len(heads) == 3 and all(h.startswith('200') for h in heads)
+      and all('Connection: keep-alive' in h for h in heads), [h[:120] for h in heads])
+check("... released when it ends", conn.stats()["kept"] == 0 and conn.open_now() == 0, conn.stats())
+heads = conn_answers([P, P], secure=False)
+check("HTTP: one answer, then closed, as before", len(heads) == 1 and 'Connection: close' in heads[0], [h[:120] for h in heads])
+POST = b'POST /rrc/send?room=main HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello'
+heads = conn_answers([POST, P])
+check("HTTPS: a request with a body, then the next on the same connection", len(heads) == 2 and heads[1].startswith('200'),
+      [h[:80] for h in heads])
+# Two kept per address at most (Rodrigo, 19 Dec)
+conn._kept['192.168.4.60'] = 2; conn._kept_total[0] = 2
+heads = conn_answers([P, P], ip='192.168.4.60')
+check("a third connection from one address isn't kept: answered, then closed", len(heads) == 1 and 'Connection: close' in heads[0],
+      [h[:80] for h in heads])
+conn._kept.clear(); conn._kept_total[0] = 0
+os.remove("ca-test.pem")
 print('FAILURES:', FAIL)

@@ -2331,15 +2331,24 @@ async def _send(writer, status, body, content_type="text/html"):
     # the browser holds the socket open expecting to reuse it, then has
     # to discover it's dead and re-issue the request on a new one. That
     # shows up as pages that feel sluggish or hang on the first click.
+    # Over HTTPS (1.0.0-beta.133) the connection may be kept for the next
+    # request instead (_handle, conn.py): a new one costs a handshake.
     cookie = getattr(writer, "_stump_set_cookie", None) if no_cache else None
+    keep = getattr(writer, "_stump_may_keep", False)
     resp = ("HTTP/1.1 " + status + "\r\nContent-Type: " + content_type +
              ("\r\nSet-Cookie: " + cookie if cookie else "") +
              "\r\nContent-Length: " + str(len(body)) +
              ("\r\nCache-Control: no-store" if no_store else
               "\r\nCache-Control: no-cache" if no_cache else "") +
-             "\r\nConnection: close\r\n\r\n")
+             ("\r\nConnection: keep-alive\r\nKeep-Alive: timeout=" + str(conn.setting("CONN_KEEP_S"))
+              if keep else "\r\nConnection: close") + "\r\n\r\n")
     await writer.awrite(resp)
     await writer.awrite(body)
+    if keep:
+        try:
+            writer._stump_kept = True
+        except AttributeError:
+            pass
 
 
 MIME_TYPES = {
@@ -2599,17 +2608,34 @@ async def _handle(reader, writer, secure=False):
         return
     task = conn._current()
     conn.watch(task)
+    kept = False
+    r, w = conn.Reader(reader, task), conn.Writer(writer, task)
     try:
-        await _serve(conn.Reader(reader, task), conn.Writer(writer, task), secure)
+        while True:
+            # Over HTTPS the connection may stay open after its answer
+            # (conn.py, "kept"): the chat's polls then cost no handshake.
+            w._stump_may_keep = secure and (kept or conn.can_keep(ip))
+            await _serve(r, w, secure)
+            if not getattr(w, "_stump_kept", False) or r.why or r._body_n < r.expect:
+                break
+            if not kept:
+                if not conn.keep(ip):
+                    break
+                kept = True
+            r.next()
+            w.next()
+            conn.watch(task, conn.keep_timeout())
     except asyncio.CancelledError:
-        # The reaper: too slow or silent (conn.py). Let go, quietly.
-        conn.note(conn.why_ended(task) or "idle")
-        try:
-            await writer.aclose()
-        except BaseException:
-            pass
+        # The reaper: too slow or silent (conn.py). Let go, quietly. A
+        # kept connection idle past its time ends here too.
+        why = conn.why_ended(task) or "idle"
+        if not (kept and why == "head"):
+            conn.note(why)
     finally:
+        await w.aclose()
         conn.unwatch(task)
+        if kept:
+            conn.unkeep(ip)
         conn.leave(ip)
 
 
@@ -2886,8 +2912,12 @@ async def _r_get_rrc_rec(reader, writer, method, path, headers, ip, identifier, 
 async def _r_get_rrc(reader, writer, method, path, headers, ip, identifier, secure):
     user = rrc.touch_user(identifier)
     rec = None if secure else tls.https_redirect(ip, "/rrc/rec")
+    # On plain HTTP while this Stump serves HTTPS from your own CA: the
+    # chat works, and says it isn't secure there (Rodrigo, 20 Dec).
+    insecure = not secure and tls.status().get("active") and tls.ca_pem() is not None
     await _send(writer, "200 OK", rrc_ui.render_page(user["room"], user["nick"],
-                                                     i18n.get_lang(identifier), rec_url=rec))
+                                                     i18n.get_lang(identifier), rec_url=rec,
+                                                     insecure=insecure))
 
 
 
@@ -3390,6 +3420,10 @@ async def _r_default(reader, writer, method, path, headers, ip, identifier, secu
 async def _serve(reader, writer, secure=False):
     try:
         request_line = await reader.readline()
+        if not request_line and getattr(reader, "again", False):
+            # A kept connection the browser closed instead of asking again.
+            _not_kept(writer)
+            return
         # Parse defensively: a phone's captive-portal probe, a port
         # scanner, or a half-open connection can all produce a request
         # line that doesn't split into three parts. The old unpack threw
@@ -3437,6 +3471,10 @@ async def _serve(reader, writer, secure=False):
         if content_length < 0:
             content_length = 0
         headers["content-length"] = str(content_length)
+        try:
+            reader.expect = content_length     # a kept connection goes on only once it's all read
+        except AttributeError:
+            pass
 
         peer = writer.get_extra_info("peername")
         ip = billboard._extract_ip(peer)
@@ -3446,27 +3484,22 @@ async def _serve(reader, writer, secure=False):
         # before. Limits (guard.py) still count per address.
         identifier = _visitor(writer, headers, ip, method, path)
 
-        # HTTPS (stump_tls.py) is used for two things only: /admin, where a
-        # password is typed, and the voice recorder (/rrc/rec), because
-        # browsers only open the microphone on a secure page. Everything
-        # else stays on plain HTTP: the chat polls every 2 s, and on HTTPS
-        # each poll was a new secure handshake for the CAM -- a few people
-        # chatting kept it busy doing nothing else (review H-01).
-        # /admin over plain HTTP gets a tiny page that tries HTTPS first:
-        # only if the BROWSER finds the certificate valid (by the phone's own
-        # clock) does it move; otherwise it stays on HTTP, with no warning.
-        if not secure and method == "GET" and "plain=1" not in path and path.startswith("/admin"):
+        # HTTPS (stump_tls.py): /admin, where a password is typed; the
+        # voice recorder (/rrc/rec), the microphone needing a secure page;
+        # and the chat (1.0.0-beta.133, the end-to-end plan, E3): over
+        # HTTPS its polls reuse one kept connection (_handle, conn.py), so
+        # they no longer cost a handshake each (review H-01's reason to
+        # keep it on HTTP). /admin and /rrc over plain HTTP get a tiny page
+        # that tries HTTPS first: only if the BROWSER finds the certificate
+        # valid (by the phone's own clock, its CA installed) does it move;
+        # otherwise it stays on HTTP, with no warning -- and the chat says
+        # it isn't secure there (Rodrigo, 20 Dec).
+        if not secure and method == "GET" and "plain=1" not in path and (
+                path.startswith("/admin") or path == "/rrc" or path.startswith("/rrc?")):
             target = tls.https_redirect(ip, path)
             if target:
                 await _send(writer, "200 OK", _https_upgrade_page(target, path))
                 return
-        if secure and method == "GET" and (path == "/rrc" or path.startswith("/rrc?")):
-            # The chat itself, opened over HTTPS (an old bookmark, a link):
-            # back to plain HTTP, where its polls cost nothing.
-            host = headers.get("host", "").split(":")[0] or tls.status().get("host") or ""
-            await writer.awrite("HTTP/1.1 302 Found\r\nLocation: http://" + host + "/rrc\r\n"
-                                "Content-Length: 0\r\nConnection: close\r\n\r\n")
-            return
 
         if method == "GET" and path.split("?")[0] in ("/ca", "/ca.pem"):
             # Your own CA, for phones (stump_tls.py): install it once, and
@@ -3568,10 +3601,22 @@ async def _serve(reader, writer, secure=False):
 
     except conn.Dropped as e:
         conn.note(e.args[0] if e.args else "head")   # too slow or silent: let go, quietly
+        _not_kept(writer)
     except Exception as e:
         print("[barkeep] request error:", e)
+        _not_kept(writer)
     finally:
-        await writer.aclose()
+        # Kept for a next request (HTTPS, _send said keep-alive): the
+        # connection's loop (_handle) goes on; otherwise it closes here.
+        if not getattr(writer, "_stump_kept", False):
+            await writer.aclose()
+
+
+def _not_kept(writer):
+    try:
+        writer._stump_kept = False
+    except AttributeError:
+        pass
 
 
 async def run_barkeep_server(port=80):

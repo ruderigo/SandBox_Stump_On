@@ -21,8 +21,18 @@
 #   response    a write the client doesn't take within IDLE_S drops the
 #               connection (a download nobody reads).
 #
+#   kept        an HTTPS connection stays open after its answer for the
+#               next request (1.0.0-beta.133, the chat on HTTPS): a new
+#               one costs a full handshake (~0.7 s on a WROVER, measured
+#               19 Dec 2026; MicroPython's TLS server resumes no session).
+#               At most KEEP_PER_CLIENT kept per address (Rodrigo, 19 Dec:
+#               2) and KEEP_MAX in all, so newcomers still get in; one
+#               idle for KEEP_S (HEAD_BUSY_S once three quarters full)
+#               closes.
+#
 # Each can be changed in config.py (CONN_MAX, CONN_PER_CLIENT, CONN_HEAD_S,
-# CONN_HEAD_BUSY_S, CONN_IDLE_S, CONN_MIN_BPS, CONN_RATE_GRACE_S).
+# CONN_HEAD_BUSY_S, CONN_IDLE_S, CONN_MIN_BPS, CONN_RATE_GRACE_S,
+# CONN_KEEP_S, CONN_KEEP_PER_CLIENT, CONN_KEEP_MAX).
 # Counts of what was dropped: stats().
 
 import time
@@ -36,12 +46,15 @@ LINE_MAX = 4096           # a request or header line, bytes
 HEAD_MAX = 16384          # the request line and all headers together
 
 _DEFAULTS = {"CONN_HEAD_S": 10, "CONN_HEAD_BUSY_S": 3, "CONN_IDLE_S": 15,
-             "CONN_MIN_BPS": 512, "CONN_RATE_GRACE_S": 30}
-_CAM = {"CONN_MAX": 10, "CONN_PER_CLIENT": 6}
-_COMPUTER = {"CONN_MAX": 128, "CONN_PER_CLIENT": 16}
+             "CONN_MIN_BPS": 512, "CONN_RATE_GRACE_S": 30,
+             "CONN_KEEP_S": 20, "CONN_KEEP_PER_CLIENT": 2}
+_CAM = {"CONN_MAX": 10, "CONN_PER_CLIENT": 6, "CONN_KEEP_MAX": 8}
+_COMPUTER = {"CONN_MAX": 128, "CONN_PER_CLIENT": 16, "CONN_KEEP_MAX": 120}
 
 _open = {}                # address -> connections open now
 _total = [0]
+_kept = {}                # address -> connections kept for a next request
+_kept_total = [0]
 _stats = {"served": 0, "refused_busy": 0, "refused_client": 0, "dropped_head": 0,
           "dropped_long": 0, "dropped_idle": 0, "dropped_slow": 0, "dropped_write": 0}
 _said = [0]               # when the log last summed up drops (ms)
@@ -122,6 +135,39 @@ def leave(ip):
         _total[0] -= 1
 
 
+def can_keep(ip):
+    """Whether one more connection from ip may stay open after its answer."""
+    return (_kept_total[0] < setting("CONN_KEEP_MAX")
+            and _kept.get(ip, 0) < setting("CONN_KEEP_PER_CLIENT"))
+
+
+def keep(ip):
+    """This connection from ip is kept: counted, or False (no room)."""
+    if not can_keep(ip):
+        return False
+    _kept[ip] = _kept.get(ip, 0) + 1
+    _kept_total[0] += 1
+    return True
+
+
+def unkeep(ip):
+    n = _kept.get(ip, 0) - 1
+    if n > 0:
+        _kept[ip] = n
+    else:
+        _kept.pop(ip, None)
+    if _kept_total[0] > 0:
+        _kept_total[0] -= 1
+
+
+def keep_timeout():
+    """Seconds a kept connection waits for its next request: shorter once
+    the Stump is three quarters full, so sockets come back."""
+    if _total[0] * 4 >= setting("CONN_MAX") * 3:
+        return setting("CONN_HEAD_BUSY_S")
+    return setting("CONN_KEEP_S")
+
+
 def head_timeout():
     """Seconds the request line and headers may take: shorter once the
     Stump is three quarters full, so held connections go first."""
@@ -137,6 +183,7 @@ def open_now():
 def stats():
     out = dict(_stats)
     out["open"] = _total[0]
+    out["kept"] = _kept_total[0]
     return out
 
 
@@ -267,10 +314,22 @@ class Reader:
         self._body_t0 = None
         self._body_n = 0
         self.why = None
+        self.expect = 0           # the body's length, said by the request (kept connections)
+        self.again = False        # a kept connection's next request (it may simply end)
         # Read once per connection, not once per read.
         self._idle_ms = int(setting("CONN_IDLE_S") * 1000)
         self._grace_ms = int(setting("CONN_RATE_GRACE_S") * 1000)
         self._min_bps = setting("CONN_MIN_BPS")
+
+    def next(self):
+        """A kept connection's next request: a new head, a new body
+        (what's already read of it stays, in order)."""
+        self._head_bytes = 0
+        self._body_t0 = None
+        self._body_n = 0
+        self.why = None
+        self.expect = 0
+        self.again = True         # not the connection's first request
 
     def start_body(self):
         """The headers are in: from here, read() and the body's limits."""
@@ -326,6 +385,14 @@ class Writer:
         self._raw = raw
         self._task = task
         self._idle_ms = int(setting("CONN_IDLE_S") * 1000)
+
+    def next(self):
+        """A kept connection's next answer: the last one's marks gone."""
+        for a in ("_stump_kept", "_stump_no_store", "_stump_set_cookie"):
+            try:
+                delattr(self, a)
+            except AttributeError:
+                pass
 
     async def awrite(self, data, *a):
         _set(self._task, self._idle_ms, "write")
