@@ -633,11 +633,20 @@ Every command and reply is in
   (`/rrc/key`). A DM to someone on the same Stump whose key it knows is
   sealed in the browser as an LXMF message (encrypted for them, signed)
   and opened in theirs; the Stump carries `e2e1:` and base64, up to
-  1,400 characters. Marked 🔒; anything else (plain HTTP, an older
-  browser, a bot, someone on another Stump for now) goes as before,
-  marked ⚠ not secure. Opening a thread shows a 16-digit code: the
-  same on both screens means no one in between. A different key for
-  the same person later is said in the thread.
+  1,400 characters. Anything else (plain HTTP, an older browser, a bot,
+  someone on another Stump for now) goes as before.
+- **A thread's status** (1.0.0-beta.135), one line above it, updated
+  on each poll: 🔒 and a 16-digit code (the same on both screens means
+  no one in between); ⏳ waiting for their key; ⚠ not secure. A
+  different key for the same person later is said in the thread.
+- **Waiting for their reader** (1.0.0-beta.135): a sealed DM goes to
+  whoever holds the key it's sealed to (its first 16 bytes, an LXMF
+  address), whatever name it was sent to. When their browser isn't
+  here (a restart, or they left), the sender's browser seals with the
+  key it remembers for them (⏳) and the Stump keeps the DM until a
+  browser gives that key: on the SD card in the propagation store when
+  the propagation node is on (it survives a restart, 30 days), in
+  memory when it's off (a restart drops it).
 - **On a chain (`#wifi-mesh`):** the other Stumps of the chain are taken
   in as soon as they're heard over the chain, and anyone on any Stump
   can `/join wifi-mesh`. Only chat lines cross between Stumps, shown as

@@ -407,9 +407,9 @@ def _accept(transient_data):
     _store(tid, recipient, lxm + stamp, local=False)
 
 
-def _store(tid, recipient, data, local):
+def _store(tid, recipient, data, local, tag=""):
     now = unix_now()
-    path = STORE_DIR + "/" + tid.hex() + "_" + str(now) + ("_local" if local else "")
+    path = STORE_DIR + "/" + tid.hex() + "_" + str(now) + ("_" + tag if tag else "") + ("_local" if local else "")
     with open(path, "wb") as f:
         f.write(data)
     _entries[tid] = [recipient, path, now, len(data), local]
@@ -594,6 +594,45 @@ def leave_message(recipient_hex, text):
     # and Phase B won't forward unstamped local messages to peers.
     _store(tid, recipient, lxm + bytes(STAMP_SIZE), local=True)
     return None
+
+
+# ---- sealed DMs from browsers, waiting for their reader (1.0.0-beta.135) ----
+# A browser seals a DM with a key it remembers for someone whose browser
+# isn't here now (the Stump restarted, or they left). It's already an LXMF
+# message in its propagated form (their address, then the sealed part), so
+# with the node on it waits here, on the SD card, until their browser gives
+# its key again. Off, it waits in memory only (rrc._held): the toggle
+# decides (Rodrigo, 20 Dec). The sender's nick is kept in the file's name
+# as a label; the reader's browser checks who wrote it by its signature.
+
+def hold_sealed(recipient, lxm, from_nick):
+    """Keeps a sealed DM for recipient (16 bytes). True if kept here."""
+    if not _enabled or len(lxm) <= DEST_LEN or lxm[:DEST_LEN] != recipient:
+        return False
+    tid = Identity.full_hash(lxm)
+    _store(tid, recipient, lxm + bytes(STAMP_SIZE), local=True, tag="e2e" + from_nick.encode().hex())
+    return True
+
+
+def take_sealed(recipient):
+    """The sealed DMs waiting here for recipient, as (from_nick, lxm),
+    removed from the store."""
+    out = []
+    for t, e in list(_entries.items()):
+        if e[0] != recipient:
+            continue
+        tags = [p for p in e[1].rsplit("/", 1)[-1].split("_") if p.startswith("e2e")]
+        if not tags:
+            continue
+        try:
+            with open(e[1], "rb") as f:
+                data = f.read()
+            nick = bytes.fromhex(tags[0][3:]).decode()
+        except (OSError, ValueError):
+            continue
+        out.append((nick, data[:-STAMP_SIZE]))
+        _remove(t)
+    return out
 
 
 def status():

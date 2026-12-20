@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0-beta.135
+**Sealed DMs: a status per thread, and DMs that wait for their reader** (the end-to-end plan, E4; `rrc_ui.py`, `rrc.py` `sealed_to`, `holder_of`, `hold_sealed`, `_held`; `propagation.py` `hold_sealed`, `take_sealed`). Rodrigo, 20 Dec, on the bench with beta.134: after LaBuche restarted, DMs went ⚠ and the code showed only after refreshing a few times. The Stump keeps keys in memory; each browser gives its key back on its next poll, but the page drew the code once, when a thread opened, and sent unsealed while the other key was missing.
+- **One status per thread, instead of a mark on each DM** (Rodrigo, 20 Dec), a line above the thread, asked again on each poll until it's 🔒:
+  - 🔒 and the code: both keys known;
+  - ⏳ waiting for their key: missing on the Stump for now, but this browser remembers it;
+  - ⚠ not secure: they can't seal.
+- **⏳ stays sealed:** the browser seals with the key it remembers. A sealed DM goes to whoever holds the key it's sealed to (its first 16 bytes, an LXMF address), whatever name it was sent to; nobody here holds it, the Stump keeps it until a browser gives that key, and says so to the sender.
+- **The propagation toggle decides where it waits** (Rodrigo, 20 Dec): on, in the propagation store on the SD card (an LXMF message in its propagated form already; it survives a restart, 30 days, the store's limits); off, in memory, just in time (a restart drops it).
+- **Opening after a restart:** the sender's key comes from the Stump, else from the keys the browser remembers.
+- `docs/REFERENCE.md`, `docs/THREAT_MODEL.md`.
+
+Tests:
+- `tests/pc/pc_sealed_dm_test.py`: the status and code on both sides; the Stump restarted mid-conversation: alice's browser gives its key again by itself, her thread says ⏳, her DM is kept sealed; bob back in the same browser gets it, opened; her thread goes back to 🔒 by itself.
+- `tests/mp/sealed_dm.py`: kept in memory with the node off, on the SD card with it on and read back after a restart; delivered by key, not by name; a malformed sealed DM refused.
+
 ## 1.0.0-beta.134
 **Sealed DMs, browser to browser** (the end-to-end plan, E4; new `web/e2e.js`; `rrc.py` `set_key`, `key_of`, `has_key`; `barkeep.py` `/rrc/key`; `rrc_ui.py`). Rodrigo, 20 Dec: DMs sealed between people, as LXMF; visitors who can't seal keep working, their DMs marked not secure.
 - **Each browser its own identity:** on a chat over HTTPS, a browser with X25519 and Ed25519 makes a Reticulum identity once and keeps it (IndexedDB), and gives its public key to the Stump (`POST /rrc/key`). The Stump keeps it with the person (in memory: after a restart the poll's `"e2e": false` makes the browser give it again) and works out their LXMF address.

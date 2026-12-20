@@ -43,9 +43,11 @@ cfg = open(os.path.join(ROOT, "tests", "config.py"), encoding="utf-8").read()
 cfg += P._pc_config_block({"pc_hotspot_name": "Sealpc", "pc_heltec": "none"})
 cfg += "\nNODE_NAME = 'Sealpc'\nPC_HTTP_PORT = %d\nPC_HOTSPOT_IP = '127.0.0.1'\n" % PORT
 open(os.path.join(folder, "config.py"), "w", encoding="utf-8").write(cfg)
-stump = stumplog.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder, stderr=subprocess.STDOUT, text=True)
-try:
-    url = "http://127.0.0.1:%d" % PORT
+url = "http://127.0.0.1:%d" % PORT
+
+
+def start():
+    s = stumplog.Popen([sys.executable, "-u", "stump_pc.py"], cwd=folder, stderr=subprocess.STDOUT, text=True)
     t0 = time.time()
     while time.time() - t0 < 90:
         try:
@@ -53,6 +55,19 @@ try:
             break
         except Exception:
             time.sleep(1)
+    return s
+
+
+def stop(s):
+    s.terminate()
+    try:
+        s.communicate(timeout=10)
+    except Exception:
+        s.kill()
+
+
+stump = start()
+try:
     script = os.path.join(work, "browsers.js")
     open(script, "w").write(r"""
 const { chromium } = require("playwright");
@@ -84,7 +99,8 @@ const URL = process.argv[2];
   await alice.page.waitForTimeout(1000);
   out.alice_threads = await alice.page.evaluate(() => ({ bob: (dmThreads["bob"] || []).map((m) => ({ body: m.body, secure: !!m.secure })),
                                                          carol: (dmThreads["carol"] || []).map((m) => ({ body: m.body, secure: !!m.secure })) }));
-  out.alice_marks = await alice.page.evaluate(() => { openDM("bob"); return Array.from(document.querySelectorAll("#log .e2e")).map((e) => e.className); });
+  // No mark on each DM since beta.135: the thread's status says it
+  out.marks = await alice.page.evaluate(() => document.querySelectorAll("#log .e2e").length);
   // bob: the DM, opened here
   await bob.page.waitForFunction(() => (window.dmThreads["alice"] || []).some((m) => m.secure), null, { timeout: 20000 }).catch(() => {});
   out.bob_thread = await bob.page.evaluate(() => (window.dmThreads["alice"] || []).map((m) => ({ body: m.body, secure: !!m.secure })));
@@ -98,21 +114,58 @@ const URL = process.argv[2];
   out.carol_thread = await carol.page.evaluate(() => (window.dmThreads["alice"] || []).map((m) => ({ body: m.body, secure: !!m.secure })));
   await carol.page.evaluate(() => openDM("alice"));
   await carol.page.waitForTimeout(500);
-  out.carol_marks = await carol.page.evaluate(() => Array.from(document.querySelectorAll("#log .e2e")).map((e) => e.className));
-  // The safety code, the same on both sides
+  out.carol_status = await carol.page.evaluate(() => [document.getElementById("e2es").dataset.kind, document.getElementById("e2es").textContent]);
+  // The safety code, the same on both sides, in the thread's status
+  const status = (p) => p.evaluate(() => [document.getElementById("e2es").dataset.kind, document.getElementById("e2es").textContent]);
   await alice.page.evaluate(() => openDM("bob"));
   await alice.page.waitForTimeout(1500);
-  const codeOf = (p) => p.evaluate(() => (Array.from(document.querySelectorAll("#log p")).map((e) => e.textContent).find((t) => /\d{4} \d{4} \d{4} \d{4}/.test(t)) || "").replace(/^.*?(\d{4} \d{4} \d{4} \d{4}).*$/, "$1"));
-  out.code_alice = await codeOf(alice.page);
-  out.code_bob = await codeOf(bob.page);
+  out.status_alice = await status(alice.page);
+  out.status_bob = await status(bob.page);
+  // bob leaves; the Stump restarts (its keys are in memory: gone)
+  await bob.page.close();
+  console.log("RESTART");
+  await new Promise((ok) => process.stdin.once("data", ok));
+  await alice.page.waitForTimeout(5000);           // alice's polls find the Stump again and give her key
+  await alice.page.fill("#in", "/nick alice");     // a restart gives guests new names (as before)
+  await alice.page.press("#in", "Enter");
+  await alice.page.waitForTimeout(1500);
+  out.alice_key_back = await alice.page.evaluate(async () => (await fetch("/rrc/key?nick=alice")).ok);
+  await alice.page.evaluate(() => openDM("bob"));
+  await alice.page.waitForFunction(() => document.getElementById("e2es").dataset.kind === "wait", null, { timeout: 10000 }).catch(() => {});
+  out.status_waiting = await status(alice.page);
+  await alice.page.fill("#in", "back soon? the cake is ready");
+  await alice.page.press("#in", "Enter");
+  await alice.page.waitForTimeout(1000);
+  out.alice_held_lines = await alice.page.evaluate(() => Array.from(document.querySelectorAll("#log p")).map((e) => e.textContent).slice(-2));
+  out.held_on_stump = await alice.page.evaluate(async () => (await fetch("/rrc/key?nick=bob")).status);
+  // bob is back, in the same browser
+  const bob2 = await bob.ctx.newPage();
+  bob2.on("pageerror", (e) => { out.errors = (out.errors || []).concat("bob2: " + e.message); });
+  await bob2.goto(URL + "/rrc");
+  await bob2.fill("#in", "/nick bob");
+  await bob2.press("#in", "Enter");
+  await bob2.waitForFunction(() => Object.values(window.dmThreads).some((t) => t.some((m) => m.secure)), null, { timeout: 20000 }).catch(() => {});
+  out.bob_after = await bob2.evaluate(() => Object.keys(window.dmThreads).map((k) => dmThreads[k].map((m) => ({ from: k, body: m.body, secure: !!m.secure }))).flat());
+  await alice.page.waitForFunction(() => document.getElementById("e2es").dataset.kind === "ok", null, { timeout: 10000 }).catch(() => {});
+  out.status_after = await status(alice.page);
   console.log("OUT" + JSON.stringify(out));
   await browser.close();
+  process.exit(0);
 })().catch((e) => { console.log("OUT" + JSON.stringify({ crash: e.stack })); process.exit(0); });
 """)
-    r = subprocess.run(["node", script, url], capture_output=True, text=True, timeout=180,
-                       cwd=os.path.join(ROOT, "tests", "arborist"))
-    line = [l for l in r.stdout.splitlines() if l.startswith("OUT")]
-    out = json.loads(line[-1][3:]) if line else {"crash": r.stdout[-2000:] + r.stderr[-2000:]}
+    nodep = subprocess.Popen(["node", script, url], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, cwd=os.path.join(ROOT, "tests", "arborist"))
+    lines = []
+    for l in nodep.stdout:
+        lines.append(l)
+        if l.strip() == "RESTART":
+            stop(stump)
+            stump = start()
+            nodep.stdin.write("go\n")
+            nodep.stdin.flush()
+    nodep.wait(timeout=60)
+    line = [l for l in lines if l.startswith("OUT")]
+    out = json.loads(line[-1][3:]) if line else {"crash": "".join(lines)[-3000:]}
     check("the browsers ran", "crash" not in out and not out.get("errors"), out.get("crash") or out.get("errors"))
     check("bob's browser gave the Stump its public key (128 hex) and LXMF address",
           out.get("keys") and len(out["keys"]["pub"]) == 128 and len(out["keys"]["addr"]) == 32, out.get("keys"))
@@ -120,22 +173,29 @@ const URL = process.argv[2];
     check("alice sees her DM to bob marked secure (in her words), to carol not secure",
           any(m["secure"] and m["body"] == "the cake is in the oven" for m in th.get("bob", []))
           and any(not m["secure"] and m["body"] == "the cake is in the fridge" for m in th.get("carol", []))
-          and out.get("alice_marks") == ["e2e ok"], (th, out.get("alice_marks")))
+          and out.get("marks") == 0, (th, out.get("marks")))
     check("bob's browser opened it: the text, secure", any(m["secure"] and m["body"] == "the cake is in the oven"
                                                        for m in out.get("bob_thread", [])), out.get("bob_thread"))
     check("... the Stump only ever held it sealed", out.get("stump_holds") and all(b.startswith("e2e1:") and "oven" not in b
                                                                                 for b in out["stump_holds"]), out.get("stump_holds"))
     check("carol (her browser can't seal): the DM unsealed, readable, marked not secure",
           any(m["body"] == "the cake is in the fridge" and not m["secure"] for m in out.get("carol_thread", []))
-          and out.get("carol_marks") and all("no" in c for c in out["carol_marks"]), (out.get("carol_thread"), out.get("carol_marks")))
-    check("the safety code: shown to both, the same", out.get("code_alice") and out.get("code_alice") == out.get("code_bob")
-          and len(out["code_alice"]) == 19, (out.get("code_alice"), out.get("code_bob")))
+          and out.get("carol_status", [""])[0] == "no", (out.get("carol_thread"), out.get("carol_status")))
+    import re
+    codes = [re.findall(r"\d{4} \d{4} \d{4} \d{4}", (out.get(k) or ["", ""])[1]) for k in ("status_alice", "status_bob")]
+    check("the thread's status: 🔒 and the code, the same on both sides",
+          (out.get("status_alice") or [""])[0] == "ok" and (out.get("status_bob") or [""])[0] == "ok"
+          and codes[0] and codes[0] == codes[1], (out.get("status_alice"), out.get("status_bob")))
+    check("after the Stump restarted, alice's browser gave its key again by itself", out.get("alice_key_back") is True)
+    check("bob gone: alice's thread says ⏳ waiting for his key", (out.get("status_waiting") or [""])[0] == "wait"
+          and "bob" in out["status_waiting"][1], out.get("status_waiting"))
+    check("... her DM is sealed with the key she remembers and kept (in memory: propagation is off)",
+          any("⏳" in l and "bob" in l for l in out.get("alice_held_lines", [])), out.get("alice_held_lines"))
+    check("bob back in the same browser: it arrives from alice, opened, secure",
+          any(m["secure"] and m["from"] == "alice" and m["body"] == "back soon? the cake is ready" for m in out.get("bob_after", [])), out.get("bob_after"))
+    check("... and alice's thread goes back to 🔒 by itself", (out.get("status_after") or [""])[0] == "ok", out.get("status_after"))
 finally:
-    stump.terminate()
-    try:
-        stump.communicate(timeout=10)
-    except Exception:
-        pass
+    stop(stump)
     shutil.rmtree(work, ignore_errors=True)
 print("FAILURES", FAIL)
 sys.exit(1 if FAIL else 0)
