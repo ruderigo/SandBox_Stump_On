@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0-beta.134
+**Sealed DMs, browser to browser** (the end-to-end plan, E4; new `web/e2e.js`; `rrc.py` `set_key`, `key_of`, `has_key`; `barkeep.py` `/rrc/key`; `rrc_ui.py`). Rodrigo, 20 Dec: DMs sealed between people, as LXMF; visitors who can't seal keep working, their DMs marked not secure.
+- **Each browser its own identity:** on a chat over HTTPS, a browser with X25519 and Ed25519 makes a Reticulum identity once and keeps it (IndexedDB), and gives its public key to the Stump (`POST /rrc/key`). The Stump keeps it with the person (in memory: after a restart the poll's `"e2e": false` makes the browser give it again) and works out their LXMF address.
+- **Sealed:** a DM to someone here whose key the Stump knows (`GET /rrc/key?nick=`) is sealed in the sender's browser: an LXMF message signed by the sender, encrypted for the recipient as Reticulum does it, sent as `e2e1:` and base64. The Stump carries it unread; the recipient's browser checks the signature against the sender's key (`?addr=`) and opens it. Up to 1,400 characters sealed (a 400-character DM seals to about 1,050).
+- **Said on every DM:** 🔒 sealed, ⚠ not secure. A sealed DM this browser can't open says why (another key; chat on plain HTTP; signature not checked: not shown).
+- **The key check (Signal's way):** a thread shows a 16-digit code made from both keys, the same on both screens when no one is in between. The first key seen for a person is remembered in the browser; a different one later is said in the thread.
+- **Not yet:** DMs to people on other Stumps stay unsealed (next step), and the key isn't yet locked with the profile's password nor saved to carry ("Save my identity").
+- `docs/REFERENCE.md`, `docs/THREAT_MODEL.md`.
+
+Tests:
+- `tests/e2e/e2e_test.js` (node, with micro Reticulum on CPython): each side opens what the other sealed, signatures checked; refused: another key, tampered, wrong address, unknown sender, a forger; the code the same both ways.
+- `tests/mp/sealed_dm.py`: the key route, the poll's flag, LXMF address, a sealed DM carried whole and its ceiling, plain ones cut as before, `/e2e.js` served.
+- `tests/pc/pc_sealed_dm_test.py`: three Chromium visitors on a computer Stump: sealed between two, read only in their browsers, unsealed and marked to the third, the same code on both sides.
+
 ## 1.0.0-beta.133
 **The chat on HTTPS** (the end-to-end plan, E3; `conn.py`, `barkeep.py` `_handle`, `_send`, `_serve`; `rrc_ui.py`). Rodrigo, 19–20 Dec: the whole chat on HTTPS, at most 2 kept connections per visitor; visitors without the CA keep working, shown as not secure.
 - **Kept connections:** over HTTPS a connection stays open after its answer and serves the next request (`Connection: keep-alive`). The chat's 2-second polls then reuse it, instead of a full handshake each (~0.7 s on a WROVER, measured 19 Dec; MicroPython's TLS server resumes no session). Limits:

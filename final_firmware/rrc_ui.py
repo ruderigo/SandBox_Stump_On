@@ -144,6 +144,8 @@ main{flex:1; display:flex; min-height:0;}
 /* Private messages, visually distinct from room traffic so nobody
    mistakes one for something the whole room can see. */
 .dm{color:var(--dm);}
+.e2e{font-size:11px; margin-right:2px;}
+.e2e.no{color:var(--err);}
 .dm .nick{color:var(--dm-nick);}
 .err{color:var(--err);}
 footer{
@@ -241,6 +243,63 @@ var log=document.getElementById('log');
 // counts, and remembering which thread is currently open all happen
 // here, not on the board.
 var dmThreads={}, dmUnread={}, viewingDM=null, lastIdBeforeDM=null;
+// ---- Sealed DMs (1.0.0-beta.134, the end-to-end plan, E4) ----
+// On a secure page, in a browser with X25519 and Ed25519 (e2e.js), this
+// browser has its own Reticulum identity: its public key goes to the
+// Stump, and a DM to someone whose key the Stump knows is sealed to them
+// -- the Stumps carry it and can't open it. Otherwise (plain HTTP, an
+// older browser, someone without a key, a bot) it goes as before, marked
+// not secure (Rodrigo, 20 Dec).
+var ME=null, I18N_E2E=I18N_E2E_INIT;
+function e2eGive(){ if(ME) fetch('/rrc/key',{method:'POST',body:E2E.hex(ME.pub)}).catch(function(){}); }
+function e2eStart(){
+  if(!window.E2E) return;
+  E2E.supported().then(function(ok){ return ok ? E2E.mine() : null; })
+   .then(function(id){ if(id){ ME=id; e2eGive(); } })
+   .catch(function(){});
+}
+function e2eKeyBy(q){
+  return fetch('/rrc/key?'+q).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+}
+// The Signal way: the first key seen for a person is remembered, and a
+// different one later is said (true), never silently taken.
+function e2eChanged(who, pubHex){
+  var k='e2e-peer:'+String(who).toLowerCase(), was=null;
+  try{ was=localStorage.getItem(k); localStorage.setItem(k,pubHex); }catch(e){}
+  return !!(was && was!==pubHex);
+}
+function e2eNote(who, text){
+  var box=dmThreads[who]=dmThreads[who]||[], m={id:0, nick:'', body:text, kind:'note'};
+  box.push(m);
+  if(viewingDM===who) render(m);
+}
+function e2eOpen(m){
+  var raw=m.body;
+  m.sealed=true;
+  if(!ME){ m.body=I18N_E2E.here; return; }
+  m.body=I18N_E2E.opening;
+  E2E.open(ME, raw, function(h){ return e2eKeyBy('addr='+h).then(function(k){ return k ? E2E.unhex(k.pub) : null; }); })
+   .then(function(r){
+     if(!r){ m.body=I18N_E2E.notmine; return; }
+     m.body=r.text; m.secure=true;
+     if(e2eChanged(m.nick, E2E.hex(r.pub))) e2eNote(m.nick, I18N_E2E.changed.replace('{nick}', m.nick));
+   })
+   .catch(function(){ m.body=I18N_E2E.bad; })
+   .then(function(){ if(viewingDM===m.nick) openDM(m.nick); });
+}
+function e2eMark(m){
+  if(m.secure) return '<span class="e2e ok" title="'+esc(I18N_E2E.secure)+'">🔒</span>';
+  return '<span class="e2e no" title="'+esc(I18N_E2E.insecure)+'">⚠</span>';
+}
+function e2eCode(who){
+  if(!ME) return;
+  e2eKeyBy('nick='+encodeURIComponent(who)).then(function(k){
+    if(!k || viewingDM!==who) return null;
+    return E2E.safetyCode(ME.pub, E2E.unhex(k.pub)).then(function(c){
+      if(viewingDM===who) line(esc(I18N_E2E.code.replace('{nick}', who).replace('{code}', c)), 'system');
+    });
+  });
+}
 // Nicks the server knows are other Stump nodes (their stump.node beacons).
 var stumps={};
 // Ids of DMs already placed in a thread (see the poll handler).
@@ -660,11 +719,12 @@ function render(m){
     // "[DM] <author>: text", always naming who wrote it -- the thread
     // reads as a conversation (rrc.dm_line builds the same line).
     var mine=(m.nick===nick);
-    var p=labelled(line(when(m)+'[DM] <span class="nick">&lt;'+esc(m.nick)+'&gt;</span>: '+esc(m.body),'dm'+(mine?' self':'')), '[DM]');
+    var p=labelled(line(when(m)+e2eMark(m)+'[DM] <span class="nick">&lt;'+esc(m.nick)+'&gt;</span>: '+esc(m.body),'dm'+(mine?' self':'')), '[DM]');
     if(m.voice||m.local) addPlay(p, m);
     return;
   }
   if(m.kind==='system'){ labelled(line(esc(m.body),'system'), m.body.charAt(0)); return; }
+  if(m.kind==='note'){ line(esc(m.body),'err'); return; }
   if(m.kind==='action'){ line(when(m)+'* <span class="nick">'+esc(m.nick)+'</span> '+esc(m.body),'action'); return; }
   var self=(m.nick===nick)?' self':'';
   line(when(m)+'&lt;<span class="nick">'+esc(m.nick)+'</span>&gt; '+esc(m.body), 'msg'+self);
@@ -800,6 +860,7 @@ function openDM(sender){
   updateVoiceButton();
   log.innerHTML='';
   (dmThreads[sender]||[]).forEach(function(m){ render(m); });
+  e2eCode(sender);
   renderDMSidebar();
 }
 
@@ -848,6 +909,7 @@ function poll(){
        adoptThread(m.nick);
        var box=dmThreads[m.nick]=dmThreads[m.nick]||[];
        box.push(m);
+       if(window.E2E && E2E.isSealed(m.body)) e2eOpen(m);
        if(viewingDM===m.nick){ render(m); }
        else{ dmUnread[m.nick]=(dmUnread[m.nick]||0)+1; }
      });
@@ -856,6 +918,7 @@ function poll(){
      if(d.hw) setHw(d.hw);
      if(d.node) nodeInfo=d.node;
      registered=!!d.registered;
+     if(d.e2e===false && ME) e2eGive();       // the Stump restarted: its keys are gone
      if(d.rooms) setRooms(d.rooms, room, d.users); else renderDMSidebar();
      if(d.topic!==undefined) document.getElementById('topic').textContent=d.topic?('— '+d.topic):'';
      if(d.nick && d.nick!==nick){ nick=d.nick; }
@@ -902,7 +965,23 @@ function send(text){
   // a DM is exactly what the server will actually treat as one.
   var directMsgMatch=(!isDMReply) && text.match(/^\\/(?:msg|m|w)\\s+(\\S+)\\s+([\\s\\S]+)/i);
   var outgoing=isDMReply ? ('/msg '+viewingDM+' '+text) : text;
-  fetch('/rrc/send',{method:'POST',body:outgoing})
+  // Sealed when this browser can and the Stump knows the recipient's key.
+  var prep=Promise.resolve({out:outgoing, secure:false});
+  if(ME && (isDMReply || directMsgMatch)){
+    var to0=isDMReply ? viewingDM : directMsgMatch[1], txt0=isDMReply ? text : directMsgMatch[2].trim();
+    prep=e2eKeyBy('nick='+encodeURIComponent(to0)).then(function(k){
+      if(!k) return {out:outgoing, secure:false};
+      var changed=e2eChanged(k.nick, k.pub);
+      return E2E.seal(ME, E2E.unhex(k.pub), txt0).then(function(s){
+        return {out:'/msg '+to0+' '+s, secure:true, changed:changed ? k.nick : null};
+      });
+    }).catch(function(){ return {out:outgoing, secure:false}; });
+  }
+  var sealedAs=null;
+  prep.then(function(p){
+    sealedAs=p;
+    return fetch('/rrc/send',{method:'POST',body:p.out});
+  })
    .then(function(r){return r.json();})
    .then(function(d){
      // A successful /msg is answered with your own DM line, "[DM] <you>:
@@ -928,9 +1007,10 @@ function send(text){
        if(sent){
          if(!isDMReply) openDM(target);
          var box=dmThreads[target]=dmThreads[target]||[];
-         var mine={id:0, nick:nick, body:msgBody, kind:'dm'};
+         var mine={id:0, nick:nick, body:msgBody, kind:'dm', secure:!!(sealedAs && sealedAs.secure)};
          box.push(mine);
          render(mine);
+         if(sealedAs && sealedAs.changed) e2eNote(target, I18N_E2E.changed.replace('{nick}', sealedAs.changed));
        } else {
          (d.replies||[]).forEach(function(t){
            if(t==='__CLEAR__'){ log.innerHTML=''; return; }
@@ -981,6 +1061,7 @@ function schedulePoll(){
 function pollLoop(){ poll(); schedulePoll(); }
 
 schedulePoll();
+e2eStart();
 poll();
 inp.focus();
 """
@@ -1100,6 +1181,9 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False):
         lang = i18n.DEFAULT_LANG
     script = (SCRIPT
               .replace("REC_URL_INIT", _js(rec_url or ""))
+              .replace("I18N_E2E_INIT", _js({k: i18n.t("e2e_" + k, lang)
+                                             for k in ("opening", "here", "notmine", "bad", "changed", "code",
+                                                       "secure", "insecure")}))
               .replace("ROOM_INIT", _js(room))
               .replace("NICK_INIT", _js(nick))
               .replace("I18N_MESSAGE_SOMEONE", _js(i18n.t("rrc_message_someone", lang)))
@@ -1149,6 +1233,7 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False):
         + "' aria-label='" + _attr(i18n.t("voice_record", lang)) + "'>\u266a</button>"
         "<input id='voicefile' type='file' accept='audio/*' capture hidden>"
         "</footer></div></main>"
+        "<script src='/e2e.js'></script>"
         "<script src='/codec2.js'></script>"
         "<script src='/opus.js'></script>"
         "<script>" + script + "</script>"

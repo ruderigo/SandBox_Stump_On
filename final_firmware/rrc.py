@@ -62,6 +62,11 @@ def unix_now():
 MAX_ROOMS = 16
 MAX_MESSAGES_PER_ROOM = 60
 MAX_MESSAGE_LEN = 400
+# A sealed DM (1.0.0-beta.134, the end-to-end plan, E4): "e2e1:" and the
+# LXMF message sealed to its recipient, in base64 -- a 400-character DM
+# sealed is about 1,000. The Stumps carry it without being able to open it.
+SEALED_PREFIX = "e2e1:"
+SEALED_MAX_LEN = 1400
 MAX_NICK_LEN = 16
 MAX_ROOM_NAME_LEN = 20
 MAX_USERS = 40
@@ -1189,6 +1194,61 @@ def _prune_dms(cid, now=None):
     box[:] = [m for m in box if "t0" not in m or _age_s(m["t0"]) <= DM_TTL_SECONDS]
 
 
+# -- People's public keys (E4): what a browser that can seal gives its
+# Stump, so others can seal DMs to it. Only the public half (64 bytes:
+# X25519 then Ed25519, Reticulum's), kept with the visitor in memory, and
+# its LXMF address -- as a phone's browser has nothing else to tell the
+# Stump who signed a sealed DM.
+_LXMF_NAME = None
+
+
+def _lxmf_address(pub):
+    global _LXMF_NAME
+    try:
+        import hashlib
+    except ImportError:
+        import uhashlib as hashlib
+    if _LXMF_NAME is None:
+        _LXMF_NAME = hashlib.sha256(b"lxmf.delivery").digest()[:10]
+    ident = hashlib.sha256(pub).digest()[:16]
+    return hashlib.sha256(_LXMF_NAME + ident).digest()[:16]
+
+
+def set_key(client_id, pub_hex):
+    """This visitor's public key (128 hex). False if it isn't one."""
+    try:
+        pub = bytes.fromhex(pub_hex)
+    except (ValueError, TypeError):
+        return False
+    if len(pub) != 64:
+        return False
+    u = touch_user(client_id)
+    u["pub"] = pub_hex.lower()
+    u["addr"] = _lxmf_address(pub).hex()
+    return True
+
+
+def key_of(nick=None, addr=None):
+    """{"nick", "pub", "addr"} of someone here, by nick or LXMF address, or None."""
+    if nick is not None:
+        cid = find_client_by_nick(nick)
+        u = _users.get(cid) if cid is not None else None
+    else:
+        u = None
+        for v in _users.values():
+            if v.get("addr") == str(addr).lower():
+                u = v
+                break
+    if not u or not u.get("pub"):
+        return None
+    return {"nick": u["nick"], "pub": u["pub"], "addr": u["addr"]}
+
+
+def has_key(client_id):
+    u = _users.get(client_id)
+    return bool(u and u.get("pub"))
+
+
 def send_dm(from_nick, to_nick, body, audio=None):
     """Queues a private message. Returns (ok, error_or_recipient_nick).
 
@@ -1200,7 +1260,7 @@ def send_dm(from_nick, to_nick, body, audio=None):
     RAM, so the oldest are dropped rather than new ones refused, but
     only once time-based pruning alone hasn't kept the count down.
     """
-    body = _clean(body, MAX_MESSAGE_LEN)
+    body = _clean(body, SEALED_MAX_LEN if str(body).startswith(SEALED_PREFIX) else MAX_MESSAGE_LEN)
     if not body:
         return False, "nothing to send"
     cid = find_client_by_nick(to_nick)
@@ -1433,6 +1493,10 @@ def handle_input(client_id, room, text):
         # A notice: up to the billboard's own lengths (title 80, body 600),
         # its line breaks kept -- more than a chat line.
         text = "".join(ch for ch in text[:POST_CMD_MAX] if ord(ch) >= 32 and ord(ch) != 127 or ch == "\n").strip()
+    elif text[:5].lower() == "/msg " and (" " + SEALED_PREFIX) in text[:5 + MAX_NICK_LEN + 2]:
+        # A sealed DM (beta.134): longer than a chat line; send_dm holds
+        # it to SEALED_MAX_LEN. "/msg <nick> " in front of it.
+        text = _clean(text, SEALED_MAX_LEN + 5 + MAX_NICK_LEN + 1)
     else:
         text = _clean(text, MAX_MESSAGE_LEN)
     if not text:
