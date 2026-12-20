@@ -21,7 +21,8 @@ an ESP32-S3 CAM (MicroPython) or on a computer (the same code on Python).
 | The Stump's Reticulum identity (private key) | `/rns/` on the Stump | the Stump only |
 | Profiles: nick, salted password hash (2,000 rounds), credits | `profiles.json`, shared along the chain | each person; the hashes, nobody |
 | Who's who: verified identities, nick ↔ LXMF address | memory and `/sd/stumpid` | the Stump |
-| DMs, room lines | memory (and the propagation node's store) | the people in them |
+| DMs, room lines | memory (and the propagation node's store); since beta.134 a DM between two browsers that can seal is held sealed, the Stump can't read it | the people in them |
+| A browser's identity (private key, for sealed DMs) | that browser (IndexedDB) | the person |
 | Files people shared | the SD card (`/sd/shared`) | everyone on the Wi-Fi (they're shared) |
 | The Stump staying up | -- | everyone |
 

@@ -626,6 +626,18 @@ Every command and reply is in
   someone*. Each conversation is a thread. Kept in memory for **72
   hours** (`rrc.DM_TTL_SECONDS`), at most 60 per person; a restart clears
   them.
+- **Sealed DMs** (1.0.0-beta.134): on a chat opened over HTTPS, in a
+  browser with X25519 and Ed25519 (Chrome 137+, Safari 17+, Firefox
+  130+), the browser makes its own Reticulum identity (`web/e2e.js`,
+  kept in the browser) and gives its public key to the Stump
+  (`/rrc/key`). A DM to someone on the same Stump whose key it knows is
+  sealed in the browser as an LXMF message (encrypted for them, signed)
+  and opened in theirs; the Stump carries `e2e1:` and base64, up to
+  1,400 characters. Marked 🔒; anything else (plain HTTP, an older
+  browser, a bot, someone on another Stump for now) goes as before,
+  marked ⚠ not secure. Opening a thread shows a 16-digit code: the
+  same on both screens means no one in between. A different key for
+  the same person later is said in the thread.
 - **On a chain (`#wifi-mesh`):** the other Stumps of the chain are taken
   in as soon as they're heard over the chain, and anyone on any Stump
   can `/join wifi-mesh`. Only chat lines cross between Stumps, shown as

@@ -2782,6 +2782,9 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
         "node": rrc.NODE,
         # Logged into a registered profile (profiles.py)?
         "registered": identifier.startswith("p:"),
+        # Whether this Stump has this browser's public key (sealed DMs):
+        # it forgets on a restart, and the page gives it again.
+        "e2e": rrc.has_key(identifier),
         # People known by a new name lately (old -> new): a thread
         # under the old one belongs to the new one.
         "renamed": rrc.renames(),
@@ -2857,6 +2860,24 @@ async def _r_get_codecs(reader, writer, method, path, headers, ip, identifier, s
         return
     await _send(writer, "404 Not Found", "missing " + name, "text/plain")
 
+
+
+async def _r_rrc_key(reader, writer, method, path, headers, ip, identifier, secure):
+    # People's public keys, for sealed DMs (1.0.0-beta.134, E4). POST: this
+    # browser's (128 hex). GET ?nick= or ?addr=: someone's, or 404 -- then
+    # the DM goes unsealed, shown as not secure.
+    if method == "POST":
+        length = int(headers.get("content-length", "0"))
+        body = await _read_small_body(reader, min(length, 300))
+        ok = rrc.set_key(identifier, _text(body).strip())
+        await _send(writer, "200 OK" if ok else "400 Bad Request", json.dumps({"ok": ok}), "application/json")
+        return
+    nick, addr = _query(path, "nick"), _query(path, "addr")
+    k = rrc.key_of(nick=billboard._url_decode(nick)) if nick else rrc.key_of(addr=addr) if addr else None
+    if k is None:
+        await _send(writer, "404 Not Found", json.dumps({"error": "unknown"}), "application/json")
+    else:
+        await _send(writer, "200 OK", json.dumps(k), "application/json")
 
 
 async def _r_post_rrc_send(reader, writer, method, path, headers, ip, identifier, secure):
@@ -3546,8 +3567,10 @@ async def _serve(reader, writer, secure=False):
             await _r_post_rrc_voice(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "GET" and path.startswith("/rrc/voice"):
             await _r_get_rrc_voice(reader, writer, method, path, headers, ip, identifier, secure)
-        elif method == "GET" and path.split("?")[0] in ("/codec2.wasm", "/codec2.js", "/opus.wasm", "/opus.js"):
+        elif method == "GET" and path.split("?")[0] in ("/codec2.wasm", "/codec2.js", "/opus.wasm", "/opus.js", "/e2e.js"):
             await _r_get_codecs(reader, writer, method, path, headers, ip, identifier, secure)
+        elif path.split("?")[0] == "/rrc/key" and method in ("GET", "POST"):
+            await _r_rrc_key(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "POST" and path.startswith("/rrc/send"):
             await _r_post_rrc_send(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "GET" and path.startswith("/rrc/rec"):

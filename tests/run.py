@@ -55,6 +55,7 @@ TESTS = [
     ("hardening", "assert", []),
     ("https_voice", "assert", []),
     ("https_own_ca", "assert", []),
+    ("sealed_dm", "assert", []),
     ("librarian", "assert", []),
     ("mesh_room", "assert", []),
     ("names_parts", "assert", []),
@@ -324,6 +325,20 @@ def main():
             failed.append("arborist")
             annotate("arborist", "\n".join(l for l in (r.stdout + r.stderr).splitlines()
                                           if "FAIL" in l or "Error" in l)[-3000:])
+    # Sealed DMs (beta.134): web/e2e.js against micro Reticulum, in node --
+    # each opens what the other sealed. Needs node and cryptography.
+    if not only or "e2e" in only:
+        if shutil.which("node") is None or importlib.util.find_spec("cryptography") is None:
+            print("skip  e2e (needs node and cryptography)")
+        else:
+            r = subprocess.run(["node", str(HERE / "e2e" / "e2e_test.js")], capture_output=True, text=True,
+                               env=dict(os.environ, PYTHON=sys.executable), timeout=300)
+            ok = r.returncode == 0 and "FAILURES: []" in r.stdout
+            print(("ok    " if ok else "FAIL  ") + "e2e")
+            if not ok:
+                print((r.stdout + r.stderr)[-3000:])
+                failed.append("e2e")
+                annotate("e2e", "\n".join(l for l in (r.stdout + r.stderr).splitlines() if "FAIL" in l)[-3000:])
     # Stump on a computer (docs/PC.md): the same firmware on regular Python.
     # Needs the cryptography and pyserial packages (CI installs them).
     for name, script in (("pc_rnode_serial", "rnode_serial_test.py"), ("pc_rnode_ble", "rnode_ble_test.py"),
@@ -336,7 +351,8 @@ def main():
                          ("pc_discovery", "discovery_test.py"), ("pc_storage", "storage_test.py"),
                          ("pc_conn", "conn_test.py"), ("pc_watchdog", "watchdog_test.py"),
                          ("pc_radio_only", "pc_radio_only_test.py"), ("pc_chain_radio", "pc_chain_radio_test.py"), ("pc_lora_client_chain", "pc_lora_client_chain_test.py"),
-                         ("pc_three_stumps", "pc_three_stumps_test.py"), ("pc_pack_cards", "pack_cards_test.py")):
+                         ("pc_three_stumps", "pc_three_stumps_test.py"), ("pc_pack_cards", "pack_cards_test.py"),
+                         ("pc_sealed_dm", "pc_sealed_dm_test.py")):
         if only and name not in only:
             continue
         missing = [m for m in ("cryptography", "serial") if importlib.util.find_spec(m) is None]
