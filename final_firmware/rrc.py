@@ -1214,6 +1214,75 @@ def _lxmf_address(pub):
     return hashlib.sha256(_LXMF_NAME + ident).digest()[:16]
 
 
+# Sealed DMs waiting for their reader's browser (1.0.0-beta.135), in
+# memory, when the propagation node is off: LXMF address (hex) ->
+# [{"from", "body", "ts"}]. A restart drops them, like every DM in memory.
+_held = {}
+HELD_MAX_ADDRS = 64
+
+
+def _b64(data=None, text=None):
+    try:
+        import ubinascii as b
+    except ImportError:
+        import binascii as b
+    if text is not None:
+        return b.a2b_base64(text)
+    return b.b2a_base64(data).decode().strip()
+
+
+def sealed_to(body):
+    """The LXMF address (hex) a sealed DM is for: its first 16 bytes."""
+    try:
+        raw = _b64(text=body[len(SEALED_PREFIX):len(SEALED_PREFIX) + 24])
+    except Exception:
+        return None
+    return raw[:16].hex() if len(raw) >= 16 else None
+
+
+def holder_of(addr):
+    """The visitor here whose browser holds the key for addr, or None."""
+    for cid, u in _users.items():
+        if u.get("addr") == addr:
+            return cid
+    return None
+
+
+def hold_sealed(from_nick, addr, body):
+    """Keeps a sealed DM until the browser with addr's key is back: on the
+    SD card when the propagation node is on ("sd"), else in memory ("ram")."""
+    try:
+        import propagation
+        if propagation.hold_sealed(bytes.fromhex(addr), _b64(text=body[len(SEALED_PREFIX):]), from_nick):
+            return "sd"
+    except Exception as e:
+        print("[rrc] sealed DM not kept on the SD card:", e)
+    box = _held.setdefault(addr, [])
+    box.append({"from": from_nick, "body": body, "ts": unix_now()})
+    del box[:-MAX_DMS_PER_USER]
+    while len(_held) > HELD_MAX_ADDRS:
+        oldest = min(_held, key=lambda a: _held[a][0]["ts"] if _held[a] else 0)
+        del _held[oldest]
+    return "ram"
+
+
+def _deliver_held(client_id, addr):
+    """What waited for this browser's key goes to its inbox."""
+    u = _users.get(client_id)
+    if not u:
+        return
+    now = unix_now()
+    for h in _held.pop(addr, []):
+        if now - h["ts"] <= DM_TTL_SECONDS:
+            send_dm(h["from"], u["nick"], h["body"])
+    try:
+        import propagation
+        for who, lxm in propagation.take_sealed(bytes.fromhex(addr)):
+            send_dm(who, u["nick"], SEALED_PREFIX + _b64(data=lxm))
+    except Exception as e:
+        print("[rrc] sealed DMs on the SD card not delivered:", e)
+
+
 def set_key(client_id, pub_hex):
     """This visitor's public key (128 hex). False if it isn't one."""
     try:
@@ -1225,6 +1294,7 @@ def set_key(client_id, pub_hex):
     u = touch_user(client_id)
     u["pub"] = pub_hex.lower()
     u["addr"] = _lxmf_address(pub).hex()
+    _deliver_held(client_id, u["addr"])
     return True
 
 
@@ -1688,6 +1758,17 @@ def _handle_core(client_id, room, text, user, lang):
         if target.lower() == user["nick"].lower():
             return [i18n.t("msg_self", lang)], None
         touch_user(client_id, room=room)
+        if body.startswith(SEALED_PREFIX):
+            # A sealed DM goes to whoever holds the key it was sealed to,
+            # whatever name they have now; nobody here: it waits (beta.135).
+            addr = sealed_to(body)
+            if addr is None:
+                return [i18n.t("e2e_bad_seal", lang)], None
+            cid = holder_of(addr)
+            if cid is None:
+                where = hold_sealed(user["nick"], addr, body)
+                return [dm_line(user["nick"], body), i18n.t("e2e_held_" + where, lang, nick=target)], None
+            target = _users[cid]["nick"]
         ok, info = send_dm(user["nick"], target, body)
         if not ok:
             # info is a plain reason string send_dm assembles itself,

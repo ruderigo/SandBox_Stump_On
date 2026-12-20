@@ -57,16 +57,21 @@ check("someone not here: 404", web('/rrc/key?nick=nobody', who=A)[0].startswith(
 check("no question: 404", web('/rrc/key', who=A)[0].startswith('404'))
 
 # A sealed DM: longer than a plain message may be, carried whole
-sealed = rrc.SEALED_PREFIX + "Q" * 1200
+# Sealed to bob's key: since beta.135 the Stump delivers a sealed DM by the
+# address it's sealed to (its first 16 bytes), and keeps it when nobody here
+# holds that key.
+web('/rrc/key', bytes(range(64, 128)).hex().encode(), B, 'POST')
+sealed = rrc.SEALED_PREFIX + rrc._b64(data=rrc._lxmf_address(bytes(range(64, 128))) + bytes(880))
+sealed = sealed[:1205]
 web('/rrc/send', ('/msg bob ' + sealed).encode(), A, 'POST')
 got = [m["body"] for m in web('/rrc/poll?room=main&since=0', who=B)[1].get("dms", [])]
 check("a sealed DM of 1,205 characters arrives whole", sealed in got, [len(g) for g in got])
 web('/rrc/send', ('/msg bob ' + "P" * 1200).encode(), A, 'POST')
 got = [m["body"] for m in web('/rrc/poll?room=main&since=0', who=B)[1].get("dms", [])]
 check("a plain one is cut as before (the whole line at 400)", any(g == "P" * (rrc.MAX_MESSAGE_LEN - len("/msg bob ")) for g in got), [len(g) for g in got])
-web('/rrc/send', ('/msg bob ' + rrc.SEALED_PREFIX + "Z" * 3000).encode(), A, 'POST')
+web('/rrc/send', ('/msg bob ' + rrc.SEALED_PREFIX + rrc._b64(data=rrc._lxmf_address(bytes(range(64, 128))) + bytes(2500))).encode(), A, 'POST')
 got = [m["body"] for m in web('/rrc/poll?room=main&since=0', who=B)[1].get("dms", [])]
-check("a sealed one has its own ceiling (1,400)", all(len(g) <= rrc.SEALED_MAX_LEN for g in got), [len(g) for g in got])
+check("a sealed one has its own ceiling (1,400)", len(got) == 3 and all(len(g) <= rrc.SEALED_MAX_LEN for g in got), [len(g) for g in got])
 
 # The Stump restarted: keys are in RAM only, so the browser gives it again
 rrc._users[rrc.find_client_by_nick('alice')].pop("pub")
@@ -78,4 +83,84 @@ check("/e2e.js is served", s.startswith('200') and "javascript" in ct and "E2E" 
 s, ct, b = req('/rrc')
 check("the chat page loads it before its own script", "<script src='/e2e.js'></script>" in b
       and b.index("/e2e.js") < b.index("e2eStart();"), s)
+
+# ---- Waiting for their reader (1.0.0-beta.135) ----
+# A sealed DM for a key nobody here holds now waits: in memory when the
+# propagation node is off, on the SD card when it's on; it's handed to the
+# browser that gives that key, whatever its name.
+FAIL_BEFORE = len(FAIL)
+import propagation, os
+C, D = 'v' + 'c' * 20, 'v' + 'd' * 20
+for c in (C, D):
+    i18n.set_lang(c, 'en')
+web('/rrc/send', b'/nick carol', C, 'POST')
+PUB2 = bytes(range(100, 164))
+ADDR2 = rrc._lxmf_address(PUB2)
+
+
+def sealed_for(addr, filler):
+    return rrc.SEALED_PREFIX + rrc._b64(data=addr + filler)
+
+
+def inbox(who):
+    return [(m["nick"], m["body"]) for m in web('/rrc/poll?room=main&since=0', who=who)[1].get("dms", [])]
+
+
+check("the address a sealed DM is for: its first 16 bytes", rrc.sealed_to(sealed_for(ADDR2, b"x" * 80)) == ADDR2.hex())
+check("... not a sealed DM: none", rrc.sealed_to(rrc.SEALED_PREFIX + "!!") is None)
+
+# Off: in memory
+propagation._enabled = False
+s1 = sealed_for(ADDR2, b"one" * 30)
+s, d = web('/rrc/send', ('/msg dave ' + s1).encode(), C, 'POST')
+check("nobody holds that key: kept, said to the sender (in memory: the node is off)",
+      d["replies"][0].startswith("[DM] <carol>: ") and "until this Stump" not in d["replies"][1]
+      and "as long as this Stump doesn't restart" in d["replies"][1], d)
+check("... waiting in memory, for that address", [h["body"] for h in rrc._held.get(ADDR2.hex(), [])] == [s1])
+
+# On: on the SD card
+store = sys.argv[1] + '/pn_test'
+try:
+    os.mkdir(store)
+except OSError:
+    pass
+propagation.STORE_DIR = store
+propagation.PENDING_DIR = store + '/pending'
+try:
+    os.mkdir(propagation.PENDING_DIR)
+except OSError:
+    pass
+propagation._enabled = True
+s2 = sealed_for(ADDR2, b"two" * 30)
+s, d = web('/rrc/send', ('/msg dave ' + s2).encode(), C, 'POST')
+check("node on: kept on the SD card", "SD card" in d["replies"][1], d)
+files = [n for n in os.listdir(store) if n != 'pending']
+check("... one file in the propagation store, marked as a browser's, unstamped (local)",
+      len(files) == 1 and "_e2e" in files[0] and files[0].endswith("_local"), files)
+# A restart: the store is read back from the card, memory is gone
+rrc._held.pop(ADDR2.hex(), None)
+propagation._entries.clear()
+propagation._load_store()
+check("... still there after the store is read back (a restart)", len(propagation._entries) == 1)
+
+# dave's browser arrives, with whatever name, and gives that key
+web('/rrc/send', b'/nick dave2', D, 'POST')
+s1b = sealed_for(ADDR2, b"three" * 20)
+propagation._enabled = False
+web('/rrc/send', ('/msg dave ' + s1b).encode(), C, 'POST')      # one more, in memory
+s, dd = web('/rrc/key', PUB2.hex().encode(), D, 'POST')
+got = inbox(D)
+check("his browser gives the key: both arrive, from carol, sealed as sent",
+      ("carol", s2) in got and ("carol", s1b) in got, got)
+check("... and nothing waits any more", not rrc._held.get(ADDR2.hex()) and not propagation._entries
+      and [n for n in os.listdir(store) if n != 'pending'] == [])
+
+# Present now: a sealed DM goes to whoever holds the key, whatever name it was sent to
+s3 = sealed_for(ADDR2, b"four" * 25)
+s, d = web('/rrc/send', ('/msg dave ' + s3).encode(), C, 'POST')
+check("the key's holder is here (as dave2): delivered to him, not kept",
+      d["replies"] and d["replies"][0].startswith("[DM] <carol>: ") and len(d["replies"]) == 1
+      and ("carol", s3) in inbox(D), d)
+s, d = web('/rrc/send', ('/msg dave ' + rrc.SEALED_PREFIX + "%%%%").encode(), C, 'POST')
+check("a sealed DM that isn't one: refused", d["replies"] == [i18n.t("e2e_bad_seal", "en")], d)
 print('FAILURES:', FAIL)

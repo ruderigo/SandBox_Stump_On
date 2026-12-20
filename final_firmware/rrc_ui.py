@@ -144,8 +144,10 @@ main{flex:1; display:flex; min-height:0;}
 /* Private messages, visually distinct from room traffic so nobody
    mistakes one for something the whole room can see. */
 .dm{color:var(--dm);}
-.e2e{font-size:11px; margin-right:2px;}
-.e2e.no{color:var(--err);}
+.e2es{padding:6px 12px; font-size:12px; border-bottom:1px solid var(--line,#333);}
+.e2es.ok{color:var(--dim);}
+.e2es.wait{color:var(--dm);}
+.e2es.no{color:var(--err);}
 .dm .nick{color:var(--dm-nick);}
 .err{color:var(--err);}
 footer{
@@ -278,7 +280,7 @@ function e2eOpen(m){
   m.sealed=true;
   if(!ME){ m.body=I18N_E2E.here; return; }
   m.body=I18N_E2E.opening;
-  E2E.open(ME, raw, function(h){ return e2eKeyBy('addr='+h).then(function(k){ return k ? E2E.unhex(k.pub) : null; }); })
+  E2E.open(ME, raw, e2eByAddr)
    .then(function(r){
      if(!r){ m.body=I18N_E2E.notmine; return; }
      m.body=r.text; m.secure=true;
@@ -287,19 +289,49 @@ function e2eOpen(m){
    .catch(function(){ m.body=I18N_E2E.bad; })
    .then(function(){ if(viewingDM===m.nick) openDM(m.nick); });
 }
-function e2eMark(m){
-  if(m.secure) return '<span class="e2e ok" title="'+esc(I18N_E2E.secure)+'">🔒</span>';
-  return '<span class="e2e no" title="'+esc(I18N_E2E.insecure)+'">⚠</span>';
+// The thread's status, one line above it (Rodrigo, 20 Dec, instead of a
+// mark on each DM): 🔒 and the code, both keys known; ⏳ their key is
+// missing for now but this browser remembers it, so DMs stay sealed and
+// wait for them; ⚠ not secure. Asked again on each poll until 🔒.
+var e2eSt=document.getElementById('e2es');
+function e2eRemembered(who){
+  try{ return localStorage.getItem('e2e-peer:'+String(who).toLowerCase()); }catch(e){ return null; }
 }
-function e2eCode(who){
-  if(!ME) return;
+function e2eShow(kind, text){ e2eSt.hidden=false; e2eSt.className='e2es '+kind; e2eSt.textContent=text; e2eSt.dataset.kind=kind; }
+function e2eStatus(){
+  if(!viewingDM){ e2eSt.hidden=true; e2eSt.dataset.kind=''; return; }
+  var who=viewingDM;
+  if(!ME){ e2eShow('no', '⚠ '+I18N_E2E.insecure); return; }
   e2eKeyBy('nick='+encodeURIComponent(who)).then(function(k){
-    if(!k || viewingDM!==who) return null;
-    return E2E.safetyCode(ME.pub, E2E.unhex(k.pub)).then(function(c){
-      if(viewingDM===who) line(esc(I18N_E2E.code.replace('{nick}', who).replace('{code}', c)), 'system');
-    });
+    if(viewingDM!==who) return;
+    if(k){
+      if(e2eChanged(k.nick, k.pub)) e2eNote(who, I18N_E2E.changed.replace('{nick}', who));
+      return E2E.safetyCode(ME.pub, E2E.unhex(k.pub)).then(function(c){
+        if(viewingDM===who) e2eShow('ok', I18N_E2E.code.replace('{nick}', who).replace('{code}', c));
+      });
+    }
+    if(e2eRemembered(who)) e2eShow('wait', I18N_E2E.waiting.replace('{nick}', who));
+    else e2eShow('no', '⚠ '+I18N_E2E.insecure);
   });
 }
+// A sender's key by address: from the Stump, else from the keys this
+// browser remembers (the Stump may have restarted since).
+function e2eByAddr(h){
+  return e2eKeyBy('addr='+h).then(function(k){
+    if(k) return E2E.unhex(k.pub);
+    var keys=[];
+    try{
+      for(var i=0;i<localStorage.length;i++){
+        var n=localStorage.key(i);
+        if(n.indexOf('e2e-peer:')===0) keys.push(localStorage.getItem(n));
+      }
+    }catch(e){}
+    return Promise.all(keys.map(function(p){
+      return E2E.lxmfAddress(E2E.unhex(p)).then(function(a){ return E2E.hex(a)===h ? E2E.unhex(p) : null; });
+    })).then(function(r){ return r.filter(function(x){ return x; })[0]||null; });
+  });
+}
+
 // Nicks the server knows are other Stump nodes (their stump.node beacons).
 var stumps={};
 // Ids of DMs already placed in a thread (see the poll handler).
@@ -719,7 +751,7 @@ function render(m){
     // "[DM] <author>: text", always naming who wrote it -- the thread
     // reads as a conversation (rrc.dm_line builds the same line).
     var mine=(m.nick===nick);
-    var p=labelled(line(when(m)+e2eMark(m)+'[DM] <span class="nick">&lt;'+esc(m.nick)+'&gt;</span>: '+esc(m.body),'dm'+(mine?' self':'')), '[DM]');
+    var p=labelled(line(when(m)+'[DM] <span class="nick">&lt;'+esc(m.nick)+'&gt;</span>: '+esc(m.body),'dm'+(mine?' self':'')), '[DM]');
     if(m.voice||m.local) addPlay(p, m);
     return;
   }
@@ -760,6 +792,7 @@ function setRooms(list, here, users){
     d.onclick=function(){
       var wasViewingDM=!!viewingDM;
       viewingDM=null;
+      e2eStatus();
       updateVoiceButton();
       if(r===room){
         if(wasViewingDM){
@@ -860,7 +893,7 @@ function openDM(sender){
   updateVoiceButton();
   log.innerHTML='';
   (dmThreads[sender]||[]).forEach(function(m){ render(m); });
-  e2eCode(sender);
+  e2eStatus();
   renderDMSidebar();
 }
 
@@ -919,6 +952,7 @@ function poll(){
      if(d.node) nodeInfo=d.node;
      registered=!!d.registered;
      if(d.e2e===false && ME) e2eGive();       // the Stump restarted: its keys are gone
+     if(viewingDM && e2eSt.dataset.kind!=='ok') e2eStatus();
      if(d.rooms) setRooms(d.rooms, room, d.users); else renderDMSidebar();
      if(d.topic!==undefined) document.getElementById('topic').textContent=d.topic?('— '+d.topic):'';
      if(d.nick && d.nick!==nick){ nick=d.nick; }
@@ -970,9 +1004,12 @@ function send(text){
   if(ME && (isDMReply || directMsgMatch)){
     var to0=isDMReply ? viewingDM : directMsgMatch[1], txt0=isDMReply ? text : directMsgMatch[2].trim();
     prep=e2eKeyBy('nick='+encodeURIComponent(to0)).then(function(k){
-      if(!k) return {out:outgoing, secure:false};
-      var changed=e2eChanged(k.nick, k.pub);
-      return E2E.seal(ME, E2E.unhex(k.pub), txt0).then(function(s){
+      // Their key from the Stump; else the one remembered here (⏳): sealed
+      // all the same, and the Stump keeps it until their browser is back.
+      var pub=k ? k.pub : e2eRemembered(to0);
+      if(!pub) return {out:outgoing, secure:false};
+      var changed=k ? e2eChanged(k.nick, k.pub) : false;
+      return E2E.seal(ME, E2E.unhex(pub), txt0).then(function(s){
         return {out:'/msg '+to0+' '+s, secure:true, changed:changed ? k.nick : null};
       });
     }).catch(function(){ return {out:outgoing, secure:false}; });
@@ -1011,6 +1048,8 @@ function send(text){
          box.push(mine);
          render(mine);
          if(sealedAs && sealedAs.changed) e2eNote(target, I18N_E2E.changed.replace('{nick}', sealedAs.changed));
+         (d.replies||[]).forEach(function(t){ if(t.indexOf(mineTag)!==0) labelled(line(esc(t),'local'), t.charAt(0)); });
+         e2eStatus();
        } else {
          (d.replies||[]).forEach(function(t){
            if(t==='__CLEAR__'){ log.innerHTML=''; return; }
@@ -1183,7 +1222,7 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False):
               .replace("REC_URL_INIT", _js(rec_url or ""))
               .replace("I18N_E2E_INIT", _js({k: i18n.t("e2e_" + k, lang)
                                              for k in ("opening", "here", "notmine", "bad", "changed", "code",
-                                                       "secure", "insecure")}))
+                                                       "secure", "insecure", "waiting")}))
               .replace("ROOM_INIT", _js(room))
               .replace("NICK_INIT", _js(nick))
               .replace("I18N_MESSAGE_SOMEONE", _js(i18n.t("rrc_message_someone", lang)))
@@ -1223,7 +1262,7 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False):
         "<main><div id='side'><div id='rooms'></div><div id='profile'><button id='me-btn' type='button' aria-haspopup='dialog'>"
         "<span id='hw' class='hw-dot none'></span><span id='me'>" + _esc(nick) + "</span></button>"
         "<div id='pop' role='dialog' hidden></div></div></div>"
-        "<div id='grip' title='\u2194'></div><div id='chatcol'><div id='log'></div>"
+        "<div id='grip' title='\u2194'></div><div id='chatcol'><div id='e2es' class='e2es' hidden></div><div id='log'></div>"
         "<footer>"
         "<input id='in' maxlength='" + str(rrc.MAX_MESSAGE_LEN) + "' "
         "autocomplete='off' autocapitalize='none' spellcheck='false' "
