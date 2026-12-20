@@ -32,6 +32,7 @@ try:
                    cwd=os.path.join(ROOT, "tests", "arborist"))
 except Exception:
     print("SKIP (no node or Playwright here)")
+    print("FAILURES []")            # what tests/run.py reads as passed
     sys.exit(0)
 
 work = tempfile.mkdtemp(prefix="stump-sealed-")

@@ -366,7 +366,9 @@ def main():
         r = subprocess.run([sys.executable, str(HERE / "pc" / script)], capture_output=True, text=True,
                            env=env, timeout=600)
         ok = r.returncode == 0 and "FAILURES []" in r.stdout
-        print(("ok    " if ok else "FAIL  ") + name)
+        skipped = ok and r.stdout.startswith("SKIP (")      # the whole test, not a part of it
+        print(("skip  " if skipped else "ok    " if ok else "FAIL  ") + name
+              + (" (" + r.stdout[6:].split(")", 1)[0] + ")" if skipped else ""))
         if not ok:
             print("\n".join(l for l in (r.stdout + r.stderr).splitlines() if not l.startswith("["))[-3000:])
             failed.append(name)
