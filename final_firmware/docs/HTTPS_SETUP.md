@@ -300,10 +300,20 @@ tool uses a CA the other made.
   certificates your devices trust**: keep it safe, with a copy on a USB key.
   Lose it, and every device installs a new CA.
 
+**One CA for all your Stumps.** Make it once; give the same two files to
+the Provisioner or Arborist for every board. Each board gets its own
+certificate (its addresses), stamped by that one CA, so a device installs
+`ca.pem` once and trusts them all. Making a CA again means a second one
+every device has to trust too.
+
+The Provisioner keeps it in `~/Stump CA/`, a folder Finder shows (from
+1.0.0-beta.132; before, the hidden `~/.provisioner/ca/`, which it still
+finds and asks you to move).
+
 ### With the Provisioner
 
 ```bash
-python3 provisioner.py --make-ca                 # once: ~/.provisioner/ca/
+python3 provisioner.py --make-ca                 # once: ~/Stump CA/
 python3 provisioner.py --issue-cert PORT         # each Stump, on USB, started on its Wi-Fi
 ```
 
