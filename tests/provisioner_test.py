@@ -25,6 +25,20 @@ check('manifest drops hidden files and folders', P.manifest_candidates(_fw2) == 
 check('api', P.firmware_plugin_api(fw) == 5)
 check('the firmware zip is named with its release', re.match(r'^Stump-1\.0\.0-beta\.\d+\.zip$', P.firmware_zip_name(fw)) is not None
       and P._is_old_firmware_zip('Stump_Beta_A.zip', P.firmware_zip_name(fw)) and not P._is_old_firmware_zip(P.firmware_zip_name(fw), P.firmware_zip_name(fw)), P.firmware_zip_name(fw))
+# Your own CA's folder (1.0.0-beta.132): ~/Stump CA, a folder Finder shows;
+# a CA made in the hidden ~/.provisioner/ca (beta.130/.131) still found.
+_h = Path(tempfile.mkdtemp())
+_new, _old = P.CA_DIR, P.OLD_CA_DIR
+P.CA_DIR, P.OLD_CA_DIR = _h / 'Stump CA', _h / '.provisioner' / 'ca'
+try:
+    check('the CA folder: ~/Stump CA by default', P._ca_dir(None) == P.CA_DIR and _new == Path.home() / 'Stump CA')
+    P.OLD_CA_DIR.mkdir(parents=True); (P.OLD_CA_DIR / 'ca.pem').write_text('x')
+    check('... a CA in the old hidden folder: found there', P._ca_dir(None) == P.OLD_CA_DIR)
+    P.CA_DIR.mkdir(); (P.CA_DIR / 'ca.pem').write_text('x')
+    check('... once moved: the visible one', P._ca_dir(None) == P.CA_DIR)
+    check('... a folder given: that one', P._ca_dir(str(_h)) == _h)
+finally:
+    P.CA_DIR, P.OLD_CA_DIR = _new, _old
 check('core manifest current', P._check_local_files_current(fw.resolve()) == [], P._check_local_files_current(fw.resolve()))
 for n in ('fservbot', 'stumpid'):
     check(n + ' verifies', P.verify_plugin(fw / n) == ([], []), P.verify_plugin(fw / n))

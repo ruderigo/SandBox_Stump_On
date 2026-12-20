@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.132
+**Your CA in a folder you see: `~/Stump CA/`** (`provisioner.py` `CA_DIR`, `_ca_dir`; `docs/HTTPS_SETUP.md`). Rodrigo, 20 Dec: in the hidden `~/.provisioner/ca/`, `ca.pem` couldn't be installed from Finder on the Mac, nor chosen in Arborist's file picker; he had to move it. `--make-ca` now makes it in `~/Stump CA/`. A CA already in `~/.provisioner/ca/` (1.0.0-beta.130/.131) is still found and used, with a note to move the folder. `HTTPS_SETUP.md` now says it plainly: one CA for all your Stumps, its two files given for each board.
+
+Tests: `tests/provisioner_test.py`: the folder by default, the old one found, the new one once moved, a folder given.
+
 ## 1.0.0-beta.131
 **Your own CA: what 1.0.0-beta.130 missed** (Rodrigo, 19 Dec: fix it, and review for other misses before building).
 - **The Provisioner without `cryptography`:** `--make-ca` stopped with `No module named 'cryptography'`; the Provisioner never needed that package before. Now, when it's missing, the Provisioner makes its own Python environment (`~/.provisioner/venv`) with it, this once (internet), and runs the command again in it. A Homebrew Python refuses a plain `pip install`.

@@ -33,7 +33,7 @@ Usage:
     python3 provisioner.py --stamp-announces [PORT|FOLDER] [--wait S]   # its announce stamps, worked out here
     python3 provisioner.py --install-pack PORT PACK   # add a pack (folder or .zip) to a node
     python3 provisioner.py --remove-plugin PORT NAME  # take a plugin off a node
-    python3 provisioner.py --make-ca [FOLDER]         # your own CA, once (~/.provisioner/ca)
+    python3 provisioner.py --make-ca [FOLDER]         # your own CA, once (~/Stump CA)
     python3 provisioner.py --issue-cert PORT [--ca FOLDER]   # a Stump's HTTPS certificate from your CA
     python3 provisioner.py --install-cert PORT fullchain.pem privkey.pem [--host NAME] [--ca-file ca.pem]
     python3 provisioner.py --hash-pack FOLDER         # pack authors: hash before publishing
@@ -378,12 +378,12 @@ EXPECTED_FILE_HASHES = {
     "docs/FIELD_TEST.md": "7c13a96e77865b34",
     "docs/HIDDEN_FEATURES.md": "568bc132ab83a91b",
     "docs/HOME_BRANDING.md": "e1a1a9cf854dcdce",
-    "docs/HTTPS_SETUP.md": "59042d89ba02729b",
+    "docs/HTTPS_SETUP.md": "9b125fe1481b22fc",
     "docs/PACKS.md": "6c3df7358d00c64c",
     "docs/PC.md": "1cdf92df3c725e5a",
     "docs/PI.md": "9e9711862e13f9d7",
     "docs/PLUGINS.md": "b899de82e7bfe927",
-    "example_node.py": "81ef0e91f3dbd005",
+    "example_node.py": "03e194ce604592f7",
     "features.py": "81e8af361c64a911",
     "fserv.py": "3fec6839152db4b3",
     "fservbot/plugin.json": "12b3c544160411e3",
@@ -3551,7 +3551,21 @@ def install_cert(port, cert_path, key_path, host=None, ca_path=None):
 # that installed the CA (the Stump offers it at /ca). Two files, no
 # passphrase (Rodrigo, 19 Dec): ca.pem and ca-key.pem, PKCS#8, EC P-256 --
 # the same files Arborist makes and reads, so either tool uses the other's.
-CA_DIR = Path.home() / ".provisioner" / "ca"
+# A folder you see (Rodrigo, 20 Dec): Finder's pickers don't show hidden
+# ones, so ca.pem couldn't be opened for Keychain Access or Arborist.
+CA_DIR = Path.home() / "Stump CA"
+OLD_CA_DIR = Path.home() / ".provisioner" / "ca"      # 1.0.0-beta.130 and .131
+
+
+def _ca_dir(ca_dir):
+    """The CA's folder: the one given, else ~/Stump CA, else the hidden one
+    a CA made by 1.0.0-beta.130/.131 is in (said, to move it)."""
+    if ca_dir:
+        return Path(ca_dir).expanduser()
+    if not (CA_DIR / "ca.pem").exists() and (OLD_CA_DIR / "ca.pem").exists():
+        print(yellow("Your CA is in the hidden %s: move that folder to %s to see it in Finder." % (OLD_CA_DIR, CA_DIR)))
+        return OLD_CA_DIR
+    return CA_DIR
 PROV_VENV = Path.home() / ".provisioner" / "venv"
 
 
@@ -3594,13 +3608,13 @@ def _ca_name(value):
 
 
 def make_ca(ca_dir=None):
-    """--make-ca: a new CA in ca_dir (default ~/.provisioner/ca). Never over
-    an existing one: every phone that installed it would have to again."""
+    """--make-ca: a new CA in ca_dir (default ~/Stump CA). Never over an
+    existing one: every phone that installed it would have to again."""
     import datetime, secrets
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
-    d = Path(ca_dir or CA_DIR).expanduser()
+    d = _ca_dir(ca_dir)
     if (d / "ca.pem").exists() or (d / "ca-key.pem").exists():
         print("There is a CA already in %s: keep using it (phones trust it). To start over, move it away first." % d)
         return None
@@ -3626,8 +3640,7 @@ def make_ca(ca_dir=None):
     print("  ca.pem      its certificate: what phones install (each Stump offers it at /ca)")
     print("  ca-key.pem  its key: whoever has it can make certificates your phones trust.")
     print(yellow("  Keep a copy of the folder somewhere safe (a USB key): lose it, and every phone installs a new CA."))
-    print("  Arborist uses these same two files. The folder is hidden in Finder: in a file picker,")
-    print("  Cmd+Shift+. shows hidden folders, or copy the two files somewhere you see them.")
+    print("  Arborist uses these same two files: choose them there for each board.")
     return d
 
 
@@ -3635,7 +3648,7 @@ def load_ca(ca_dir=None):
     """(certificate, key) of the CA in ca_dir, checked to belong together."""
     from cryptography import x509
     from cryptography.hazmat.primitives import serialization
-    d = Path(ca_dir or CA_DIR).expanduser()
+    d = _ca_dir(ca_dir)
     try:
         cert = x509.load_pem_x509_certificate((d / "ca.pem").read_bytes())
         key = serialization.load_pem_private_key((d / "ca-key.pem").read_bytes(), None)
@@ -3722,7 +3735,7 @@ def issue_cert(port, ca_dir=None):
         return False
     ips = [a for a in (addrs.get("wifi"), addrs.get("own")) if a]
     print("  its addresses: %s" % ", ".join(ips))
-    d = Path(ca_dir or CA_DIR).expanduser()
+    d = _ca_dir(ca_dir)
     with tempfile.TemporaryDirectory() as tmp:
         cert, key = issue_cert_files(ca_cert, ca_key, ips, None, tmp)
         ok = install_cert(port, str(cert), str(key), ca_path=str(d / "ca.pem"))
@@ -9182,7 +9195,7 @@ def main():
     elif "--issue-cert" in args:
         idx = args.index("--issue-cert")
         if len(args) < idx + 2:
-            print("Usage: provisioner.py --issue-cert PORT [--ca FOLDER]   (the CA from --make-ca: ~/.provisioner/ca)")
+            print("Usage: provisioner.py --issue-cert PORT [--ca FOLDER]   (the CA from --make-ca: ~/Stump CA)")
             sys.exit(1)
         ca = args[args.index("--ca") + 1] if "--ca" in args and args.index("--ca") + 1 < len(args) else None
         with_cryptography()
