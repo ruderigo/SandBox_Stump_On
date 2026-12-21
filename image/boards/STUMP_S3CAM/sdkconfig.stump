@@ -15,3 +15,8 @@ CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y
 # takes up to 64. 32 here, to measure with bench/tls_hold_probe.py before
 # CONN_MAX and CONN_KEEP_MAX are raised to use them (Rodrigo, 20 Dec).
 CONFIG_LWIP_MAX_SOCKETS=32
+# TCP connections at once (1.0.0-beta.138): lwIP keeps a pool of them apart
+# from the sockets; ESP-IDF's default is 16. With 32 sockets, the WROVER
+# opened 32 UDP sockets but only 12 TCP ones (ENOBUFS), memory to spare
+# (Rodrigo's bench, 21 Dec). Matched to the sockets.
+CONFIG_LWIP_MAX_ACTIVE_TCP=32
