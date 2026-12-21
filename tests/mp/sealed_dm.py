@@ -81,8 +81,8 @@ check("after a restart the poll says so (the browser gives its key again)",
 s, ct, b = req('/e2e.js')
 check("/e2e.js is served", s.startswith('200') and "javascript" in ct and "E2E" in b, (s, ct))
 s, ct, b = req('/rrc')
-check("the chat page loads it before its own script", "<script src='/e2e.js'></script>" in b
-      and b.index("/e2e.js") < b.index("e2eStart();"), s)
+check("the chat page loads it (alone, asking again when busy) and then starts sealing",
+      "loadScript('/e2e.js').then(e2eStart" in b and "<script src=" not in b, s)
 
 # ---- Waiting for their reader (1.0.0-beta.135) ----
 # A sealed DM for a key nobody here holds now waits: in memory when the

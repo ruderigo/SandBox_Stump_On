@@ -8,6 +8,7 @@ Wi-Fi (leaving LoRa alone) fast enough:
 | `relay_bench.py` | one CAM | How many file packets per second a Stump in the middle of a chain can forward (its CPU work), what encryption costs at the two ends, and MicroPython's socket overhead |
 | `profile_bench.py` | one CAM | Where the forwarding time goes: each step, garbage collection, and the parts of link encryption |
 | `tls_probe.py` | one CAM and a laptop | Whether the CAM can serve HTTPS, and how long each handshake takes and what it costs in memory (docs/HTTPS_SETUP.md, step 0) |
+| `tls_hold_probe.py` + `tls_hold_client.py` | one board (Stump stopped) and a laptop | How many HTTPS connections the board holds open at once and what each costs in memory, to size `CONN_MAX` and `CONN_KEEP_MAX` (1.0.0-beta.136; usage at the top of `tls_hold_probe.py`) |
 | `ifac_bench.py` | one board (or a computer Stump) | What Reticulum's interface access code (IFAC) costs per packet: signing one out, checking one in, for 64, 200 and 480 bytes (roadmap M0.2: TribeNet's sync code would ride on it). On a computer Stump, run it from the Stump's folder with `python3` |
 | `wifi_bench.py` + `wifi_bench_host.py` | one CAM and a laptop | Real Wi-Fi speed from where the CAM sits (TCP and 483-byte UDP packets, both ways, with losses), and which channels are crowded around it |
 

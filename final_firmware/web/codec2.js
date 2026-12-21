@@ -28,7 +28,8 @@ var Codec2 = (function () {
       ? fetch(bytesOrUrl).then(function (r) { if (!r.ok) throw new Error('codec2.wasm ' + r.status); return r.arrayBuffer(); })
       : Promise.resolve(bytesOrUrl);
     loading = get.then(function (buf) { return WebAssembly.instantiate(buf, wasi()); })
-                 .then(function (r) { ex = r.instance.exports; });
+                 .then(function (r) { ex = r.instance.exports; },
+                       function (e) { loading = null; throw e; });   // a failed load can be tried again (beta.136)
     return loading;
   }
 

@@ -253,7 +253,58 @@ var dmThreads={}, dmUnread={}, viewingDM=null, lastIdBeforeDM=null;
 // older browser, someone without a key, a bot) it goes as before, marked
 // not secure (Rodrigo, 20 Dec).
 var ME=null, I18N_E2E=I18N_E2E_INIT;
-function e2eGive(){ if(ME) fetch('/rrc/key',{method:'POST',body:E2E.hex(ME.pub)}).catch(function(){}); }
+// ---- Asking a busy Stump (1.0.0-beta.136) ----
+// A board takes a few connections at a time (10 on a CAM, 6 from one
+// address); past that it answers 503 "busy, Retry-After: 2". Before, the
+// page fetched three scripts at once on opening and a 503 lost one for good:
+// sealed DMs showed raw, voice notes failed until a refresh (Rodrigo's
+// bench, 20 Dec). Now the page loads e2e.js alone, the voice engine only
+// when a voice note is sent or played, and asks again after 2 s when told
+// busy. A request that may have reached the Stump (a POST cut off) isn't
+// sent twice.
+function wait(ms){ return new Promise(function(ok){ setTimeout(ok, ms); }); }
+function fetchRetry(u, o, n){
+  n=n||0;
+  var post=!!(o && o.method && o.method!=='GET');
+  return fetch(u, o).then(function(r){
+    if(r.status===503 && n<4) return wait(2000).then(function(){ return fetchRetry(u, o, n+1); });
+    return r;
+  }, function(e){
+    if(!post && n<4) return wait(2000).then(function(){ return fetchRetry(u, o, n+1); });
+    throw e;
+  });
+}
+var scripts={};
+function loadScript(src, n){
+  if(scripts[src]) return scripts[src];
+  n=n||0;
+  scripts[src]=new Promise(function(ok, no){
+    var s=document.createElement('script');
+    s.src=src; s.onload=ok;
+    s.onerror=function(){ s.parentNode.removeChild(s); no(); };
+    document.head.appendChild(s);
+  }).catch(function(){
+    delete scripts[src];
+    if(n>=4) throw 'busy';
+    return wait(2000).then(function(){ return loadScript(src, n+1); });
+  });
+  return scripts[src];
+}
+var engines={};
+function voiceEngine(opus){
+  var name=opus ? 'opus' : 'codec2';
+  if(engines[name]) return engines[name];
+  engines[name]=loadScript('/'+name+'.js').then(function(){
+    return fetchRetry('/'+name+'.wasm');
+  }).then(function(r){
+    if(!r.ok) throw 'busy';
+    return r.arrayBuffer();
+  }).then(function(buf){
+    return (opus ? Opus : Codec2).load(buf);
+  }).catch(function(e){ delete engines[name]; throw e; });
+  return engines[name];
+}
+function e2eGive(){ if(ME) fetchRetry('/rrc/key',{method:'POST',body:E2E.hex(ME.pub)}).catch(function(){}); }
 function e2eStart(){
   if(!window.E2E) return;
   E2E.supported().then(function(ok){ return ok ? E2E.mine() : null; })
@@ -261,7 +312,7 @@ function e2eStart(){
    .catch(function(){});
 }
 function e2eKeyBy(q){
-  return fetch('/rrc/key?'+q).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+  return fetchRetry('/rrc/key?'+q).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
 }
 // The Signal way: the first key seen for a person is remembered, and a
 // different one later is said (true), never silently taken.
@@ -634,11 +685,11 @@ function sendVoiceFrom(buf, toNick){
   if(!to) return;
   voiceState(true);
   var decoded=decodeAny(buf).then(null, function(){ throw 'unreadable'; });
-  Promise.all([decoded, Opus.load('/opus.wasm')]).then(function(r){
+  Promise.all([decoded, voiceEngine(true)]).then(function(r){
     var pcm=prepVoice(r[0], VOICE_RATE);
     if(!pcm){ line(esc(VOICE.length),'local'); voiceState(false); return; }
     var bits=Opus.encode(pcm);
-    return fetch('/rrc/voice?to='+encodeURIComponent(to)+'&mode='+VOICE_MODE, {method:'POST', body:bits})
+    return fetchRetry('/rrc/voice?to='+encodeURIComponent(to)+'&mode='+VOICE_MODE, {method:'POST', body:bits})
       .then(function(r){ return r.json(); })
       .then(function(d){
         var mineTag='[DM] <'+nick+'>: ', ok=null;
@@ -697,9 +748,9 @@ function addPlay(p, m){
   b.onclick=function(){
     var ctx=audioCtx();   // created inside the tap, so playback is allowed
     var bits=m.local ? Promise.resolve(m.local.bits)
-      : fetch('/rrc/voice?id='+m.id).then(function(r){ if(!r.ok) throw 0; return r.arrayBuffer(); })
+      : fetchRetry('/rrc/voice?id='+m.id).then(function(r){ if(!r.ok) throw 0; return r.arrayBuffer(); })
           .then(function(a){ return new Uint8Array(a); });
-    var opus=(mode===16), codec=opus ? Opus.load('/opus.wasm') : Codec2.load('/codec2.wasm');
+    var opus=(mode===16), codec=voiceEngine(opus);
     Promise.all([codec, bits]).then(function(r){
       // Opus decodes at 48 kHz (every browser takes that rate); Codec 2 at 8 kHz.
       var pcm=opus ? Opus.decode(r[1]) : Codec2.decode(mode, r[1]), rate=opus ? 48000 : 8000, buf, f, i;
@@ -1017,7 +1068,7 @@ function send(text){
   var sealedAs=null;
   prep.then(function(p){
     sealedAs=p;
-    return fetch('/rrc/send',{method:'POST',body:p.out});
+    return fetchRetry('/rrc/send',{method:'POST',body:p.out});
   })
    .then(function(r){return r.json();})
    .then(function(d){
@@ -1100,7 +1151,7 @@ function schedulePoll(){
 function pollLoop(){ poll(); schedulePoll(); }
 
 schedulePoll();
-e2eStart();
+loadScript('/e2e.js').then(e2eStart, function(){});
 poll();
 inp.focus();
 """
@@ -1272,9 +1323,7 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False):
         + "' aria-label='" + _attr(i18n.t("voice_record", lang)) + "'>\u266a</button>"
         "<input id='voicefile' type='file' accept='audio/*' capture hidden>"
         "</footer></div></main>"
-        "<script src='/e2e.js'></script>"
-        "<script src='/codec2.js'></script>"
-        "<script src='/opus.js'></script>"
+
         "<script>" + script + "</script>"
         "</body></html>"
     )

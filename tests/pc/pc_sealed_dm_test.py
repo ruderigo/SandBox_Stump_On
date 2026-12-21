@@ -75,9 +75,19 @@ const URL = process.argv[2];
 (async () => {
   const out = {};
   const browser = await chromium.launch();
-  async function visitor(name, noSeal) {
+  out.busy = {};
+  async function visitor(name, noSeal, busy) {
     const ctx = await browser.newContext();
     if (noSeal) await ctx.route("**/e2e.js", (r) => r.fulfill({ status: 404, body: "" }));
+    // A busy Stump (beta.136): the first answers for these are 503
+    if (busy) for (const [f, n] of Object.entries(busy)) {
+      let left = n;
+      await ctx.route("**/" + f, (r) => {
+        if (left > 0) { left--; out.busy[f] = (out.busy[f] || 0) + 1;
+          return r.fulfill({ status: 503, headers: { "Retry-After": "2" }, body: "busy\n" }); }
+        return r.continue();
+      });
+    }
     const page = await ctx.newPage();
     page.on("pageerror", (e) => { out.errors = (out.errors || []).concat(name + ": " + e.message); });
     await page.goto(URL + "/rrc");
@@ -86,8 +96,9 @@ const URL = process.argv[2];
     await page.waitForTimeout(800);
     return { ctx, page };
   }
-  const alice = await visitor("alice"), bob = await visitor("bob"), carol = await visitor("carol", true);
-  for (const v of [alice, bob]) await v.page.waitForFunction(() => window.ME !== null && window.ME !== undefined, null, { timeout: 20000 });
+  const alice = await visitor("alice", false, { "e2e.js": 2, "opus.js": 1, "opus.wasm": 1 }), bob = await visitor("bob"), carol = await visitor("carol", true);
+  for (const v of [alice, bob]) await v.page.waitForFunction(() => window.ME !== null && window.ME !== undefined, null, { timeout: 30000 }).catch(() => {});
+  out.alice_me = await alice.page.evaluate(() => !!window.ME);
   await alice.page.waitForTimeout(1500);
   out.keys = await alice.page.evaluate(async () => {
     const r = await fetch("/rrc/key?nick=bob"); return r.ok ? (await r.json()) : null;
@@ -115,6 +126,20 @@ const URL = process.argv[2];
   await carol.page.evaluate(() => openDM("alice"));
   await carol.page.waitForTimeout(500);
   out.carol_status = await carol.page.evaluate(() => [document.getElementById("e2es").dataset.kind, document.getElementById("e2es").textContent]);
+  // A voice note while the Stump is busy for the engine (503 once each)
+  await alice.page.evaluate(() => openDM("bob"));
+  out.voice = await alice.page.evaluate(async () => {
+    const sr = 16000, n = sr, buf = new ArrayBuffer(44 + n * 2), d = new DataView(buf);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) d.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, "RIFF"); d.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+    d.setUint32(24, sr, true); d.setUint32(28, sr * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, "data"); d.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, Math.sin(i / 5) * 8000, true);
+    sendVoiceFrom(buf, "bob");
+    await new Promise((r) => setTimeout(r, 9000));
+    return { sent: (dmThreads["bob"] || []).some((m) => m.local), lines: Array.from(document.querySelectorAll("#log p")).map((p) => p.textContent).slice(-3) };
+  });
+  await bob.page.waitForFunction(() => (window.dmThreads["alice"] || []).some((m) => m.voice), null, { timeout: 10000 }).catch(() => {});
+  out.bob_voice = await bob.page.evaluate(() => (window.dmThreads["alice"] || []).some((m) => m.voice));
   // The safety code, the same on both sides, in the thread's status
   const status = (p) => p.evaluate(() => [document.getElementById("e2es").dataset.kind, document.getElementById("e2es").textContent]);
   await alice.page.evaluate(() => openDM("bob"));
@@ -167,6 +192,8 @@ const URL = process.argv[2];
     line = [l for l in lines if l.startswith("OUT")]
     out = json.loads(line[-1][3:]) if line else {"crash": "".join(lines)[-3000:]}
     check("the browsers ran", "crash" not in out and not out.get("errors"), out.get("crash") or out.get("errors"))
+    check("a busy Stump (503 twice for e2e.js): alice's browser asked again and seals all the same",
+          out.get("busy", {}).get("e2e.js") == 2 and out.get("alice_me") is True, (out.get("busy"), out.get("alice_me")))
     check("bob's browser gave the Stump its public key (128 hex) and LXMF address",
           out.get("keys") and len(out["keys"]["pub"]) == 128 and len(out["keys"]["addr"]) == 32, out.get("keys"))
     th = out.get("alice_threads") or {}
@@ -181,6 +208,11 @@ const URL = process.argv[2];
     check("carol (her browser can't seal): the DM unsealed, readable, marked not secure",
           any(m["body"] == "the cake is in the fridge" and not m["secure"] for m in out.get("carol_thread", []))
           and out.get("carol_status", [""])[0] == "no", (out.get("carol_thread"), out.get("carol_status")))
+    check("a voice note with the engine busy once (opus.js, opus.wasm): sent, no 'connection problem'",
+          out.get("busy", {}).get("opus.js") == 1 and out.get("busy", {}).get("opus.wasm") == 1
+          and (out.get("voice") or {}).get("sent") and not any("connection" in l for l in out["voice"]["lines"]),
+          (out.get("busy"), out.get("voice")))
+    check("... and bob gets it", out.get("bob_voice") is True)
     import re
     codes = [re.findall(r"\d{4} \d{4} \d{4} \d{4}", (out.get(k) or ["", ""])[1]) for k in ("status_alice", "status_bob")]
     check("the thread's status: 🔒 and the code, the same on both sides",
