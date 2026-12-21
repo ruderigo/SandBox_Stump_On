@@ -392,6 +392,49 @@ async function run(name, root, simArgs, fill, keep, pageFile, chip) {
           cas.map((d) => d.suggestedFilename()).sort().join(",") === "ca-key.pem,ca.pem" && !(await page.isDisabled("#ca-issue")),
           cas.map((d) => d.suggestedFilename()));
     page.removeAllListeners("download");
+    // The Stump on this computer (1.0.0-beta.140): its folder, chosen; its
+    // addresses from addresses.json there; its certificate written in tls/,
+    // and .updated to restart it. A stand-in folder for Chrome's picker.
+    await page.evaluate(() => {
+      function dirOf(files) {
+        return {
+          kind: "directory", files: files,
+          async getFileHandle(name, o) {
+            if (!(name in files)) { if (!(o && o.create)) throw new DOMException("no " + name, "NotFoundError"); files[name] = ""; }
+            return { async getFile() { return new Blob([files[name]]); },
+                     async createWritable() { let buf = ""; return { async write(t) { buf += t; }, async close() { files[name] = buf; } }; } };
+          },
+          async getDirectoryHandle(name, o) {
+            if (!(name in files)) { if (!(o && o.create)) throw new DOMException("no " + name, "NotFoundError"); files[name] = dirOf({}); }
+            return files[name];
+          },
+        };
+      }
+      window.__pcFolder = dirOf({ "stump_pc.py": "# a computer Stump\n",
+                                  "addresses.json": JSON.stringify({ name: "macOS", ips: ["192.168.0.196"], http: ["http://192.168.0.196/"] }) });
+      window.__notStump = dirOf({ "notes.txt": "" });
+      window.__pick = window.__notStump;
+      window.showDirectoryPicker = async () => window.__pick;
+    });
+    check("Give the Stump on this computer one: ready once the CA is", !(await page.isDisabled("#ca-pc")));
+    await page.click("#ca-pc");
+    try { await page.waitForFunction(() => /isn't a Stump's/.test(document.body.textContent), null, { timeout: 15000 }); } catch (e) {}
+    check("... a folder that isn't a Stump's: said, nothing written",
+          await page.evaluate(() => /isn't a Stump's/.test(document.body.textContent) && Object.keys(window.__notStump.files).join() === "notes.txt"));
+    await page.evaluate(() => { window.__pick = window.__pcFolder; });
+    await page.click("#ca-pc");
+    try { await page.waitForFunction(() => /in its tls folder/.test(document.getElementById("result").textContent), null, { timeout: 30000 }); } catch (e) {}
+    const pc = await page.evaluate(() => {
+      const f = window.__pcFolder.files, t = f.tls ? f.tls.files : {};
+      return { tls: t, updated: ".updated" in f, result: document.getElementById("result").textContent };
+    });
+    let sans = "";
+    try { sans = new nodeCrypto.X509Certificate(pc.tls["fullchain.pem"]).subjectAltName || ""; } catch (e) { sans = String(e); }
+    const pinfo = (() => { try { return JSON.parse(pc.tls["info.json"]); } catch (e) { return {}; } })();
+    check("... the Stump's folder: its certificate for its address, key, info and your CA in tls/, and told to restart",
+          /IP Address:192\.168\.0\.196/.test(sans) && /PRIVATE KEY/.test(pc.tls["privkey.pem"] || "")
+          && JSON.stringify(pinfo.ips) === JSON.stringify(["192.168.0.196"]) && /BEGIN CERTIFICATE/.test(pc.tls["ca.pem"] || "")
+          && pc.updated && /192\.168\.0\.196/.test(pc.result), { sans, pinfo, result: pc.result });
     const other = nodeCrypto.randomBytes(64);
     const okp = path.join(SCRATCH, "other.stump-identity");
     fs.writeFileSync(okp, JSON.stringify({ stump_identity: 1, name: "Gearn", files: { "rns/identity": other.toString("base64") } }));

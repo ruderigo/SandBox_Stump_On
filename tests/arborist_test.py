@@ -150,6 +150,35 @@ def main():
             info, ok = (None, [repr(e)], []), False
         check("Arborist's CA, in the Provisioner: its Stump's certificate checks, for both addresses",
               ok and info[0] and info[0]["ips"] == ["192.168.0.11", "192.168.4.1"] and not info[1], info)
+        # The CA's own files given to --install-cert (Rodrigo, 21 Dec): said
+        # plainly, pointing to --issue-cert (1.0.0-beta.140).
+        ca_info = PC.check_cert(str(work / "pyca" / "ca.pem"), str(work / "pyca" / "ca-key.pem"))
+        check("--install-cert with the CA's own files: refused, pointing to --issue-cert",
+              ca_info[0] is None and len(ca_info[1]) == 1 and "CA's own certificate" in ca_info[1][0]
+              and "--issue-cert" in ca_info[1][0], ca_info)
+        # --issue-cert --pc: a Stump on a computer gets its certificate in
+        # its folder's tls/, and restarts (1.0.0-beta.140).
+        pcf = work / "pcstump"
+        pcf.mkdir()
+        (pcf / "stump_pc.py").write_text("# a computer Stump\n")
+        real_addresses = PC.pc_addresses
+        PC.pc_addresses = lambda: ["192.168.0.196"]
+        try:
+            done = PC.issue_cert_pc(str(pcf), str(work / "pyca"))
+        finally:
+            PC.pc_addresses = real_addresses
+        import json as _json
+        t = pcf / "tls"
+        got = {n: (t / n).exists() for n in ("fullchain.pem", "privkey.pem", "info.json", "ca.pem")}
+        pinfo = PC.check_cert(str(t / "fullchain.pem"), str(t / "privkey.pem")) if got["fullchain.pem"] else (None, ["none"], [])
+        check("--issue-cert --pc: the certificate, key, info and CA in the Stump's tls/, for its address",
+              done and all(got.values()) and pinfo[0] and pinfo[0]["ips"] == ["192.168.0.196"] and not pinfo[1]
+              and _json.loads((t / "info.json").read_text())["ips"] == ["192.168.0.196"], (done, got, pinfo))
+        check("... the key readable by its owner only", oct((t / "privkey.pem").stat().st_mode & 0o777) == "0o600")
+        check("... and a running Stump told to restart with it (.updated)", (pcf / ".updated").exists())
+        check("--issue-cert --pc on a folder that isn't a Stump's: nothing done",
+              PC.issue_cert_pc(str(work / "pyca"), str(work / "pyca")) is False)
+        check("this computer's address, found without a Stump answering", isinstance(PC.pc_addresses(), list))
         try:
             subprocess.run(["node", "-e", "require('playwright')"], check=True, capture_output=True, timeout=60)
             node_test("page_test.js", page, MP, work / "page", page_img)

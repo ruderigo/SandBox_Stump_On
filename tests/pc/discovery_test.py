@@ -71,6 +71,16 @@ if up:
             break
         time.sleep(1)
     c = json.loads(raw) if raw else {}
+    # A computer Stump keeps its addresses in its folder, for Arborist
+    # (1.0.0-beta.140): a page reads a folder it's given, not the Stump.
+    try:
+        af = json.load(open(os.path.join(folder, "addresses.json")))
+    except Exception as e:
+        af = {"error": repr(e)}
+    check("addresses.json in its folder: its name and the addresses it serves on, as its card says",
+          af.get("name") == c.get("name") and af.get("ips")
+          and all(any(u.startswith("http://%s:" % ip) or u == "http://%s/" % ip for u in (c.get("http") or []))
+                  for ip in af["ips"]), (af, c.get("http")))
     check("\"STUMP?\" on UDP 4244: its card, with its name and identity", c.get("stump") == 1
           and c.get("name") == "Findme" and len(c.get("lxmf", "")) == 32, c)
     check("... the addresses it serves its pages on, with the port it really uses",

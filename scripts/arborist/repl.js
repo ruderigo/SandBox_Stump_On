@@ -1759,7 +1759,7 @@
   // the board keeps, as the Provisioner's check_cert works it out.
   function installInfo(fullchainPem, host) {
     var c = certInfo(fullchainPem), exact = c.dns.filter(function (n) { return n.indexOf("*.") !== 0; });
-    if (c.ca) throw new Error("that's a CA's certificate, not a Stump's");
+    if (c.ca) throw new Error("that's a CA's own certificate (your ca.pem?), not a Stump's: choose it above as your CA, then \u201cGive it a certificate\u201d makes the Stump's");
     if (c.ips.length && !c.dns.length) return { host: null, ips: c.ips, not_after: Math.floor(c.notAfter / 1000) };
     host = host || exact[0];
     if (!host) throw new Error("the certificate only has wildcard names (" + c.dns.join(", ") + "): give its name");

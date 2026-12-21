@@ -242,8 +242,31 @@ def changed():
     if now != _state["urls"]:
         first = not _state["urls"]
         _state["urls"] = now
+        _write_addresses()
         return not first
     return False
+
+
+ADDRESSES_FILE = "addresses.json"
+
+
+def _write_addresses():
+    """On a computer (1.0.0-beta.140): its addresses now, in its own folder,
+    for Arborist -- a page can't ask a Stump (no UDP, and the Stump's pages
+    aren't readable from another page), but it can read a folder the person
+    picks. {"name", "ips", "http"}; rewritten whenever they change."""
+    try:
+        import stump_host
+        if not getattr(stump_host, "IS_PC", False):
+            return
+        import json, os
+        path = os.path.join(stump_host.ROOT or ".", ADDRESSES_FILE)
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"name": card().get("name") or "", "ips": addresses(), "http": list(_state["urls"])}, f)
+        os.replace(tmp, path)
+    except Exception as e:
+        print("[discovery] couldn't write %s: %s" % (ADDRESSES_FILE, e))
 
 
 async def watch_loop():
