@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.0-beta.138
+**32 TCP connections at once in both images** (`CONFIG_LWIP_MAX_ACTIVE_TCP=32` in `sdkconfig.stump`). Rodrigo's bench, 21 Dec, on the WROVER with beta.137: the 32 sockets are in (32 UDP sockets, then "too many open"), but TCP stopped at 12 with `ENOBUFS` and memory to spare (heap 4 MB, internal regions 31, 14 and 110 KB free). lwIP keeps its TCP connections in a pool of their own, ESP-IDF's default 16; now matched to the sockets. The build guard (beta.137) checks it's in both images.
+
 ## 1.0.0-beta.137
 **The images get their own settings again** (`image/build.sh`). Rodrigo's bench, 21 Dec: the WROVER on the beta.136 image (built 21 Dec) held 9 HTTPS connections and opened 10 sockets in all, not 32.
 - **Why:** the image build caches MicroPython's folder, its build folders included, since 12 Dec. ESP-IDF keeps a build's saved settings (`build-<board>/sdkconfig`) and takes our `sdkconfig.stump` only for options it doesn't have yet, so a setting changed after 12 Dec never reached the images: `CONFIG_LWIP_MAX_SOCKETS=32` (beta.136), and most likely `CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y` (beta.129; its bench test couldn't tell, the router kept the address by itself). `ssl` (beta.128) did reach them: it comes in through the manifest, not the settings.
