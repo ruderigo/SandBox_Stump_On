@@ -24,7 +24,22 @@ for b in $BOARDS; do
     s3cam) BOARD=STUMP_S3CAM ;;
     *) echo "unknown board $b (wrover, s3cam)"; exit 2 ;;
   esac
+  # ESP-IDF keeps a build's settings (build-<board>/sdkconfig) and takes
+  # our defaults (boards/*/sdkconfig.stump) only for options it doesn't
+  # have yet. The CI caches the MicroPython folder, build folders included
+  # (since 12 Dec), so a setting changed later never reached the images:
+  # 32 sockets measured as 10 on the WROVER (1.0.0-beta.137). Start each
+  # board's settings fresh from our defaults.
+  rm -f "$MP/ports/esp32/build-$BOARD/sdkconfig"
   STUMP_FROZEN="$STAGE" make -C "$MP/ports/esp32" BOARD=$BOARD FROZEN_MANIFEST="$HERE/manifest.py" -j"$(nproc)"
+  # Every setting of ours must be in what was built; else stop.
+  grep -E '^CONFIG_[A-Z0-9_]+=' "$HERE/boards/$BOARD/sdkconfig.stump" | while read -r want; do
+    if ! grep -qx "$want" "$MP/ports/esp32/build-$BOARD/sdkconfig"; then
+      echo "$BOARD: $want is not in the built settings (got: $(grep "^${want%%=*}=" "$MP/ports/esp32/build-$BOARD/sdkconfig" || echo none))"
+      exit 1
+    fi
+    echo "$BOARD: $want"
+  done
   cp "$MP/ports/esp32/build-$BOARD/firmware.bin" "$OUT/stump-$RELEASE-$b.bin"
   echo "built $OUT/stump-$RELEASE-$b.bin"
 done

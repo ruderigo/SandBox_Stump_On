@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.137
+**The images get their own settings again** (`image/build.sh`). Rodrigo's bench, 21 Dec: the WROVER on the beta.136 image (built 21 Dec) held 9 HTTPS connections and opened 10 sockets in all, not 32.
+- **Why:** the image build caches MicroPython's folder, its build folders included, since 12 Dec. ESP-IDF keeps a build's saved settings (`build-<board>/sdkconfig`) and takes our `sdkconfig.stump` only for options it doesn't have yet, so a setting changed after 12 Dec never reached the images: `CONFIG_LWIP_MAX_SOCKETS=32` (beta.136), and most likely `CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y` (beta.129; its bench test couldn't tell, the router kept the address by itself). `ssl` (beta.128) did reach them: it comes in through the manifest, not the settings.
+- **Fix:** each board's saved settings are removed before it's built, so ours apply every time; after the build, every `CONFIG_…` line of `sdkconfig.stump` must be in the built settings, or the build stops and says which.
+- To check after flashing: the socket count (`docs/BENCH.md`; 31 expected after a soft reset) and, for the address, a board off through a router restart on a router that doesn't remember by itself.
+
 ## 1.0.0-beta.136
 **A busy Stump no longer loses scripts or voice notes; more sockets, to measure** (`rrc_ui.py`, `web/opus.js`, `web/codec2.js`, both images' `sdkconfig.stump`, new `bench/tls_hold_probe.py` and `bench/tls_hold_client.py`). Rodrigo's bench, 20 Dec (beta.134–135 on LaBuche, HTTPS): sealed DMs showed raw and ⚠ until two or three refreshes; voice notes said "not sent — connection problem".
 - **Why, from the code:** on opening, the page fetched three scripts at once (`e2e.js`, `codec2.js`, `opus.js`) besides polling, so Chrome opened up to 6 connections; a CAM board takes 6 from one address and 10 in all, and answers the rest `503 busy`. A script lost that way stayed lost: no `e2e.js`, no sealing; no voice engine, no voice notes. On HTTPS each connection costs a handshake (~0.7 s, one at a time), so the limit is reached far more often. And a failed `opus.wasm` load was kept by the engine, so every voice note after it failed until a refresh.
