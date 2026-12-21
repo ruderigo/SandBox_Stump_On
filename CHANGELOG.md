@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-beta.136
+**A busy Stump no longer loses scripts or voice notes; more sockets, to measure** (`rrc_ui.py`, `web/opus.js`, `web/codec2.js`, both images' `sdkconfig.stump`, new `bench/tls_hold_probe.py` and `bench/tls_hold_client.py`). Rodrigo's bench, 20 Dec (beta.134–135 on LaBuche, HTTPS): sealed DMs showed raw and ⚠ until two or three refreshes; voice notes said "not sent — connection problem".
+- **Why, from the code:** on opening, the page fetched three scripts at once (`e2e.js`, `codec2.js`, `opus.js`) besides polling, so Chrome opened up to 6 connections; a CAM board takes 6 from one address and 10 in all, and answers the rest `503 busy`. A script lost that way stayed lost: no `e2e.js`, no sealing; no voice engine, no voice notes. On HTTPS each connection costs a handshake (~0.7 s, one at a time), so the limit is reached far more often. And a failed `opus.wasm` load was kept by the engine, so every voice note after it failed until a refresh.
+- **The page asks for less, and asks again:** `e2e.js` loads alone; the voice engine (`opus.js`/`codec2.js` and their `.wasm`) only when a voice note is sent or played; a `503` is asked again after 2 s, as the board says (`Retry-After: 2`), up to 4 times. A POST cut off mid-way isn't sent twice.
+- **The voice engines** can be loaded again after a failed load.
+- **More sockets in both images:** `CONFIG_LWIP_MAX_SOCKETS=32` (ESP-IDF's default 10, which neither MicroPython nor the image set, was every board's real limit; ESP-IDF 5.4+ takes up to 64). `CONN_MAX` and `CONN_KEEP_MAX` stay as they are until measured (Rodrigo, 20 Dec).
+- **The measurement:** `bench/tls_hold_probe.py` on the board holds every HTTPS connection open and prints, every 5 s, how many are open and the free memory (MicroPython's heap and ESP-IDF's regions); `bench/tls_hold_client.py` on a laptop opens and keeps N of them, asking on each every 2 s like a browser.
+
+Tests:
+- `tests/pc/pc_sealed_dm_test.py`: alice's browser gets `503` twice for `e2e.js` and once each for `opus.js` and `opus.wasm`: it seals all the same, and a voice note goes through to bob, no "connection problem".
+- `tests/mp/sealed_dm.py`: the page loads `e2e.js` alone, no script tags.
+
 ## 1.0.0-beta.135
 **Sealed DMs: a status per thread, and DMs that wait for their reader** (the end-to-end plan, E4; `rrc_ui.py`, `rrc.py` `sealed_to`, `holder_of`, `hold_sealed`, `_held`; `propagation.py` `hold_sealed`, `take_sealed`). Rodrigo, 20 Dec, on the bench with beta.134: after LaBuche restarted, DMs went ⚠ and the code showed only after refreshing a few times. The Stump keeps keys in memory; each browser gives its key back on its next poll, but the page drew the code once, when a thread opened, and sent unsealed while the other key was missing.
 - **One status per thread, instead of a mark on each DM** (Rodrigo, 20 Dec), a line above the thread, asked again on each poll until it's 🔒:

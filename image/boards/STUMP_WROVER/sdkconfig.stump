@@ -8,3 +8,10 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions-stump.csv"
 # address it had before (kept in NVS), so its certificate still matches;
 # the router grants it if it's free (Rodrigo, 19 Dec; 1.0.0-beta.129).
 CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y
+
+# More sockets (1.0.0-beta.136): ESP-IDF's default is 10 and neither
+# MicroPython nor this image set it, so 10 was the most connections a board
+# could hold, all browsers together (CONN_MAX matched it). ESP-IDF 5.4+
+# takes up to 64. 32 here, to measure with bench/tls_hold_probe.py before
+# CONN_MAX and CONN_KEEP_MAX are raised to use them (Rodrigo, 20 Dec).
+CONFIG_LWIP_MAX_SOCKETS=32
