@@ -305,10 +305,10 @@ def _prune_and_write(new_entry=None):
     taken = set()
     for sig, text, body, ts, pid in entries:
         # Expiry only trusts timestamps from a clock that was actually
-        # set. The CAM's clock is set by NTP when it joins the router
-        # at boot, and a failed sync is tolerated -- the clock then
-        # counts from the epoch, so posts that session get tiny
-        # timestamps. After the next boot WITH a sync, those posts
+        # set. (Before 1.0.0-beta.139 the CAM set its clock by NTP when
+        # it joined the router, and a failed sync was tolerated -- the clock
+        # then counted from the epoch, so posts that session got tiny
+        # timestamps; since, only the admin sets it.) After a boot WITH a set clock, those posts
         # looked decades old and every prune (each new post, each
         # admin page load) silently removed all of them at once -- a
         # real, reported "delete doesn't remove what I selected".

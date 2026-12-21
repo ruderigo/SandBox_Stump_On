@@ -121,7 +121,7 @@ check("(a rescue start)", W.mode() == "rescue")
 W.console_stop()
 check("a stop at the console (Ctrl+C, the Provisioner): the next start is a normal one",
       W.begin() == "normal" and W.status()["failed_starts"] == 0, W.status())
-print('FAILURES:', FAIL)# Busy: named by the last thing started (a page, a packet, a timer)
+# Busy: named by the last thing started (a page, a packet, a timer)
 import io, sys as _s
 W.doing("web GET /rrc")
 _buf = []
@@ -134,4 +134,92 @@ W.check(3000)                          # within 10 s: not said again
 builtins.print = _p
 check("busy: says how long, and what held it", len(_buf) == 1 and "4600 ms" in _buf[0]
       and "web GET /rrc" in _buf[0], _buf)
+
+
+# ---- Why it last stopped, and the restart record (1.0.0-beta.139) ----
+# A start cut by the power (unplugged, a power cut, the reset button: the
+# board says "power on") isn't a failed start; a crash or a hang is. Each
+# start notes why the run before ended and how long it had been up.
+class _M:
+    PWRON_RESET, HARD_RESET, WDT_RESET, DEEPSLEEP_RESET, SOFT_RESET = 1, 2, 3, 4, 5
+    cause = 1
+
+    @classmethod
+    def reset_cause(cls):
+        return cls.cause
+
+    class WDT:
+        def __init__(self, timeout=0):
+            pass
+
+        def feed(self):
+            pass
+
+
+import sys as _sys
+_sys.modules["machine"] = _M
+try:
+    __import__('os').remove(W.STATE_FILE)
+except OSError:
+    pass
+W._st["log"] = []
+_M.cause = _M.PWRON_RESET
+W.begin()
+check("a new board: no record yet (nothing before)", W.log() == [], W.log())
+W.begin()                              # unplugged after a few seconds
+check("unplugged early (power on): not a failed start", W.status()["failed_starts"] == 0, W.status())
+check("... recorded: why 'power', not counted", W.log()[-1]["why"] == "power" and not W.log()[-1]["counted"], W.log())
+for _ in range(W.RESCUE_AFTER + 2):
+    W.begin()
+check("unplugged early five times in a row: still a normal start", W.mode() == "normal"
+      and W.status()["failed_starts"] == 0, W.status())
+_M.cause = _M.WDT_RESET
+W.begin()
+check("a hang (the watchdog): a failed start, recorded as such", W.status()["failed_starts"] == 1
+      and W.log()[-1]["why"] == "watchdog" and W.log()[-1]["counted"], W.log()[-1])
+_M.cause = _M.HARD_RESET
+W.begin()
+check("a crash the chip ended (panic): a failed start", W.status()["failed_starts"] == 2
+      and W.log()[-1]["why"] == "chip", W.log()[-1])
+W.note_crash("MemoryError: x")
+W.begin()
+check("a crash noted: counted, its message kept", W.log()[-1]["why"] == "crash" and "MemoryError" in W.log()[-1]["crash"]
+      and W.mode() == "rescue", (W.log()[-1], W.mode()))
+W.planned(fresh=True)
+_M.cause = _M.PWRON_RESET
+W.begin()
+check("a planned restart: recorded as asked for", W.log()[-1]["why"] == "planned" and W.mode() == "normal")
+check("the record keeps the last %d" % W.LOG_N, len(W.log()) == W.LOG_N, len(W.log()))
+check("status says the last reset", W.status()["last_reset"] == "planned")
+
+# Uptime: saved at STABLE_S, 10 min, 1 h, then hourly; a power cut after it
+# says "up at least" that much.
+import steady
+W._st["t0_steady"] = steady.s() - 700
+W._save_up(W.uptime_s())
+check("up 700 s: saved (at least the 600 s mark)", W._load().get("up", 0) >= 600, W._load().get("up"))
+_M.cause = _M.PWRON_RESET
+W.begin()
+check("a power cut after that: recorded with how long it had been up", (W.log()[-1].get("up") or 0) >= 600, W.log()[-1])
+
+# /admin and the discovery reply say it
+import admin_web, discovery
+html = admin_web._render_admin_starts("en")
+check("/admin: the starts, why each run ended, how long it was up", "Starts and restarts" in html
+      and "power on: unplugged" in html and "counted as a failed start" in html and "it stopped responding" in html
+      and "it had been up at least 12 min" in html, html[:600])
+import json as _j
+r = discovery.answer(b"STUMP?", "192.168.4.2")
+r = _j.loads(r) if r else None
+check("the discovery reply: uptime and why it last restarted", r is not None and "up" in r and r.get("reset") == "power", r)
+
+# The packs: no safe mode after a start cut by the power
+import plugins
+plugins._write_marker({"plugin": "bavard"})
+_M.cause = _M.PWRON_RESET
+check("packs: a start cut by the power is seen as such", plugins._power_cut())
+_M.cause = _M.WDT_RESET
+check("... a watchdog restart isn't", not plugins._power_cut())
+del _sys.modules["machine"]
+print('FAILURES:', FAIL)
 

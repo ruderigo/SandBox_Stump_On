@@ -228,6 +228,7 @@ def _render_admin_file_list_page(lang, names, pw):
                   for name, title, html in plugins.admin_panels(lang, pw))
         + _card("https", "\U0001f512", _render_admin_tls_line(lang), "")
         + (_card("os", "\U0001f353", _render_admin_os_section(lang, pw), "") if _stump_os() else "")
+        + _card("starts", "\u23f1", _render_admin_starts(lang), _starts_peek(lang))
         + _card("power", "\u23fb", _render_admin_power_section(lang, pw), ""))
     return (
         "<div class='admin-wide'>"
@@ -455,7 +456,7 @@ def _render_admin_tls_line(lang):
     except Exception:
         import time as _time
         now = int(_time.time())
-    # The node's clock may be unset (off-grid, no NTP): then "days left"
+    # The node's clock may be unset (only the admin sets it): then "days left"
     # would be nonsense, so show the expiry date and skip the count.
     clock_ok = now >= 1735689600
     days = tls.days_left(now) if clock_ok else None
@@ -826,6 +827,46 @@ async def _restart_soon():
         keepalive.try_normal()          # (restarts it)
         return
     stump_settings.restart()
+
+
+def _why(rec, lang):
+    T = lambda k, **kw: i18n.t(k, lang, **kw)
+    w = rec.get("why") or "stopped"
+    if w == "crash":
+        return T("admin_why_crash", msg=billboard._esc(str(rec.get("crash") or "?")))
+    return T("admin_why_" + w)
+
+
+def _starts_peek(lang):
+    st = keepalive.status()
+    T = lambda k, **kw: i18n.t(k, lang, **kw)
+    log = st.get("log") or []
+    up = T("admin_starts_up", t=_ago(max(1, int(st["uptime_s"])), lang))
+    return up + (" \u00b7 " + _why(log[-1], lang) if log else "")
+
+
+def _render_admin_starts(lang):
+    """The last starts (1.0.0-beta.139): why each run before ended and how
+    long it had been up, newest first. A power cut, an unplug or the reset
+    button isn't a failed start; a crash or a hang is."""
+    T = lambda k, **kw: i18n.t(k, lang, **kw)
+    st = keepalive.status()
+    log = st.get("log") or []
+    out = "<h2 class='sub'>" + T("admin_starts_title") + "</h2><p class='sub'>" + \
+          T("admin_starts_up", t=_ago(max(1, int(st["uptime_s"])), lang)) + "</p>"
+    if not log:
+        return out + "<p class='sub'>" + T("admin_starts_none") + "</p>"
+    rows = ""
+    for rec in reversed(log):
+        line = _why(rec, lang)
+        if rec.get("up"):
+            line += " \u00b7 " + T("admin_starts_was_up", t=_ago(max(1, int(rec["up"])), lang))
+        if rec.get("mode") == "rescue":
+            line += " \u00b7 " + T("admin_starts_rescue")
+        if rec.get("counted"):
+            line += " \u00b7 <b>" + T("admin_starts_counted") + "</b>"
+        rows += "<li>" + line + "</li>"
+    return out + "<ol class='sub'>" + rows + "</ol>"
 
 
 def _render_admin_health(lang, pw):

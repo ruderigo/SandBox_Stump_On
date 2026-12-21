@@ -261,7 +261,10 @@ has started, the next boot loads only the built-in plugins (stumpid,
 fservbot) and `/admin` says so. The boot after that is normal again.
 
 Stopping the node with Ctrl+C (as the provisioner does) doesn't count,
-even while a plugin is starting (since 1.0.0-beta.73).
+even while a plugin is starting (since 1.0.0-beta.73). Nor does a start cut
+by the power -- unplugged, a power cut, or the reset button, which the board
+reports as "power on" (since 1.0.0-beta.139): only a crash or a hang (the
+watchdog, the chip restarting itself) puts packs in safe mode.
 
 **stumpid is never switched off by safe mode** (since 1.0.0-beta.73): it's
 the access control, and it checks `/admin`'s password. A board gets reset

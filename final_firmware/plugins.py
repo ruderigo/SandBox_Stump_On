@@ -149,6 +149,16 @@ def _read_marker():
         return None
 
 
+def _power_cut():
+    """The board says it last started from power on (unplugged, a power
+    cut, the reset button): keepalive reads it."""
+    try:
+        import keepalive
+        return keepalive._reset_cause() == "power"
+    except Exception:
+        return False
+
+
 def clear_marker():
     """The boot is known good (or was stopped on purpose: Ctrl+C from the
     provisioner), so the next one starts normally."""
@@ -1303,6 +1313,14 @@ def load_all():
     each one guarded. Returns the names that are running."""
     st = _load_state()
     marker = _read_marker()
+    if marker is not None and _power_cut():
+        # The board was unplugged, lost power, or its reset button was
+        # pressed while it started: not a plugin's doing, so no safe mode
+        # and nobody switched off (1.0.0-beta.139; a board unplugged just
+        # after an update came back in safe mode, Rodrigo 21 Dec).
+        print("[plugin] the last start was cut by the power or the reset button: no safe mode")
+        clear_marker()
+        marker = None
     if marker is not None:
         _safe["on"] = True
         culprit = marker.get("plugin")
