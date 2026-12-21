@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0-beta.139
+**An unplug isn't a failure; a record of every restart; no NTP** (`keepalive.py`, `plugins.py`, `admin_web.py`, `discovery.py`, `example_node.py`). Rodrigo's bench, 21 Dec: boards unplugged right after an update came back in safe mode, and restarts could only be told afterwards from ping gaps and Bavard's repeats.
+- **A start cut by the power isn't a failed start.** The board knows why it last started (`machine.reset_cause()`). "Power on" (unplugged, a power cut, the reset button; on an ESP32 the reset button reports the same) no longer counts toward a rescue start, and no longer puts packs in safe mode or switches the one starting off. A crash or a hang still does, as before: the watchdog, a crash the Stump noted, or the chip restarting itself (a panic). A computer Stump is unchanged.
+- **The restart record:** the last 10 starts, each with why the run before ended (power, watchdog, crash and its message, the chip, asked for, first start) and how long it had been up, at least (saved at 2 min, 10 min, 1 h, then hourly: a power cut can't say when). `/admin` → "Starts and restarts", with the uptime on its line. The log says "[watchdog] up 120 s: a stop from now on is a normal one".
+- **Uptime and the last reset in the `STUMP?` reply** (`"up"`, `"reset"`): every Stump's from a laptop, no cable.
+- **No NTP at boot.** The clock is the Stump's own cadence and the admin's Set or Override in /admin (decided 10 Dec); the boot's `ntptime` call was a leftover, and on a board on plain MicroPython it did set the clock. Comments and two Provisioner lines that still spoke of NTP corrected.
+
+Tests:
+- `tests/mp/keepalive_boot.py`: each reset cause (power on five times in a row: still normal; the watchdog, a panic, a crash noted: counted), the record (why, kept 10, uptime after a power cut), `/admin`'s card, the discovery reply. Its `FAILURES` line moved to the end (a check after it went unseen).
+- `tests/mp/safe_mode.py` (`expected/safe_mode.txt`): a pack starting, and an early stop, each cut by the power: no safe mode, nothing switched off.
+
 ## 1.0.0-beta.138
 **32 TCP connections at once in both images** (`CONFIG_LWIP_MAX_ACTIVE_TCP=32` in `sdkconfig.stump`). Rodrigo's bench, 21 Dec, on the WROVER with beta.137: the 32 sockets are in (32 UDP sockets, then "too many open"), but TCP stopped at 12 with `ENOBUFS` and memory to spare (heap 4 MB, internal regions 31, 14 and 110 KB free). lwIP keeps its TCP connections in a pool of their own, ESP-IDF's default 16; now matched to the sockets. The build guard (beta.137) checks it's in both images.
 

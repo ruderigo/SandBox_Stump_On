@@ -35,7 +35,7 @@ except ImportError:
 STUMP_VERSION = "Beta A"
 # The exact release (a git tag "v" + this, built and signed by
 # .github/workflows/release.yml, which refuses a tag that doesn't match).
-STUMP_RELEASE = "1.0.0-beta.138"
+STUMP_RELEASE = "1.0.0-beta.139"
 
 # Node-type beacon: a second destination on this node's own identity,
 # aspect "stump.node", so clients can tell a Stump from a person without
@@ -204,15 +204,9 @@ def connect_wifi(ssid, password, timeout=15):
     if DEBUG >= 1:
         print("Connected! IP:", ip, "(" + platform + ")")
 
-    try:
-        import ntptime
-        ntptime.settime()
-        if DEBUG >= 1:
-            print("NTP synced")
-    except Exception as e:
-        if DEBUG >= 1:
-            print("NTP sync failed:", e)
-
+    # No clock from the internet: the Stump's clock is its own cadence and
+    # the admin's Set or Override in /admin, nothing else (decided 10 Dec;
+    # the NTP call here was a leftover, removed in 1.0.0-beta.139).
     return ip
 
 

@@ -360,16 +360,16 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 #   [print(f'    {str(f.relative_to(\"final_firmware\"))!r}: {hashlib.sha256(f.read_bytes()).hexdigest()[:16]!r},')
 #    for f in sorted(Path('final_firmware').rglob('*')) if f.is_file()]"
 EXPECTED_FILE_HASHES = {
-    "admin_web.py": "9e255cfb81e1bdb1",
+    "admin_web.py": "e7e663c8354db4fb",
     "announcer.py": "555c52b729947a67",
     "barkeep.py": "5110d1862dc9547a",
-    "billboard.py": "73e95795f9430ea5",
+    "billboard.py": "58739aaca152684e",
     "boot_common.py": "dc95827c3989d1ca",
     "captive_portal.py": "d1820b686ce5364b",
-    "chain.py": "5a490e2bc7ffde1f",
+    "chain.py": "d8db6f7aec823477",
     "config.py": "1d79c0849227c5a5",
     "conn.py": "2f290c59818a3abe",
-    "discovery.py": "ba086e6cab06e327",
+    "discovery.py": "47d7b2869b3abf8c",
     "docs/ARBORIST.md": "a6751cc4b70b73ad",
     "docs/CHAIN.md": "d290425d55b4fe70",
     "docs/CLIENT_QUICKSTART.md": "2a1bdb35c74a15f0",
@@ -382,14 +382,14 @@ EXPECTED_FILE_HASHES = {
     "docs/PACKS.md": "6c3df7358d00c64c",
     "docs/PC.md": "1cdf92df3c725e5a",
     "docs/PI.md": "9e9711862e13f9d7",
-    "docs/PLUGINS.md": "b899de82e7bfe927",
-    "example_node.py": "5fc0b815b873fd92",
+    "docs/PLUGINS.md": "c55770dcd0434c60",
+    "example_node.py": "13404b799bc97702",
     "features.py": "81e8af361c64a911",
     "fserv.py": "3fec6839152db4b3",
     "fservbot/plugin.json": "12b3c544160411e3",
     "guard.py": "e3ff61be5367b086",
-    "i18n.py": "2cdcb44ccfb53357",
-    "keepalive.py": "fa8151f09d9a7641",
+    "i18n.py": "88c88bd273efe45a",
+    "keepalive.py": "ac4ed5c00f57b7d2",
     "layout.py": "48b030ed144b50fd",
     "lib/bz2_fast_xtensawin.mpy": "ac55d9eda2126432",
     "lib/ed25519_iram.mpy": "96e74dac45f91687",
@@ -400,7 +400,7 @@ EXPECTED_FILE_HASHES = {
     "node_common.py": "6a9a79f350b98871",
     "peripherals/__init__.py": "d2bdac4de6de79de",
     "peripherals/adc_reader.py": "50a393bfa61641d4",
-    "plugins.py": "a48acd9089ed5a95",
+    "plugins.py": "18efbcc9cceafee0",
     "profiles.py": "953f1dbe5070be37",
     "propagation.py": "4cc687b1e1a17ca7",
     "qr.py": "7f8550209d5f6abd",
@@ -6920,7 +6920,7 @@ def get_stump_ip(port, retries=3, retry_delay=2):
 
     Unlike the old build, this doesn't try to bring the interfaces up
     itself if they're not active -- this build's real boot sequence
-    (WiFi join, NTP sync, RNS/LXMF init, captive portal DNS server) is
+    (WiFi join, RNS/LXMF init, captive portal DNS server) is
     too involved to safely replicate in a one-off diagnostic snippet.
     It reports genuine current state; if nothing's up yet, that means
     the node hasn't actually booted through example_node.py yet, and
@@ -9346,7 +9346,7 @@ def main():
         else:
             print("Couldn't confirm either address. If the board was just flashed/configured,")
             print("power-cycle it first so example_node.py's real boot sequence (WiFi join,")
-            print("NTP sync, Reticulum startup) actually runs, then try again.")
+            print("Reticulum startup) actually runs, then try again.")
     else:
         try:
             interactive_wizard()

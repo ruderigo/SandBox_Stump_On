@@ -17,8 +17,13 @@
 #              trying from scratch. It never stops trying.
 #
 # A planned stop or restart (Ctrl+C, the Provisioner, /admin's Restart)
-# isn't a failure (planned()). What happened is in the state file and
-# /admin (status()).
+# isn't a failure (planned()). Nor, since 1.0.0-beta.139, is a start cut by
+# the power: unplugged, a power cut, or the reset button (the board says
+# "power on"; on an ESP32 the reset button says the same). Unplugging a
+# board just after an update used to bring it back in safe mode (Rodrigo,
+# 21 Dec). A crash or a hang still counts: the watchdog, a crash noted, or
+# a restart by the chip itself. What happened is in the state file and
+# /admin (status()), with the last LOG_N starts (log()).
 
 import time
 
@@ -34,6 +39,11 @@ RESCUE_AFTER = 3
 RESCUE_RETRY_S = 1800
 RESCUE_WAIT_S = 600
 DEFAULT_WATCHDOG_S = 60
+LOG_N = 10
+# How long a run has been up is saved at these uptimes, then every hour:
+# a run ended by the power can't say when, so its record says "up at
+# least" the last one reached (a flash write each time: few, on purpose).
+UP_MARKS = (STABLE_S, 600, 3600)
 # "Disarmed": the chip's watchdog can't be switched off, only given a long
 # time -- 2 hours (the Provisioner gives the same before each command).
 # Not the largest number possible: a huge one may overflow in the chip's
@@ -81,6 +91,8 @@ def _reset_cause():
             return "watchdog"
         if c == getattr(machine, "PWRON_RESET", -1):
             return "power"
+        if c == getattr(machine, "HARD_RESET", -1):
+            return "chip"            # machine.reset(), or a crash the chip ended (panic)
     except Exception:
         pass
     return None
@@ -114,8 +126,17 @@ def begin():
     d = _load()
     short = int(d.get("short", 0) or 0)
     last = d.get("last")                      # the last failure, as /admin says it
-    if d.get("running") and not d.get("stable") and not d.get("planned"):
+    cause = _reset_cause()
+    why = _why_stopped(d, cause)
+    counted = False
+    if d.get("running") and not d.get("stable") and not d.get("planned") and why == "power":
+        # Unplugged, a power cut or the reset button before it was up
+        # STABLE_S: nothing failed (1.0.0-beta.139).
+        print("[watchdog] the last start was cut by the power or the reset button after %s s: not a failed start"
+              % (d.get("up") or "a few"))
+    elif d.get("running") and not d.get("stable") and not d.get("planned"):
         short += 1
+        counted = True
         if d.get("crash"):                    # this run's own error (note_crash)
             last = d["crash"]
         elif d.get("wd") or _reset_cause() == "watchdog":
@@ -125,7 +146,13 @@ def begin():
     elif d.get("stable") or not d.get("running"):
         short = 0
     # (d["wd"]: the computer's supervisor restarted it, its heartbeat stale)
-    _st["cause"] = "watchdog" if d.get("wd") else _reset_cause()
+    _st["cause"] = "watchdog" if d.get("wd") else cause
+    log = list(d.get("log") or [])
+    if d.get("running") or d.get("at") is not None:
+        log.append({"why": why, "up": d.get("up"), "mode": d.get("mode") or "normal",
+                    "crash": d.get("crash"), "counted": counted})
+    log = log[-LOG_N:]
+    _st["log"] = log
     if short >= 2 * RESCUE_AFTER:
         # Even the rescue start keeps failing: rest, then from scratch. Saved
         # before resting, as not running: a stop during the rest (the Stop
@@ -134,14 +161,17 @@ def begin():
         # restarted within the rest never came back (1.0.0-beta.44).
         print("[watchdog] %d failed starts in a row: waiting %d s, then starting normally" % (short, RESCUE_WAIT_S))
         _save({"running": False, "stable": False, "planned": False, "short": 0, "mode": "normal",
-               "crash": None, "last": last, "at": _now()})
+               "crash": None, "last": last, "at": _now(), "log": log})
         _rest(RESCUE_WAIT_S)
         short = 0
     mode = "rescue" if short >= RESCUE_AFTER else "normal"
     last = last if short else None
     _st.update(mode=mode, short=short, t0=_now(), last=last, stable=False)
     _save({"running": True, "stable": False, "planned": False, "short": short, "mode": mode,
-           "crash": None, "last": last, "at": _now()})
+           "crash": None, "last": last, "at": _now(), "log": log, "up": 0})
+    import steady
+    _st["up_saved"] = 0
+    _st["t0_steady"] = steady.s()
     if mode == "rescue":
         print("=" * 52)
         print("RESCUE START: %d starts in a row failed (%s)." % (short, last or "?"))
@@ -149,6 +179,36 @@ def begin():
         print("A normal start is tried again in %d min." % (RESCUE_RETRY_S // 60))
         print("=" * 52)
     return mode
+
+
+def _why_stopped(d, cause):
+    """Why the last run ended, as the restart record says it."""
+    if not d.get("running") and d.get("at") is None:
+        return "first"                    # nothing before (a new board, or an older firmware)
+    if d.get("planned"):
+        return "planned"                  # /admin's Restart, an update, the console
+    if d.get("crash"):
+        return "crash"
+    if d.get("wd") or cause == "watchdog":
+        return "watchdog"
+    if cause in ("power", "chip"):
+        return cause
+    return "stopped"                      # a computer, or a board that can't say
+
+
+def uptime_s():
+    """Seconds this run has been up, on the steady clock (not the date:
+    the admin's Set moves the date, not this)."""
+    if _st.get("t0_steady") is None:
+        return 0
+    import steady
+    return int(steady.s() - _st["t0_steady"])
+
+
+def log():
+    """The last LOG_N starts, oldest first: why each run before it ended
+    and how long it had been up (at least)."""
+    return list(_st.get("log") or [])
 
 
 def note_crash(text):
@@ -212,11 +272,12 @@ def mode():
 def status():
     """For /admin: the mode, how many starts failed, why, and how late
     the loop has run (the longest wait for a turn since the start)."""
-    up = int(_now() - _st["t0"]) if _st["t0"] else 0
+    up = uptime_s() if _st.get("t0_steady") is not None else (int(_now() - _st["t0"]) if _st["t0"] else 0)
     retry = max(0, RESCUE_RETRY_S - up) if _st["mode"] == "rescue" else None
     return {"mode": _st["mode"], "failed_starts": _st["short"], "last_failure": _st["last"],
             "cause": _st["cause"], "uptime_s": up, "retry_in_s": retry, "lag_ms": _st["lag_ms"],
-            "watchdog_s": watchdog_s(), "armed": _st["wdt"] is not None}
+            "watchdog_s": watchdog_s(), "armed": _st["wdt"] is not None,
+            "last_reset": (_st.get("log") or [{}])[-1].get("why"), "log": log()}
 
 
 def _arm():
@@ -331,9 +392,26 @@ def check(late=0):
         d = _load()
         d.update(stable=True, short=0 if _st["mode"] == "normal" else d.get("short", 0))
         _save(d)
+        print("[watchdog] up %d s: a stop from now on is a normal one" % STABLE_S)
+    _save_up(uptime_s())
     if _st["mode"] == "rescue" and up >= RESCUE_RETRY_S:
         print("[watchdog] rescue start: trying a normal start now")
         try_normal()
+
+
+def _save_up(up):
+    """How long this run has been up, saved at UP_MARKS then hourly."""
+    last = _st.get("up_saved")
+    if last is None:
+        return                            # not a run begin() started
+    later = [m for m in UP_MARKS if m > last]
+    due = later[0] if later else last + 3600
+    if up < due:
+        return
+    d = _load()
+    d["up"] = int(up)
+    _save(d)
+    _st["up_saved"] = due
 
 
 def try_normal():

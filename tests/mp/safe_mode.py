@@ -5,6 +5,16 @@ sys.modules['ucryptolib'] = _m; sys.modules['cryptolib'] = _m
 sys.path.insert(0, '.')
 import plugins
 mode = sys.argv[2]
+if mode.endswith('_power'):
+    # The board says "power on" (unplugged, a power cut, the reset button):
+    # no safe mode, nobody switched off (1.0.0-beta.139).
+    class _Mach:
+        PWRON_RESET, HARD_RESET, WDT_RESET = 1, 2, 3
+        @staticmethod
+        def reset_cause():
+            return 1
+    sys.modules['machine'] = _Mach
+    mode = mode[:-len('_power')]
 if mode == 'reset':
     for f in ('plugins_state.json', 'plugins_loading'):
         try: os.remove(f)

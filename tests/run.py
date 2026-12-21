@@ -267,7 +267,8 @@ def main():
                     annotate(name, detail)
                 continue
             if kind == "safe":
-                seq = ["reset", "culprit", "normal", "reset", "running", "normal"]
+                seq = ["reset", "culprit", "normal", "reset", "running", "normal",
+                       "reset", "culprit_power", "normal", "reset", "running_power", "normal"]
                 out = "".join("== %s\n" % m + "\n".join(l for l in run_mp(name + ".py", cwd, m).splitlines()
                                                        if l.startswith(("RUNNING", "SAFE ", "OFF", "MARKER", "[plugin] SAFE")))
                               + "\n" for m in seq)

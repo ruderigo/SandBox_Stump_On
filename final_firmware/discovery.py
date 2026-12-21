@@ -16,6 +16,9 @@
 #         "here": "http://192.168.0.176/", "door": 4243}
 #      "door" (1.0.0-beta.90): the UDP port where this Stump takes
 #      Reticulum from the apps on its Wi-Fi; absent when it has none.
+#      "up" (1.0.0-beta.139): seconds this run has been up; "reset": why
+#      the run before ended ("power", "watchdog", "crash", "chip",
+#      "planned", "stopped"), absent on a first start.
 #      "lxmf" is the Stump's identity (its LXMF delivery address): it
 #      never changes, so an app keeps a Stump by it, and finds its current
 #      address again by asking. "http" lists every address it serves its
@@ -146,6 +149,16 @@ def card(asker_ip=None):
     door = door_port()
     if door:
         out["door"] = door       # Reticulum over UDP for the apps on this Wi-Fi (urns/interfaces/door.py)
+    try:
+        # How long it's been up and why it last restarted (1.0.0-beta.139):
+        # a restart anywhere is seen from a laptop, no cable needed.
+        import keepalive
+        st = keepalive.status()
+        out["up"] = st["uptime_s"]
+        if st.get("last_reset"):
+            out["reset"] = st["last_reset"]
+    except Exception:
+        pass
     return out
 
 

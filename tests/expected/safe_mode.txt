@@ -24,3 +24,27 @@ RUNNING ['dice', 'fservbot', 'stumpid']
 SAFE {'on': False, 'reason': '', 'culprit': None, 'stable': False}
 OFF {'off': [], 'auto_off': {}}
 MARKER None
+== reset
+
+== culprit_power
+RUNNING ['dice', 'fservbot', 'stumpid']
+SAFE {'on': False, 'reason': '', 'culprit': None, 'stable': False}
+OFF {'off': [], 'auto_off': {}}
+MARKER None
+== normal
+RUNNING ['dice', 'fservbot', 'stumpid']
+SAFE {'on': False, 'reason': '', 'culprit': None, 'stable': False}
+OFF {'off': [], 'auto_off': {}}
+MARKER None
+== reset
+
+== running_power
+RUNNING ['dice', 'fservbot', 'stumpid']
+SAFE {'on': False, 'reason': '', 'culprit': None, 'stable': False}
+OFF {'off': [], 'auto_off': {}}
+MARKER None
+== normal
+RUNNING ['dice', 'fservbot', 'stumpid']
+SAFE {'on': False, 'reason': '', 'culprit': None, 'stable': False}
+OFF {'off': [], 'auto_off': {}}
+MARKER None

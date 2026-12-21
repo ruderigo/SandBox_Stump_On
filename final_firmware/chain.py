@@ -219,7 +219,7 @@ def parent_address(s, gw):
 
 
 def note_lan_uplink(s, ip):
-    """Over the home Wi-Fi: the boot joined WIFI_SSID itself (its NTP, its
+    """Over the home Wi-Fi: the boot joined WIFI_SSID itself (its
     address); the uplink goes to the first Stump from there."""
     _state["sta_ip"], _state["parent_ip"] = ip, parent_address(s, None)
     print("[chain] over the home Wi-Fi: %s, to the first Stump at %s" % (ip, _state["parent_ip"]))
