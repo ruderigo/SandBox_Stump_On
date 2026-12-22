@@ -166,7 +166,9 @@
     <div><label for="ca-key">Its <code>ca-key.pem</code></label><input type="file" id="ca-key" accept=".pem,text/plain"></div>
   </div>
   <p class="hint" id="ca-info" aria-live="polite"></p>
-  <div class="row"><button type="button" class="plain" id="ca-issue" disabled>Give it a certificate</button></div>
+  <div class="row"><button type="button" class="plain" id="ca-issue" disabled>Give it a certificate</button>
+    <button type="button" class="plain" id="ca-pc" disabled>Give the Stump on this computer one</button></div>
+  <p class="hint">For a Stump running on this computer (the Provisioner's <code>--pc</code>), choose its folder (<code>Stump</code> in your home folder, unless you chose another): its certificate goes in its <code>tls</code> folder and it restarts with it, as the Provisioner's <code>--issue-cert --pc</code>. Chrome or Edge.</p>
   <details><summary>Put certificate files from this computer on it</summary>
     <p class="hint">A certificate and its key made elsewhere: from your CA, or from Let's Encrypt for a name you own (as the Provisioner's <code>--install-cert</code>). With your CA's <code>ca.pem</code> chosen above, it goes on too, for phones.</p>
     <div class="two">
@@ -1735,7 +1737,7 @@ $("id-file").onchange = async function () {
 var CAF = null;       // {cert, key} text of your CA, checked, or null
 function caIssueOk() { return !!CAF; }
 async function caRead() {
-  CAF = null; $("ca-issue").disabled = true; $("ca-info").className = "hint"; $("ca-info").textContent = "";
+  CAF = null; $("ca-issue").disabled = true; $("ca-pc").disabled = true; $("ca-info").className = "hint"; $("ca-info").textContent = "";
   var c = $("ca-cert").files[0], k = $("ca-key").files[0];
   if (!c || !k) return;
   try {
@@ -1743,6 +1745,7 @@ async function caRead() {
     CAF = t;
     $("ca-info").textContent = ca.info.cn + ", valid until " + new Date(ca.info.notAfter).toISOString().slice(0, 10) + ".";
     $("ca-issue").disabled = false;
+    $("ca-pc").disabled = false;
   } catch (e) { $("ca-info").className = "err"; $("ca-info").textContent = e.message; }
 }
 $("ca-cert").onchange = caRead;
@@ -1752,6 +1755,7 @@ async function caMake() {
   download("ca.pem", ca.cert, "application/x-pem-file");
   download("ca-key.pem", ca.key, "application/x-pem-file");
   CAF = { cert: ca.cert, key: ca.key };
+  $("ca-pc").disabled = false;
   $("ca-info").className = "hint";
   $("ca-info").textContent = ca.name + " is made: ca.pem and ca-key.pem are in your downloads. Keep both safe, with a copy on a USB key; choose them here next time.";
 }
@@ -1805,6 +1809,46 @@ async function tcPut() {
   done("");
   $("result").appendChild(para("The certificate is on it (" + (info.host || info.ips.join(", ")) + "). It uses it from this restart: its /admin says whether HTTPS is on."));
 }
+// The Stump on this computer (1.0.0-beta.140): no USB port, a folder. It
+// writes its addresses in addresses.json there (discovery.py); its
+// certificate goes in tls/ (what a board keeps in /tls), and .updated makes
+// a running one restart with it. The Provisioner's --issue-cert --pc.
+async function writeIn(dir, name, text) {
+  var w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+  await w.write(text);
+  await w.close();
+}
+async function caPc() {
+  if (!CAF) return false;
+  if (!window.showDirectoryPicker)
+    throw new Error("This browser can't write into a folder: use Chrome or Edge, or the Provisioner's --issue-cert --pc.");
+  var ca = await R.loadCA(CAF.cert, CAF.key);
+  steps("A certificate from your CA, for the Stump on this computer", ["Choose its folder", "Read its addresses", "Make and put its certificate", "Restart"]);
+  step(0);
+  var dir = await window.showDirectoryPicker({ id: "stump-pc", mode: "readwrite" });
+  try { await dir.getFileHandle("stump_pc.py"); }
+  catch (e) { throw new Error("That folder isn't a Stump's (no stump_pc.py): choose the Stump's folder, Stump in your home folder unless you chose another. Nothing changed."); }
+  step(1);
+  var a;
+  try { a = JSON.parse(await (await (await dir.getFileHandle("addresses.json")).getFile()).text()); }
+  catch (e) { throw new Error("The Stump hasn't written its addresses yet (addresses.json): start it on 1.0.0-beta.140 or later, then try again. Nothing changed."); }
+  var ips = (a.ips || []).filter(Boolean);
+  if (!ips.length) throw new Error("The Stump doesn't know an address yet (is this computer on a Wi-Fi?). Nothing changed.");
+  step(2);
+  var cert = await R.issueCert(ca, ips, a.name || "");
+  var tls = await dir.getDirectoryHandle("tls", { create: true });
+  await writeIn(tls, "fullchain.pem", cert.fullchain);
+  await writeIn(tls, "privkey.pem", cert.key);
+  await writeIn(tls, "info.json", JSON.stringify(cert.info));
+  await writeIn(tls, "ca.pem", CAF.cert);
+  step(3);
+  await writeIn(dir, ".updated", String(Date.now()));
+  done("");
+  $("result").appendChild(para("Its certificate is in its tls folder, for " + ips.join(" and ") + ", valid until " +
+                               new Date(cert.info.not_after * 1000).toISOString().slice(0, 10) + ". A running Stump restarts with it in a few seconds. " +
+                               "Phones install your CA once from http://" + ips[0] + "/ca."));
+}
+$("ca-pc").onclick = function () { act(caPc, "set-err"); };
 $("ca-make").onclick = function () { act(caMake, "set-err"); };
 $("ca-issue").onclick = function () { act(caIssue, "set-err"); };
 $("tc-put").onclick = function () { act(tcPut, "set-err"); };
@@ -1938,6 +1982,7 @@ async function act(fn, errId) {
     $("card-pack-go").disabled = !PACK;
     $("id-put").disabled = !KEEP;
     $("ca-issue").disabled = !CAF;
+    $("ca-pc").disabled = !CAF;
     $("tc-put").disabled = !($("tc-cert").files.length && $("tc-key").files.length);
   }
 }

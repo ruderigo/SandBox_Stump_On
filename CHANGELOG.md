@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0-beta.140
+**HTTPS for the Stump on a computer, from your CA, in both tools; your CA's files said plainly** (`provisioner.py`, `scripts/arborist/page.html`, `scripts/arborist/repl.js`, `discovery.py`). Rodrigo, 21 Dec: the Mac's Stump had no way to get a certificate (both tools spoke only to a board over USB), and `--install-cert` given `ca.pem` and `ca-key.pem` answered "the certificate only has wildcard names ()".
+- **`--issue-cert --pc [FOLDER]`** (the Provisioner; `~/Stump` by default): asks the running Stump its addresses (`STUMP?`; else this computer's address), makes its certificate from your CA, writes the certificate, its key (readable by its owner only), `info.json` and `ca.pem` in the folder's `tls/` (what a board keeps in `/tls`), and touches `.updated`, so a running Stump restarts with it: HTTPS on 443.
+- **Arborist, the same** (both tools do the same, Rodrigo, 21 Dec): *Give the Stump on this computer one*, beside *Give it a certificate*. You choose the Stump's folder (Chrome or Edge); a page can't ask a Stump its addresses, so:
+- **A computer Stump writes `addresses.json` in its folder** (name, addresses), at start and whenever they change (`discovery.py`). Boards don't.
+- **Your CA's own files given as a Stump's certificate:** the Provisioner says it's your CA's certificate and points to `--issue-cert`; Arborist's message points to *Give it a certificate*.
+- In Arborist, the key the browser writes keeps the computer's usual file permissions (a page can't change them); the Provisioner's is the owner's only.
+- `final_firmware/docs/HTTPS_SETUP.md`, `docs/REFERENCE.md`.
+
+Tests:
+- `tests/arborist_test.py`: the CA's files refused with the pointer; `--issue-cert --pc` writes the four files for the address, key 600, `.updated`; a folder that isn't a Stump's is refused.
+- `tests/arborist/page_test.js`: *Give the Stump on this computer one* with a stand-in folder: a non-Stump folder refused, nothing written; a Stump's folder gets its certificate for 192.168.0.196, key, info, CA, and `.updated`.
+- `tests/arborist/repl_test.js`: the CA message's new wording.
+
 ## 1.0.0-beta.139
 **An unplug isn't a failure; a record of every restart; no NTP** (`keepalive.py`, `plugins.py`, `admin_web.py`, `discovery.py`, `example_node.py`). Rodrigo's bench, 21 Dec: boards unplugged right after an update came back in safe mode, and restarts could only be told afterwards from ping gaps and Bavard's repeats.
 - **A start cut by the power isn't a failed start.** The board knows why it last started (`machine.reset_cause()`). "Power on" (unplugged, a power cut, the reset button; on an ESP32 the reset button reports the same) no longer counts toward a rescue start, and no longer puts packs in safe mode or switches the one starting off. A crash or a hang still does, as before: the watchdog, a crash the Stump noted, or the chip restarting itself (a panic). A computer Stump is unchanged.

@@ -321,14 +321,29 @@ python3 provisioner.py --issue-cert PORT         # each Stump, on USB, started o
 (824 days: Apple refuses a server certificate valid more than 825), and
 puts it on the board's `/tls/` with `ca.pem`. A CA kept elsewhere:
 `--issue-cert PORT --ca FOLDER`. A certificate made elsewhere:
-`--install-cert PORT fullchain.pem privkey.pem --ca-file ca.pem`.
+`--install-cert PORT fullchain.pem privkey.pem --ca-file ca.pem` (not
+`ca.pem` and `ca-key.pem` themselves: those make certificates, and it says
+so).
+
+**The Stump on this computer** (1.0.0-beta.140), no USB port:
+
+```bash
+python3 provisioner.py --issue-cert --pc         # its folder: ~/Stump
+python3 provisioner.py --issue-cert --pc FOLDER  # or another
+```
+
+It asks the running Stump its addresses (`STUMP?`), writes the certificate,
+its key, `info.json` and `ca.pem` in the folder's `tls/` (what a board keeps
+in `/tls`), and the Stump restarts with it. HTTPS is on 443.
 
 ### With Arborist
 
 **Settings → HTTPS from your own CA**: *Make a CA* (two files in your
 downloads), then choose `ca.pem` and `ca-key.pem` and *Give it a
 certificate*. *Put certificate files from this computer on it* is
-`--install-cert`.
+`--install-cert`. *Give the Stump on this computer one* is `--issue-cert
+--pc`: choose the Stump's folder (Chrome or Edge); its addresses come from
+`addresses.json`, which a computer Stump keeps there.
 
 ### On the phones
 

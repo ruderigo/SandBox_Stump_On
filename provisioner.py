@@ -35,6 +35,7 @@ Usage:
     python3 provisioner.py --remove-plugin PORT NAME  # take a plugin off a node
     python3 provisioner.py --make-ca [FOLDER]         # your own CA, once (~/Stump CA)
     python3 provisioner.py --issue-cert PORT [--ca FOLDER]   # a Stump's HTTPS certificate from your CA
+    python3 provisioner.py --issue-cert --pc [FOLDER]        # the same for the Stump on this computer (~/Stump)
     python3 provisioner.py --install-cert PORT fullchain.pem privkey.pem [--host NAME] [--ca-file ca.pem]
     python3 provisioner.py --hash-pack FOLDER         # pack authors: hash before publishing
     python3 provisioner.py --check-tools   # verify esptool/mpremote/rnodeconf present
@@ -369,7 +370,7 @@ EXPECTED_FILE_HASHES = {
     "chain.py": "d8db6f7aec823477",
     "config.py": "1d79c0849227c5a5",
     "conn.py": "2f290c59818a3abe",
-    "discovery.py": "47d7b2869b3abf8c",
+    "discovery.py": "29de630f313a6136",
     "docs/ARBORIST.md": "a6751cc4b70b73ad",
     "docs/CHAIN.md": "d290425d55b4fe70",
     "docs/CLIENT_QUICKSTART.md": "2a1bdb35c74a15f0",
@@ -378,12 +379,12 @@ EXPECTED_FILE_HASHES = {
     "docs/FIELD_TEST.md": "7c13a96e77865b34",
     "docs/HIDDEN_FEATURES.md": "568bc132ab83a91b",
     "docs/HOME_BRANDING.md": "e1a1a9cf854dcdce",
-    "docs/HTTPS_SETUP.md": "9b125fe1481b22fc",
+    "docs/HTTPS_SETUP.md": "d8d27ef07422b0f7",
     "docs/PACKS.md": "6c3df7358d00c64c",
     "docs/PC.md": "1cdf92df3c725e5a",
     "docs/PI.md": "9e9711862e13f9d7",
     "docs/PLUGINS.md": "c55770dcd0434c60",
-    "example_node.py": "13404b799bc97702",
+    "example_node.py": "c5e4b940698367bb",
     "features.py": "81e8af361c64a911",
     "fserv.py": "3fec6839152db4b3",
     "fservbot/plugin.json": "12b3c544160411e3",
@@ -3473,6 +3474,11 @@ def check_cert(cert_path, key_path, host=None):
         d = ssl._ssl._test_decode_cert(cert_path)       # first certificate in the file
     except Exception as e:
         return None, ["can't read the certificate: %s" % e], []
+    if d.get("subject") == d.get("issuer") and not d.get("subjectAltName"):
+        # Your CA's own certificate (ca.pem, ca-key.pem), not a Stump's
+        # (1.0.0-beta.140; Rodrigo, 21 Dec: it said "wildcard names ()").
+        return None, ["this is a CA's own certificate (your ca.pem and ca-key.pem?), not a Stump's: "
+                      "--issue-cert PORT makes the Stump's from your CA and installs it"], []
     names = [v for k, v in d.get("subjectAltName", ()) if k == "DNS"]
     ips = [v for k, v in d.get("subjectAltName", ()) if k == "IP Address"]
     not_after = int(ssl.cert_time_to_seconds(d["notAfter"]))
@@ -3744,6 +3750,74 @@ def issue_cert(port, ca_dir=None):
     if ok:
         print("  It restarted with it. Phones install your CA once from http://%s/ca" % ips[0])
     return ok
+
+
+def pc_addresses():
+    """A computer Stump's addresses: the ones it serves its pages on, from
+    its own answer to STUMP? (discovery.py), else this computer's address
+    on its network."""
+    import socket
+    ips = []
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(3)
+        s.sendto(b"STUMP?", ("127.0.0.1", 4244))
+        card = json.loads(s.recvfrom(4096)[0].decode())
+        for u in card.get("http") or []:
+            m = re.match(r"https?://(\d+\.\d+\.\d+\.\d+)", u)
+            if m and m.group(1) not in ips:
+                ips.append(m.group(1))
+    except Exception:
+        pass
+    if not ips:
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect(("10.255.255.255", 1))          # no packet sent: just which address is used
+            a = s.getsockname()[0]
+            if not a.startswith("127."):
+                ips.append(a)
+        except OSError:
+            pass
+    return ips
+
+
+def issue_cert_pc(folder=None, ca_dir=None):
+    """--issue-cert --pc [FOLDER] (1.0.0-beta.140): a Stump on this computer
+    gets a certificate from your CA for its addresses, in FOLDER/tls/ (the
+    files a board keeps in /tls), with your CA for phones; a running Stump
+    restarts with it (it watches .updated)."""
+    print(bold("\nA certificate from your CA, for the Stump on this computer"))
+    folder = Path(folder).expanduser() if folder else pc_default_folder()
+    if not (folder / "stump_pc.py").exists():
+        print("  %s isn't a Stump's folder (no stump_pc.py): give the folder after --pc. Nothing changed." % folder)
+        return False
+    ca_cert, ca_key = load_ca(ca_dir)
+    ips = pc_addresses()
+    if not ips:
+        print("  This computer's address on its network isn't known (is it on a Wi-Fi?). Nothing changed.")
+        return False
+    print("  its addresses: %s" % ", ".join(ips))
+    d = _ca_dir(ca_dir)
+    tls = folder / "tls"
+    with tempfile.TemporaryDirectory() as tmp:
+        cert, key = issue_cert_files(ca_cert, ca_key, ips, None, tmp)
+        info, problems, _ = check_cert(str(cert), str(key))
+        if problems:
+            for p in problems:
+                print("  " + p)
+            print("  Nothing changed.")
+            return False
+        tls.mkdir(exist_ok=True)
+        shutil.copyfile(cert, tls / "fullchain.pem")
+        shutil.copyfile(key, tls / "privkey.pem")
+        os.chmod(tls / "privkey.pem", 0o600)
+    (tls / "info.json").write_text(json.dumps(info))
+    shutil.copyfile(d / "ca.pem", tls / "ca.pem")
+    (folder / ".updated").touch()            # a running Stump restarts on it (stump_host.updated())
+    print(green("  Installed in %s. A running Stump restarts with it in a few seconds; its log says "
+                "\"[web] HTTPS on 443 for %s\"." % (tls, ", ".join(ips))))
+    print("  Phones install your CA once from http://%s/ca" % ips[0])
+    return True
 
 
 # Before every command to a board over USB: its watchdog (keepalive.py,
@@ -9195,10 +9269,16 @@ def main():
         sys.exit(0 if make_ca(args[idx + 1] if idx + 1 < len(args) and not args[idx + 1].startswith("--") else None) else 1)
     elif "--issue-cert" in args:
         idx = args.index("--issue-cert")
-        if len(args) < idx + 2:
-            print("Usage: provisioner.py --issue-cert PORT [--ca FOLDER]   (the CA from --make-ca: ~/Stump CA)")
-            sys.exit(1)
         ca = args[args.index("--ca") + 1] if "--ca" in args and args.index("--ca") + 1 < len(args) else None
+        if "--pc" in args:
+            j = args.index("--pc")
+            folder = args[j + 1] if j + 1 < len(args) and not args[j + 1].startswith("--") else None
+            with_cryptography()
+            sys.exit(0 if issue_cert_pc(folder, ca) else 1)
+        if len(args) < idx + 2 or args[idx + 1].startswith("--"):
+            print("Usage: provisioner.py --issue-cert PORT [--ca FOLDER]   (the CA from --make-ca: ~/Stump CA)")
+            print("       provisioner.py --issue-cert --pc [FOLDER] [--ca FOLDER]   (a Stump on this computer; ~/Stump)")
+            sys.exit(1)
         with_cryptography()
         sys.exit(0 if issue_cert(args[idx + 1], ca) else 1)
     elif "--heltec-for-cam" in args:

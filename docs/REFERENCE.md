@@ -812,7 +812,8 @@ padlock, offline too.
   lapsed certificate there is an error nobody can click through).
 - The module is `stump_tls`, not `tls` (MicroPython has a built-in `tls`).
 - **Or your own CA (1.0.0-beta.130):** no name, no internet. The
-  Provisioner (`--make-ca`, then `--issue-cert PORT`) or Arborist
+  Provisioner (`--make-ca`, then `--issue-cert PORT`, or `--issue-cert
+  --pc` for a Stump on a computer, 1.0.0-beta.140) or Arborist
   (Settings → *HTTPS from your own CA*) signs each Stump's certificate for
   its **addresses**, its own Wi-Fi's and the shared Wi-Fi's (`info.json`
   `"ips"`), with the same two CA files in either tool. Phones install the

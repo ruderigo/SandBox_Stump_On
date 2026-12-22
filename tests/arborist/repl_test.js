@@ -794,7 +794,7 @@ with zipfile.ZipFile(out / "climb.zip", "w") as zf:
     check("loadCA: a Stump's certificate isn't a CA", /isn't a CA/.test(msg), msg);
     msg = "";
     try { R.installInfo(ca.cert); } catch (e) { msg = e.message; }
-    check("installInfo: a CA's certificate refused", /CA's certificate/.test(msg), msg);
+    check("installInfo: a CA's certificate refused", /CA's own certificate/.test(msg) && /Give it a certificate/.test(msg), msg);
     msg = "";
     try { await R.issueCert(c, [null], ""); } catch (e) { msg = e.message; }
     check("issueCert: no address, nothing made", /no address/.test(msg), msg);
