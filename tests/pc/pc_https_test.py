@@ -24,12 +24,21 @@ def check(name, cond, info=""):
 
 
 try:
+    # As the Stump opens it: every address (its asyncio server reuses the
+    # address too). Checking 127.0.0.1 alone missed a 443 already held at
+    # another address on a CI runner (22 Dec): then say who holds it.
     t = socket.socket()
     t.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    t.bind(("127.0.0.1", 443))
+    t.bind(("0.0.0.0", 443))
+    t.listen(1)
     t.close()
 except OSError as e:
-    print("SKIP (port 443 not open to this user: %s)" % e)
+    who = ""
+    try:
+        who = subprocess.run(["ss", "-ltnp", "sport = :443"], capture_output=True, text=True, timeout=10).stdout.strip()
+    except Exception:
+        pass
+    print("SKIP (port 443 can't be opened here: %s)%s" % (e, ("\n" + who) if who else ""))
     print("FAILURES []")
     sys.exit(0)
 try:
