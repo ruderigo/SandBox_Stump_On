@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-beta.141
+**A computer Stump serves HTTPS with its certificate** (`stump_tls.py`). Rodrigo's Mac, 21 Dec: Arborist put the certificate in `~/Stump/tls/`, but the chat stayed "not secure". The Stump read the certificate and key and handed Python's `ssl` their bytes, as MicroPython takes them; Python's takes file paths, read the certificate's text as a file name, and the Stump logged "HTTPS off: certificate or key rejected" and served plain HTTP only. On a computer it now gives the files' paths. Boards are unchanged.
+- Correction to beta.140: the key Arborist writes is readable by its owner only, as the Provisioner's (Chrome writes the files so; seen on the Mac), not "the computer's usual permissions".
+- The CI's Linux runners let the tests open port 443 (`ip_unprivileged_port_start`), so the new test runs there.
+
+Tests:
+- `tests/pc/pc_https_test.py`: a computer Stump with a certificate from a test CA (`--issue-cert --pc`): its log says "HTTPS on 443"; a client trusting only that CA gets the chat over HTTPS and a poll on the same kept connection; `/ca.pem` is the CA. Against beta.140 it fails as on the Mac ("certificate or key rejected", connection refused). Skipped where port 443 can't be opened.
+
 ## 1.0.0-beta.140
 **HTTPS for the Stump on a computer, from your CA, in both tools; your CA's files said plainly** (`provisioner.py`, `scripts/arborist/page.html`, `scripts/arborist/repl.js`, `discovery.py`). Rodrigo, 21 Dec: the Mac's Stump had no way to get a certificate (both tools spoke only to a board over USB), and `--install-cert` given `ca.pem` and `ca-key.pem` answered "the certificate only has wildcard names ()".
 - **`--issue-cert --pc [FOLDER]`** (the Provisioner; `~/Stump` by default): asks the running Stump its addresses (`STUMP?`; else this computer's address), makes its certificate from your CA, writes the certificate, its key (readable by its owner only), `info.json` and `ca.pem` in the folder's `tls/` (what a board keeps in `/tls`), and touches `.updated`, so a running Stump restarts with it: HTTPS on 443.
