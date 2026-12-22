@@ -2,12 +2,12 @@
 # keeping connections open.
 #
 # One loop serves everyone (uasyncio), so a connection that waits doesn't
-# cost CPU -- but each one holds a socket, and the CAM has only about ten.
+# cost CPU -- but each one holds a socket, and a board has 32 (1.0.0-beta.138).
 # A few phones opening connections and sending a byte a minute (the
 # "slowloris" attack) used to lock every visitor out, and nothing ever
 # timed them out. So:
 #
-#   admission   at most MAX connections at once (the CAM's sockets), and
+#   admission   at most MAX connections at once (the board's sockets), and
 #               PER_CLIENT from one address; beyond that a quick "503,
 #               retry in 2 s" instead of a socket held.
 #   headers     the request line and headers must arrive within HEAD_S
@@ -25,14 +25,21 @@
 #               next request (1.0.0-beta.133, the chat on HTTPS): a new
 #               one costs a full handshake (~0.7 s on a WROVER, measured
 #               19 Dec 2026; MicroPython's TLS server resumes no session).
-#               At most KEEP_PER_CLIENT kept per address (Rodrigo, 19 Dec:
-#               2) and KEEP_MAX in all, so newcomers still get in; one
+#               At most KEEP_PER_CLIENT kept per address and KEEP_MAX in
+#               all, so newcomers still get in; one
 #               idle for KEEP_S (HEAD_BUSY_S once three quarters full)
 #               closes.
 #
 # Each can be changed in config.py (CONN_MAX, CONN_PER_CLIENT, CONN_HEAD_S,
 # CONN_HEAD_BUSY_S, CONN_IDLE_S, CONN_MIN_BPS, CONN_RATE_GRACE_S,
 # CONN_KEEP_S, CONN_KEEP_PER_CLIENT, CONN_KEEP_MAX).
+#
+# A board's limits (Rodrigo, 22 Dec 2026), from bench/tls_hold_client.py on
+# the running Stump, HTTPS on 443: a WROVER and an S3 each held 20 for 4 min;
+# at 30 the WROVER held 23 (trouble from ~24), the S3 25 (from ~28). So 20 in
+# all leaves 4 to 8 for the Stump's own sockets; 6 per address is what one
+# browser opens to a site; 16 kept leaves 4 for newcomers; 4 kept per address
+# lets two tabs and a voice note on one phone keep theirs.
 # Counts of what was dropped: stats().
 
 import time
@@ -47,9 +54,11 @@ HEAD_MAX = 16384          # the request line and all headers together
 
 _DEFAULTS = {"CONN_HEAD_S": 10, "CONN_HEAD_BUSY_S": 3, "CONN_IDLE_S": 15,
              "CONN_MIN_BPS": 512, "CONN_RATE_GRACE_S": 30,
-             "CONN_KEEP_S": 20, "CONN_KEEP_PER_CLIENT": 2}
-_CAM = {"CONN_MAX": 10, "CONN_PER_CLIENT": 6, "CONN_KEEP_MAX": 8}
-_COMPUTER = {"CONN_MAX": 128, "CONN_PER_CLIENT": 16, "CONN_KEEP_MAX": 120}
+             "CONN_KEEP_S": 20}
+_CAM = {"CONN_MAX": 20, "CONN_PER_CLIENT": 6, "CONN_KEEP_MAX": 16,
+        "CONN_KEEP_PER_CLIENT": 4}
+_COMPUTER = {"CONN_MAX": 128, "CONN_PER_CLIENT": 16, "CONN_KEEP_MAX": 120,
+             "CONN_KEEP_PER_CLIENT": 2}
 
 _open = {}                # address -> connections open now
 _total = [0]

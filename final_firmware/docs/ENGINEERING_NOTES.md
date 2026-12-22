@@ -1525,7 +1525,8 @@ file would have imported that instead.
 ## Connections: deadlines and limits (conn.py)
 
 One uasyncio loop serves every visitor. A connection waiting on the
-network costs no CPU, but it holds a socket, and the CAM has about ten.
+network costs no CPU, but it holds a socket: a board has 32 (1.0.0-beta.138),
+and allows 20 connections at once (1.0.0-beta.142; measured, `conn.py`'s top).
 Until 1.0.0-beta.24 nothing ever timed a connection out: a handful of
 clients opening connections and sending a byte a minute (slowloris) held
 every socket, and visitors were locked out with the Stump otherwise idle.

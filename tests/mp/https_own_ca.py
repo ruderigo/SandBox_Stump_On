@@ -111,10 +111,14 @@ POST = b'POST /rrc/send?room=main HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello'
 heads = conn_answers([POST, P])
 check("HTTPS: a request with a body, then the next on the same connection", len(heads) == 2 and heads[1].startswith('200'),
       [h[:80] for h in heads])
-# Two kept per address at most (Rodrigo, 19 Dec)
+# Four kept per address at most on a board (Rodrigo, 22 Dec; 2 until beta.141)
 conn._kept['192.168.4.60'] = 2; conn._kept_total[0] = 2
 heads = conn_answers([P, P], ip='192.168.4.60')
-check("a third connection from one address isn't kept: answered, then closed", len(heads) == 1 and 'Connection: close' in heads[0],
+check("a third connection from one address is kept now", len(heads) == 2 and heads[1].startswith('200'),
+      [h[:80] for h in heads])
+conn._kept['192.168.4.60'] = 4; conn._kept_total[0] = 4
+heads = conn_answers([P, P], ip='192.168.4.60')
+check("a fifth connection from one address isn't kept: answered, then closed", len(heads) == 1 and 'Connection: close' in heads[0],
       [h[:80] for h in heads])
 conn._kept.clear(); conn._kept_total[0] = 0
 os.remove("ca-test.pem")

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0-beta.142
+**A board allows 20 connections at once** (`conn.py`; Rodrigo, 22 Dec, from the measurements). Since beta.138 a board has 32 sockets, but the web server still allowed 10 at once, 6 per address, 8 kept and 2 kept per address: two browsers of 6 each went past 10, and a chat tab and a second tab on one phone pushed each other's kept connections out. Measured with `bench/tls_hold_client.py` on the running Stump, HTTPS on 443, 4 minutes: a WROVER (qwerty) and an S3 (LaBuche) each held 20 of 20; at 30 the WROVER held 23 (trouble from about 24), the S3 25 (from about 28). A board's limits are now:
+
+| | before | now |
+|---|---|---|
+| `CONN_MAX` | 10 | 20 |
+| `CONN_PER_CLIENT` | 6 | 6 |
+| `CONN_KEEP_MAX` | 8 | 16 |
+| `CONN_KEEP_PER_CLIENT` | 2 | 4 |
+
+"Busy" (the short deadlines) now starts at 15 open. A computer Stump's are unchanged (128, 16, 120, 2). Each can still be set in `config.py`.
+
+Tests: `tests/mp/conn_limits.py` checks a board's and a computer's limits with nothing in `config.py`; `tests/mp/https_own_ca.py`: a third connection from one address is kept, a fifth isn't (both fail on beta.141).
+
+After installing it, remove the bench lines (`# bench, 22 Dec`) from qwerty's and LaBuche's `config.py`.
+
 ## 1.0.0-beta.141
 **A computer Stump serves HTTPS with its certificate** (`stump_tls.py`). Rodrigo's Mac, 21 Dec: Arborist put the certificate in `~/Stump/tls/`, but the chat stayed "not secure". The Stump read the certificate and key and handed Python's `ssl` their bytes, as MicroPython takes them; Python's takes file paths, read the certificate's text as a file name, and the Stump logged "HTTPS off: certificate or key rejected" and served plain HTTP only. On a computer it now gives the files' paths. Boards are unchanged.
 - Correction to beta.140: the key Arborist writes is readable by its owner only, as the Provisioner's (Chrome writes the files so; seen on the Mac), not "the computer's usual permissions".

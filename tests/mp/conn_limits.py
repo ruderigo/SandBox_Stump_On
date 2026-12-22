@@ -15,6 +15,16 @@ def check(n, c, i=''):
         FAIL.append(n)
 
 
+# A board's own limits (Rodrigo, 22 Dec 2026, measured): with nothing in
+# config.py, 20 at once, 6 per address, 16 kept, 4 kept per address; a
+# computer's are its own.
+for k in ("CONN_MAX", "CONN_PER_CLIENT", "CONN_KEEP_MAX", "CONN_KEEP_PER_CLIENT"):
+    if hasattr(config, k):
+        delattr(config, k)
+got = [conn.setting(k) for k in ("CONN_MAX", "CONN_PER_CLIENT", "CONN_KEEP_MAX", "CONN_KEEP_PER_CLIENT")]
+check("a board's limits: 20 at once, 6 per address, 16 kept, 4 kept per address", got == [20, 6, 16, 4], got)
+check("a computer's: 128, 16, 120, 2 (unchanged)", [conn._COMPUTER[k] for k in
+      ("CONN_MAX", "CONN_PER_CLIENT", "CONN_KEEP_MAX", "CONN_KEEP_PER_CLIENT")] == [128, 16, 120, 2])
 config.CONN_MAX, config.CONN_PER_CLIENT = 4, 2
 config.CONN_HEAD_S, config.CONN_HEAD_BUSY_S, config.CONN_IDLE_S = 0.4, 0.15, 0.3
 config.CONN_MIN_BPS, config.CONN_RATE_GRACE_S = 1000, 0.2
