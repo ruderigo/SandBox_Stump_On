@@ -108,6 +108,8 @@ jobs:
 
       - name: Test suite (a release is never built from a failing tree)
         run: |
+          # A computer Stump's HTTPS is on 443 (tests/pc/pc_https_test.py)
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
           export MICROPYTHON=$HOME/micropython-f32/micropython
           python3 tests/run.py
 

@@ -62,6 +62,15 @@ _state = {"active": False, "reason": "no certificate installed", "code": "no_cer
           "host": None, "not_after": None, "ips": []}
 
 
+def _host():
+    """The computer this Stump runs on (pc_compat's stump_host), or None on a board."""
+    try:
+        import stump_host
+        return stump_host if getattr(stump_host, "IS_PC", False) else None
+    except ImportError:
+        return None
+
+
 def _read(path):
     with open(path, "rb") as f:
         return f.read()
@@ -80,7 +89,14 @@ def context():
     try:
         import ssl
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(cert, key)
+        host = _host()
+        if host is not None:
+            # On a computer, Python's ssl takes the files' paths, not their
+            # bytes (it took the certificate's text for a file name, and
+            # HTTPS stayed off: 1.0.0-beta.141, Rodrigo's Mac, 21 Dec).
+            ctx.load_cert_chain(host._map(CERT_FILE), host._map(KEY_FILE))
+        else:
+            ctx.load_cert_chain(cert, key)
     except (ImportError, AttributeError) as e:
         _state.update(active=False, reason="this MicroPython can't serve TLS (%s)" % e, code="no_tls", detail=str(e))
         return None
