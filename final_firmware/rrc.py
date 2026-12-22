@@ -570,9 +570,10 @@ def lxmf_of(web_cid):
 
 
 def is_default_nick(nick):
-    """A name nobody chose: a web guest's or an unnamed mesh contact's."""
+    """A name nobody chose: a guest's (firefly-xxxx since 1.0.0-beta.144;
+    guest-xxxx before, still from older Stumps) or an unnamed mesh contact's."""
     n = str(nick or "")
-    return n.startswith("guest-") or n.startswith("mesh-")
+    return n.startswith("firefly-") or n.startswith("guest-") or n.startswith("mesh-")
 
 
 def nick_chosen(client_id):
@@ -582,7 +583,7 @@ def nick_chosen(client_id):
 
 # Apps (clients without the Stump's cookie) that haven't greeted yet --
 # /auth, then /nick (barkeep's gate): not listed anywhere, so a half-
-# connected app is never a stray "guest-xxxx" in the rooms.
+# connected app is never a stray "firefly-xxxx" in the rooms.
 _hidden = set()
 
 
@@ -861,7 +862,7 @@ def default_nick(client_id):
     h = 0
     for ch in client_id:
         h = (h * 31 + ord(ch)) & 0xFFFFFFFF
-    return "guest-%04x" % (h & 0xFFFF)
+    return "firefly-%04x" % (h & 0xFFFF)     # a guest (Rodrigo, 22 Dec; "guest-" before 1.0.0-beta.144)
 
 
 # ---------------------------------------------------------------------

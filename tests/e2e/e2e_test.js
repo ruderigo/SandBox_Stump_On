@@ -63,6 +63,42 @@ function rns(cmd, arg) {
   check("... different for another pair", a !== await E.safetyCode(me.pub, forger.pub));
   check("a 400-character DM sealed: about 1.5 times bigger, under 1,100 characters",
         (await E.seal(me, other.pub, "x".repeat(400))).length < 1100, (await E.seal(me, other.pub, "x".repeat(400))).length);
+  // The welcome portal's keys (1.0.0-beta.144): a login value and an unlock
+  // value from the password; the identity locked and unlocked; the login
+  // value the same without WebCrypto (/admin's reset on plain HTTP).
+  const nodeCrypto = require("crypto");
+  const te = new TextEncoder();
+  check("SHA-256 without WebCrypto: as Node's, short and long",
+        ["", "abc", "x".repeat(55), "y".repeat(64), "z".repeat(1000)].every((m) =>
+          E.hex(E.jsSha256(te.encode(m))) === nodeCrypto.createHash("sha256").update(m).digest("hex")));
+  check("PBKDF2 without WebCrypto: as Node's",
+        E.hex(E.jsPbkdf2(te.encode("secret11"), te.encode("stump-login:rod"), 1000)) ===
+        nodeCrypto.pbkdf2Sync("secret11", "stump-login:rod", 1000, 32, "sha256").toString("hex"));
+  const lv = await E.loginValue(" Rod ", "secret11");
+  check("the login value: PBKDF2-SHA256 of the password, salted with the nick (any case)",
+        lv === nodeCrypto.pbkdf2Sync("secret11", "stump-login:rod", E.KDF_N, 32, "sha256").toString("hex") &&
+        lv === await E.loginValue("rod", "secret11"), lv);
+  const fresh = await E.newIdentity(true), v = await E.fromPassword("Rod", "secret11");
+  const lk = await E.lock(fresh, v.unlock);
+  const back2 = await E.unlock(lk, v.unlock);
+  check("locked and unlocked: the same identity", back2 && E.hex(back2.pub) === E.hex(fresh.pub));
+  check("... a wrong password doesn't open it", (await E.unlock(lk, (await E.fromPassword("Rod", "secret12")).unlock)) === null);
+  check("... the unlock value isn't the login value (nothing sent opens it)",
+        (await E.unlock(lk, await crypto.subtle.importKey("raw", E.unhex(lv), { name: "AES-GCM" }, false, ["decrypt"]))) === null);
+  let held = true;
+  try { await crypto.subtle.exportKey("pkcs8", back2.x.privateKey); } catch (e) { held = false; }
+  check("... and held non-exportable once unlocked", !held);
+  check("an unlocked identity seals and opens, both ways", (await E.open(back2, await E.seal(other, back2.pub, "hi"), async () => other.pub)).text === "hi"
+        && (await E.open(other, await E.seal(back2, other.pub, "yo"), async () => back2.pub)).text === "yo");
+  check("its private key is Reticulum's (64 bytes) and comes back as the same identity",
+        E.hex((await E.fromRaw(await E.rawOf(fresh))).pub) === E.hex(fresh.pub));
+  const v2 = await E.fromPassword("Rod", "newpass2"), lk2 = await E.relock(lk, v.unlock, v2.unlock);
+  check("a new password: the same identity, locked again", E.hex((await E.unlock(lk2, v2.unlock)).pub) === E.hex(fresh.pub)
+        && (await E.unlock(lk2, v.unlock)) === null);
+  check("... not with a wrong old one", (await E.relock(lk, v2.unlock, v2.unlock)) === null);
+  let guestHeld = true;
+  try { await crypto.subtle.exportKey("pkcs8", (await E.newIdentity()).x.privateKey); } catch (e) { guestHeld = false; }
+  check("a guest's identity is non-exportable", !guestHeld);
   console.log("FAILURES: " + JSON.stringify(FAIL));
   process.exit(FAIL.length ? 1 : 0);
 })().catch((e) => { console.log("FAIL crashed  " + e.stack); process.exit(1); });

@@ -6,6 +6,7 @@
 # the CA to phones.
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
+# (/rrc with stump_in: past the welcome portal as a guest, 1.0.0-beta.144)
 FAIL = []
 
 
@@ -80,12 +81,12 @@ tls._state.update(active=True, host=None, ips=["192.168.0.10", "192.168.4.1"])
 NOW["wifi"] = "192.168.0.10"
 open("ca-test.pem", "w").write("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n")
 i18n.set_lang('192.168.4.50', 'en')
-s, ct, b = req('/rrc')
+s, ct, b = req('/rrc', headers=('Cookie: stump_in=1',))
 check("chat over HTTP: tries HTTPS at its address first", "https://192.168.4.1/tls-ok" in b and "https://192.168.4.1/rrc" in b, b[:300])
-s, ct, b = req('/rrc?plain=1')
+s, ct, b = req('/rrc?plain=1', headers=('Cookie: stump_in=1',))
 check("... stays on HTTP when the phone hasn't the CA: works, says it isn't secure, points to /ca",
       s.startswith('200') and "id='insecure'" in b and "Not secure" in b and "href='/ca'" in b, b[:200])
-s, ct, b = req('/rrc', secure=True)
+s, ct, b = req('/rrc', headers=('Cookie: stump_in=1',), secure=True)
 check("chat over HTTPS: no not-secure notice", s.startswith('200') and "id='insecure'" not in b)
 
 

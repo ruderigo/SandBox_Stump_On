@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.0-beta.144
+**The welcome portal, and profiles that carry their identity** (the end-to-end plan, E4; `rrc_ui.render_portal`, `barkeep._r_portal`, `profiles.py`, `web/e2e.js`; Rodrigo, 22 Dec; design: the E4 design doc, final draft). `/rrc` opens on a portal before the chat:
+- **Continue as a guest** (one tap, the default): named `firefly-xxxx` (was `guest-xxxx`; `/nick` still works), with an identity made in the browser for sealed DMs, reused as long as the browser keeps the Stump's cookie. Nothing is kept: a guest can't register that identity later (the chat's "Create a profile" goes back to the portal, anew).
+- **Log in** or **Create a profile**: an identity and a profile are made together, at the start.
+- **On plain HTTP: the guest only**, the chat as before (DMs unsealed, not secure), with a link to the secure page when there is one. Profiles are HTTPS only: their session cookie is `Secure`.
+
+**The password never reaches the Stump.** The browser derives from it a login value (PBKDF2-SHA256, 50,000 rounds, salted with the nick), the only thing sent, and an unlock value, which locks the person's identity (AES-GCM). The Stump keeps the login value's hash (as it hashed passwords), the locked identity and its public key; the chain carries them with the profile. Logging in from any browser hands the locked identity back, unlocked there and held non-exportable: the same identity in every browser. A new password (`/profile`) locks the same identity again. The admin's reset (`/admin` → *Registered profiles*) turns the new password into a login value in the admin's browser (a small SHA-256 in `e2e.js`, so plain HTTP works too) and drops the identity: the next login makes a new one, and contacts see the key change. `/profile` has no form posting a password any more.
+
+**A fresh start for profiles** (Rodrigo, 22 Dec: "we can afford it"): profiles from before (a hash of the typed password) are removed when the Stump starts and refused from older Stumps of the chain; their nicks are free again, first come first served, and their credits go with them.
+
+**The starts card says when** (`/admin` → *Starts and restarts*; Rodrigo, 22 Dec): each run is listed with how long ago it started, by the Stump's own clock. On a board, "at least": its clock carries on from its last save after a power cut, so the time it was off isn't counted.
+
+Tests:
+- `tests/mp/portal.py` (new; fails on beta.143): the portal on HTTPS and plain HTTP; a guest past it; register and log in with a login value and the identity locked; a password as typed, no identity, plain HTTP: refused; a new password; the admin's reset and the next login's new identity, once; leaving; `/profile` without password forms.
+- `tests/pc/pc_portal_test.py` (new; Chromium against a computer Stump on HTTPS): register, a wrong password, the same identity from another browser, the password in no request and not on the Stump, a guest's sealed DM opened, a new password and a third browser, a guest back to the portal, plain HTTP guest only.
+- `tests/e2e/e2e_test.js`: the login value (WebCrypto and the built-in SHA-256 agree with Node's), lock, unlock, a wrong password, re-lock, keys held non-exportable.
+- `tests/mp/profiles_store.py`: version 2 (the locked identity carried by the chain, older records refused, the fresh start); `password_cost.py` through the portal; `pc_two_stumps_test.py`: a version-2 profile crosses the chain whole and can't log in on plain HTTP; `pc_sealed_dm_test.py` and `sealed_dm.py` past the portal; `keepalive_boot.py`: when each start began.
+
 ## 1.0.0-beta.143
 **A board no longer says "couldn't write addresses.json" at every start** (`discovery._write_addresses`). Since beta.140 a Stump writes its addresses to `addresses.json` for Arborist, on a computer only; on a board the check for a computer (`import stump_host`) failed, and the failure was printed: `[discovery] couldn't write addresses.json: no module named 'stump_host'`. A board now returns before it, saying nothing; a computer's real write failures are still printed.
 

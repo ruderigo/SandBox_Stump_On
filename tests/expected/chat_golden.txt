@@ -8,10 +8,10 @@ loaded ['fservbot', 'stumpid']
   replies ['/nick <name>      change your name', '/join <room>      join or create a room', '/part             leave, back to #main', '/rooms            list rooms', "/names            who's in this room", '/topic <text>     set the room topic', '/msg <who> <text> private message, only they see it', '/me <action>      speak in the third person', '/board [words]    the newest notices (or those about the words); /board <id> opens one', '/post <title> | <text> a new notice on the billboard', '/clear            clear your own view', '/help             this list', '!fserv !help     the fserv bot  (/fshelp to configure it)', '✓ joined · ✗ left · ✎ changed · → to · ⊖ no one by that name · ~ on the mesh · [DM] private message · = already there · ? unknown command · ⊘ refused · ♪ voice note · ⧗ slow down'] None
 >> 50 /nick alice
   replies [] None
-  #main <*> ✎ guest-xxxx → alice
+  #main <*> ✎ firefly-xxxx → alice
 >> 51 /nick bob
   replies [] None
-  #main <*> ✎ guest-xxxx → bob
+  #main <*> ✎ firefly-xxxx → bob
 >> 50 hello all
   replies [] None
   #main <alice> hello all

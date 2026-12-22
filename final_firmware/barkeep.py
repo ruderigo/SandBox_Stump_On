@@ -1197,6 +1197,7 @@ def _admin_ok(pw, who=None):
 
 VISITOR_COOKIE = "stump_v"       # a browser's visitor ID (a year)
 PROFILE_COOKIE = "stump_p"       # a logged-in profile's session
+PORTAL_COOKIE = "stump_in"       # past the welcome portal as a guest (1.0.0-beta.144)
 _seen_visitors = {}
 
 
@@ -1296,9 +1297,10 @@ def _move_in(ip, vid):
 
 
 def _render_profile_page(lang, identifier, notice=""):
-    """/profile: a registered profile for a visitor without a FireFly --
-    log in, create one, or (logged in) its balance, a new password, log
-    out. Kept on this Stump and the Stumps of its chain."""
+    """/profile: the profile logged in here -- its balance, a new password,
+    log out. Logging in and creating one are the chat's welcome portal's
+    (1.0.0-beta.144): the password is turned into what's sent in the
+    browser, never typed into a form the Stump reads."""
     T = lambda k, **kw: i18n.t(k, lang, **kw)
     esc = billboard._esc
     note = ("<p class='sub'><b>" + esc(notice) + "</b></p>") if notice else ""
@@ -1313,39 +1315,38 @@ def _render_profile_page(lang, identifier, notice=""):
                 "<form method='POST' action='/profile/logout' class='post-form'>"
                 "<button type='submit'>" + T("profile_logout") + "</button></form></div>"
                 "<details class='inner'><summary>" + T("profile_change") + "</summary>"
-                "<form method='POST' action='/profile/password' class='post-form setup' autocomplete='off'>"
+                "<form id='pwchange' class='post-form setup' autocomplete='off' data-nick='" + esc(nick) + "'>"
                 "<label>" + T("profile_current") + "<br><input type='password' name='old' required autocomplete='current-password'></label>"
-                "<label>" + T("profile_new") + "<br><input type='password' name='pw' required minlength='"
-                + str(profiles.PW_MIN) + "' autocomplete='new-password'></label>"
+                "<label>" + T("profile_new") + " " + T("profile_pw_rule", n=profiles.PW_MIN)
+                + "<br><input type='password' name='pw' required minlength='"
+                + str(profiles.PW_MIN) + "' maxlength='" + str(profiles.PW_MAX) + "' autocomplete='new-password'></label>"
                 "<label>" + T("profile_again") + "<br><input type='password' name='pw2' required autocomplete='new-password'></label>"
-                "<button type='submit'>" + T("profile_change_go") + "</button></form></details>")
+                "<p class='sub' id='pwsay' role='status'></p>"
+                "<button type='submit'>" + T("profile_change_go") + "</button></form></details>"
+                "<script src='/e2e.js'></script><script>" + rrc_ui.pw_change_script(lang) + "</script>")
     else:
-        cur = rrc.get_user(identifier)["nick"]
         body = ("<p class='sub'>" + T("profile_intro") + "</p>"
-                "<div class='panel'><h2 class='sub'>" + T("profile_login") + "</h2>"
-                "<form method='POST' action='/profile/login' class='post-form setup' autocomplete='on'>"
-                "<label>" + T("rrc_profile_nick") + "<br><input name='nick' required maxlength='"
-                + str(profiles.NICK_MAX) + "' autocomplete='username'></label>"
-                "<label>" + T("profile_password") + "<br><input type='password' name='pw' required autocomplete='current-password'></label>"
-                "<button type='submit'>" + T("profile_login_go") + "</button></form></div>"
-                "<div class='panel'><h2 class='sub'>" + T("profile_create") + "</h2>"
-                "<form method='POST' action='/profile/register' class='post-form setup' autocomplete='off'>"
-                "<label>" + T("rrc_profile_nick") + "<br><input name='nick' required maxlength='"
-                + str(profiles.NICK_MAX) + "' value='" + esc("" if cur.startswith("guest-") else cur)
-                + "' autocomplete='username'></label>"
-                "<label>" + T("profile_password") + " " + T("profile_pw_rule", n=profiles.PW_MIN)
-                + "<br><input type='password' name='pw' required minlength='" + str(profiles.PW_MIN)
-                + "' autocomplete='new-password'></label>"
-                "<label>" + T("profile_again") + "<br><input type='password' name='pw2' required autocomplete='new-password'></label>"
-                "<p class='sub'><small>" + T("profile_no_email") + "</small></p>"
-                "<button type='submit'>" + T("profile_create_go") + "</button></form></div>"
+                "<p><a href='/rrc'>" + T("portal_go") + "</a></p>"
                 "<p class='sub'><small>" + T("profile_firefly") + "</small></p>")
     return head + body + _nav(lang, *layout.nav())
 
 
+def _add_cookie(writer, c):
+    have = getattr(writer, "_stump_set_cookie", None)
+    have = [] if not have else have if isinstance(have, list) else [have]
+    writer._stump_set_cookie = have + [c]
+
+
 def _profile_cookie(writer, tok):
-    writer._stump_set_cookie = (PROFILE_COOKIE + "=" + tok + "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
-                                if tok else PROFILE_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
+    # Secure (1.0.0-beta.144): a profile is used on HTTPS only; on plain
+    # HTTP the browser doesn't send it, and the visitor is a guest there.
+    _add_cookie(writer, PROFILE_COOKIE + "=" + tok + "; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax"
+                if tok else PROFILE_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
+
+
+def _portal_cookie(writer, on):
+    _add_cookie(writer, PORTAL_COOKIE + "=1; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
+                if on else PORTAL_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
 
 
 def _log_in(writer, identifier, nick):
@@ -2333,7 +2334,11 @@ async def _send(writer, status, body, content_type="text/html"):
     # shows up as pages that feel sluggish or hang on the first click.
     # Over HTTPS (1.0.0-beta.133) the connection may be kept for the next
     # request instead (_handle, conn.py): a new one costs a handshake.
-    cookie = getattr(writer, "_stump_set_cookie", None) if no_cache else None
+    # (The portal's answers are JSON and set cookies too, 1.0.0-beta.144.)
+    cookie = (getattr(writer, "_stump_set_cookie", None)
+              if no_cache or content_type.startswith("application/json") else None)
+    if isinstance(cookie, list):
+        cookie = "\r\nSet-Cookie: ".join(cookie)
     keep = getattr(writer, "_stump_may_keep", False)
     resp = ("HTTP/1.1 " + status + "\r\nContent-Type: " + content_type +
              ("\r\nSet-Cookie: " + cookie if cookie else "") +
@@ -2931,14 +2936,20 @@ async def _r_get_rrc_rec(reader, writer, method, path, headers, ip, identifier, 
 
 
 async def _r_get_rrc(reader, writer, method, path, headers, ip, identifier, secure):
+    lang = i18n.get_lang(identifier)
+    if not identifier.startswith("p:") and not _cookie(headers, PORTAL_COOKIE):
+        # The welcome portal first (1.0.0-beta.144): a guest, log in, register.
+        await _send(writer, "200 OK", rrc_ui.render_portal(
+            lang, secure, None if secure else tls.https_redirect(ip, "/rrc")))
+        return
     user = rrc.touch_user(identifier)
     rec = None if secure else tls.https_redirect(ip, "/rrc/rec")
     # On plain HTTP while this Stump serves HTTPS from your own CA: the
     # chat works, and says it isn't secure there (Rodrigo, 20 Dec).
     insecure = not secure and tls.status().get("active") and tls.ca_pem() is not None
     await _send(writer, "200 OK", rrc_ui.render_page(user["room"], user["nick"],
-                                                     i18n.get_lang(identifier), rec_url=rec,
-                                                     insecure=insecure))
+                                                     lang, rec_url=rec, insecure=insecure,
+                                                     profile=user["nick"] if identifier.startswith("p:") else ""))
 
 
 
@@ -3186,76 +3197,138 @@ async def _r_get_billboard_json(reader, writer, method, path, headers, ip, ident
 
 
 
-async def _r_profile(reader, writer, method, path, headers, ip, identifier, secure):
-    # Registered profiles (profiles.py).
+def _leave(writer, headers, identifier):
+    """Logged out, or a guest leaving: back to the welcome portal."""
+    tok = _cookie(headers, PROFILE_COOKIE)
+    if tok:
+        profiles.end_session(tok)
+        _profile_cookie(writer, None)
+    _portal_cookie(writer, False)
+    rrc.drop_user(identifier)
+
+
+async def _portal_json(reader, headers):
+    try:
+        length = int(headers.get("content-length", "0") or 0)
+    except ValueError:
+        length = 0
+    body = await _read_small_body(reader, min(length, 2048))
+    try:
+        d = json.loads(_text(body) or "{}")
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
+
+
+async def _r_portal(reader, writer, method, path, headers, ip, identifier, secure):
+    # The welcome portal's answers (1.0.0-beta.144; the E4 design). The
+    # browser sends a login value derived from the password, never the
+    # password; a profile's identity arrives locked and leaves locked.
     lang = i18n.get_lang(identifier)
     T = lambda k, **kw: i18n.t(k, lang, **kw)
-    fields = {}
-    if method == "POST":
-        length = int(headers.get("content-length", "0"))
-        body = await _read_small_body(reader, length)
-        for kv in _text(body).split("&"):
-            parts = kv.split("=", 1)
-            if len(parts) == 2:
-                fields[parts[0]] = billboard._url_decode(parts[1])
-    notice = ""
-    nick = (fields.get("nick") or "").strip()
+    route = path.split("?")[0]
     if method != "POST":
-        pass
-    elif path.startswith("/profile/register"):
-        if fields.get("pw") != fields.get("pw2"):
-            notice = T("profile_mismatch")
-        elif rrc.nick_taken(nick, identifier) and not profiles.is_registered(nick):
-            notice = T("profile_taken", nick=nick)
-        elif not guard.pw_budget():
-            notice = T("profile_wait", s=2)
-        else:
-            pw_new = fields.get("pw", "")
-            rec, why = profiles.register(nick, pw_new, digested=(await profiles.prepare(pw_new)
-                                                                 if profiles.valid_password(pw_new) else None))
-            if rec is None:
-                notice = T("profile_err_" + why, nick=nick, n=profiles.PW_MIN)
-            else:
-                moved = fserv.move_credits(identifier, "p:" + profiles.key(nick))
-                _log_in(writer, identifier, nick)
-                identifier = "p:" + profiles.key(nick)
-                notice = T("profile_created" if moved else "profile_created_empty", nick=rec["nick"])
-    elif path.startswith("/profile/login"):
-        ok, wait = await _profile_pw(nick, fields.get("pw", ""), ip)
+        await _send(writer, "405 Method Not Allowed", "", "text/plain")
+        return
+
+    async def answer(d, status="200 OK"):
+        await _send(writer, status, json.dumps(d), "application/json")
+
+    if route == "/portal/guest":
+        await _read_small_body(reader, int(headers.get("content-length", "0") or 0))
+        _portal_cookie(writer, True)
+        await writer.awrite("HTTP/1.1 303 See Other\r\nLocation: /rrc\r\nSet-Cookie: "
+                            + "\r\nSet-Cookie: ".join(writer._stump_set_cookie)
+                            + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        return
+    if route == "/portal/leave":
+        await _read_small_body(reader, int(headers.get("content-length", "0") or 0))
+        _leave(writer, headers, identifier)
+        await answer({"ok": True})
+        return
+    d = await _portal_json(reader, headers)
+    if not secure:
+        # Profiles are HTTPS only: the browser's crypto is off on plain HTTP.
+        await answer({"error": T("portal_secure_only")}, "403 Forbidden")
+        return
+    nick = str(d.get("nick") or "").strip()
+    login = str(d.get("login") or "")
+    if route == "/portal/register":
+        lk, pub = str(d.get("lk") or ""), str(d.get("pub") or "").lower()
+        if rrc.nick_taken(nick, identifier) and not profiles.is_registered(nick):
+            await answer({"error": T("profile_taken", nick=nick)})
+            return
+        if not guard.pw_budget():
+            await answer({"error": T("profile_wait", s=2)})
+            return
+        if not lk or not pub:
+            await answer({"error": T("profile_err_password", n=profiles.PW_MIN)})
+            return
+        rec, why = profiles.register(nick, login, locked=lk, pub=pub,
+                                     digested=(await profiles.prepare(login) if profiles.valid_password(login) else None))
+        if rec is None:
+            await answer({"error": T("profile_err_" + why, nick=nick, n=profiles.PW_MIN)})
+            return
+        fserv.move_credits(identifier, "p:" + profiles.key(nick))
+        _log_in(writer, identifier, rec["nick"])
+        rrc.set_key("p:" + profiles.key(nick), pub)
+        await answer({"ok": True, "nick": rec["nick"]})
+        return
+    if route == "/portal/login":
+        ok, wait = await _profile_pw(nick, login, ip)
         if wait:
-            notice = T("profile_wait", s=wait)
+            await answer({"error": T("profile_wait", s=wait)})
         elif not ok:
-            notice = T("profile_wrong")
+            await answer({"error": T("profile_wrong")})
         else:
-            _log_in(writer, identifier, nick)
-            identifier = "p:" + profiles.key(nick)
-            notice = T("profile_welcome", nick=profiles.get(nick)["nick"])
-    elif path.startswith("/profile/logout"):
-        profiles.end_session(_cookie(headers, PROFILE_COOKIE))
-        _profile_cookie(writer, None)
-        rrc.drop_user(identifier)
-        identifier = ip
-        notice = T("profile_bye")
-    elif path.startswith("/profile/password") and identifier.startswith("p:"):
-        pn = identifier[2:]
-        ok, wait = await _profile_pw(pn, fields.get("old", ""), ip)
+            rec = profiles.get(nick)
+            _log_in(writer, identifier, rec["nick"])
+            await answer({"ok": True, "nick": rec["nick"], "lk": rec.get("lk", ""), "pub": rec.get("pub", "")})
+        return
+    pn = identifier[2:] if identifier.startswith("p:") else None
+    if pn is None:
+        await answer({"error": T("profile_wrong")}, "403 Forbidden")
+        return
+    if route == "/portal/identity":
+        # A profile with no identity (after the admin's reset): its browser's new one.
+        rec = profiles.get(pn)
+        lk, pub = str(d.get("lk") or ""), str(d.get("pub") or "").lower()
+        ok = bool(rec) and not rec.get("lk") and profiles.set_identity(pn, lk, pub)
+        if ok:
+            rrc.set_key(identifier, pub)
+        await answer({"ok": ok})
+        return
+    if route == "/portal/password":
+        ok, wait = await _profile_pw(pn, str(d.get("old") or ""), ip)
         if wait:
-            notice = T("profile_wait", s=wait)
+            await answer({"error": T("profile_wait", s=wait)})
         elif not ok:
-            notice = T("profile_wrong")
-        elif fields.get("pw") != fields.get("pw2"):
-            notice = T("profile_mismatch")
-        elif not profiles.valid_password(fields.get("pw", "")):
-            notice = T("profile_err_password", n=profiles.PW_MIN)
+            await answer({"error": T("profile_wrong")})
         elif not guard.pw_budget():
-            notice = T("profile_wait", s=2)
-        elif not profiles.set_password(pn, fields.get("pw", ""),
-                                       digested=await profiles.prepare(fields.get("pw", ""))):
-            notice = T("profile_err_password", n=profiles.PW_MIN)
+            await answer({"error": T("profile_wait", s=2)})
+        elif not profiles.set_password(pn, login, digested=await profiles.prepare(login)
+                                       if profiles.valid_password(login) else None,
+                                       locked=str(d.get("lk") or "")) or not d.get("lk"):
+            await answer({"error": T("profile_err_password", n=profiles.PW_MIN)})
         else:
             # A new password ends every session, this one too: back in.
             _profile_cookie(writer, profiles.start_session(pn))
-            notice = T("profile_changed")
+            await answer({"ok": True, "text": T("profile_changed")})
+        return
+    await answer({"error": "?"}, "404 Not Found")
+
+
+async def _r_profile(reader, writer, method, path, headers, ip, identifier, secure):
+    # The profile page (profiles.py): see it, log out. Logging in, creating
+    # one and a new password are the portal's (_r_portal), as JSON.
+    lang = i18n.get_lang(identifier)
+    T = lambda k, **kw: i18n.t(k, lang, **kw)
+    notice = ""
+    if method == "POST" and path.startswith("/profile/logout"):
+        await _read_small_body(reader, int(headers.get("content-length", "0") or 0))
+        _leave(writer, headers, identifier)
+        identifier = ip
+        notice = T("profile_bye")
     await _send(writer, "200 OK", _page(_render_profile_page(lang, identifier, notice)))
 
 
@@ -3605,6 +3678,8 @@ async def _serve(reader, writer, secure=False):
             await _r_get_tool(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "GET" and path.startswith("/billboard.json"):
             await _r_get_billboard_json(reader, writer, method, path, headers, ip, identifier, secure)
+        elif path.startswith("/portal/"):
+            await _r_portal(reader, writer, method, path, headers, ip, identifier, secure)
         elif path == "/profile" or path.startswith("/profile?") or path.startswith("/profile/"):
             await _r_profile(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "GET" and path.startswith("/files.json"):

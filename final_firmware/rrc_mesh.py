@@ -1300,7 +1300,7 @@ def _lora_nick(h):
 
 def _one_name(h, web_cid):
     """The same person on LoRa (h) and Wi-Fi (web_cid): one name, the one
-    they chose -- a "guest-xxxx" (or "mesh-xxxx") gives way to it, in
+    they chose -- a "firefly-xxxx" (or "mesh-xxxx") gives way to it, in
     whichever direction. Both chosen: the Wi-Fi one (the newest /nick)."""
     web = rrc._users.get(web_cid)
     lora = _lora_nick(h)

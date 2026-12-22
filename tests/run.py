@@ -56,6 +56,7 @@ TESTS = [
     ("https_voice", "assert", []),
     ("https_own_ca", "assert", []),
     ("sealed_dm", "assert", []),
+    ("portal", "assert", []),
     ("librarian", "assert", []),
     ("mesh_room", "assert", []),
     ("names_parts", "assert", []),
@@ -130,6 +131,7 @@ _NORM = [
     (re.compile(r"\b1[6-9]\d{8}(\.\d+)?\b"), "<time>"),
     (re.compile(r"/tmp/[^\s'\"]*?(/_sd\w*)"), r"<tmp>\1"),
     (re.compile(r"guest-[0-9a-f]{4}"), "guest-xxxx"),
+    (re.compile(r"firefly-[0-9a-f]{4}"), "firefly-xxxx"),     # a guest since 1.0.0-beta.144
 ]
 
 
@@ -353,7 +355,7 @@ def main():
                          ("pc_conn", "conn_test.py"), ("pc_watchdog", "watchdog_test.py"),
                          ("pc_radio_only", "pc_radio_only_test.py"), ("pc_chain_radio", "pc_chain_radio_test.py"), ("pc_lora_client_chain", "pc_lora_client_chain_test.py"),
                          ("pc_three_stumps", "pc_three_stumps_test.py"), ("pc_pack_cards", "pack_cards_test.py"),
-                         ("pc_sealed_dm", "pc_sealed_dm_test.py"), ("pc_https", "pc_https_test.py")):
+                         ("pc_sealed_dm", "pc_sealed_dm_test.py"), ("pc_https", "pc_https_test.py"), ("pc_portal", "pc_portal_test.py")):
         if only and name not in only:
             continue
         missing = [m for m in ("cryptography", "serial") if importlib.util.find_spec(m) is None]

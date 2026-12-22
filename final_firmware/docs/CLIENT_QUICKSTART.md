@@ -751,7 +751,7 @@ done:
   people, and the reason in `topic`;
 - `/rrc/send` refuses anything but `/auth`, `/nick`, `/help`, `/whoami`
   with `"error": "hello_required"`; voice notes are refused too;
-- you aren't listed anywhere (no stray `guest-xxxx` in anyone's list).
+- you aren't listed anywhere (no stray `firefly-xxxx` in anyone's list).
 
 Once it's done, `/rrc/poll` and `/rrc/send` answer `"hello": "done"`.
 From then on you're **one person**: the Stump links your Wi-Fi session to
@@ -759,7 +759,7 @@ your LoRa identity, you're listed once under the name you chose, DMs to
 that name reach you over Wi-Fi while you poll (over LoRa once you stop),
 and the other Stumps of the chain don't list you again as `name@thatstump`
 (their lists carry an identity: `[NAMES] RodCell~3f2a91bc ...`). A name you
-chose always beats a `guest-` or `mesh-` one, in both directions; change
+chose always beats a `firefly-` (or older `guest-`) or `mesh-` one, in both directions; change
 it in your app and your next announce renames you everywhere, with
 `"renamed": {"old": "new"}` in the poll so a client folds its threads.
 
@@ -834,12 +834,12 @@ is the highest message `id` you already have.
 ```json
 {
  "room": "main",
- "nick": "guest-a1b2",
+ "nick": "firefly-a1b2",
  "topic": "",
  "rooms": ["main", "lora-mesh"],
  "messages": [ {"id": 42, "ts": 1789700000.1, "nick": "alice", "body": "hey", "kind": "msg"} ],
  "dms": [ {"id": 43, "ts": 1789700001.2, "nick": "bob", "body": "psst", "kind": "dm"} ],
- "users": ["alice", "bob", "guest-a1b2"],
+ "users": ["alice", "bob", "firefly-a1b2"],
  "stumps": [],
  "node": {"name": "LaBuche", "lxmf": "53d91d2f…48e4"}
 }

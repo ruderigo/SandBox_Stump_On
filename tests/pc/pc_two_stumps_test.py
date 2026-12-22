@@ -41,11 +41,31 @@ fw = P.STUMP_APP_DIR
 nodes = {}
 
 
+# A registered profile, as the welcome portal makes one (1.0.0-beta.144):
+# registering is HTTPS only, and two Stumps can't both have 443 here, so
+# the first Stump starts with it on its card (a login value's hash, the
+# identity locked, its public key) and the chain carries it.
+import binascii, hashlib
+LOGIN = hashlib.pbkdf2_hmac("sha256", b"walking1", b"stump-login:wanderer", 50000).hex()
+SALT = "0011223344556677"
+_h = binascii.unhexlify(SALT) + LOGIN.encode()
+for _ in range(2000):
+    _h = hashlib.sha256(_h + LOGIN.encode()).digest()
+LK, PUB = "QUJD" * 30 + "RA==", "ab" * 64
+WANDERER = {"me": "f1f1", "seq": 1, "s": {}, "p": {"wanderer": {
+    "nick": "Wanderer", "id": "a1b2c3d4", "v": 2, "salt": SALT, "hash": _h.hex(), "pv": 1, "by": "f1f1",
+    "lk": LK, "pub": PUB, "c": {}, "del": 0, "_s": 1}}}
+
+
 def start(who, parent=None):
     ip, port, name = who
     folder = os.path.join(work, name)
     os.makedirs(folder)
     P._pc_copy_firmware(fw, folder)
+    if who == FIRST:
+        os.makedirs(os.path.join(folder, "sd"), exist_ok=True)
+        with open(os.path.join(folder, "sd", "profiles.json"), "w") as f:
+            json.dump(WANDERER, f)
     cfg = open(os.path.join(ROOT, "tests", "config.py"), encoding="utf-8").read()
     cfg += P._pc_config_block({"pc_hotspot_name": name, "pc_heltec": "none",
                                "chain": {"enabled": True, "parent_ip": parent} if parent else {"enabled": True}})
@@ -160,18 +180,23 @@ if up:
     a = browser()
     bget(a, FIRST, "/rrc")
     check("a browser gets a visitor ID", any(c.name == "stump_v" for c in a.jar))
-    page = bget(a, FIRST, "/profile/register",
-                urllib.parse.urlencode({"nick": "Wanderer", "pw": "walking1", "pw2": "walking1"}).encode())
-    check("a profile made on the first Stump: logged in", "Wanderer" in page and any(c.name == "stump_p" for c in a.jar), page[-600:])
     reserved = wait(lambda: "Wanderer" in json.dumps(json.loads(get(SECOND, "/rrc/send", b"/nick Wanderer")).get("replies")), 120)
-    check("... the chain shares it: its nick is reserved on the second Stump", reserved,
+    check("a profile on the first Stump: the chain shares it, its nick reserved on the second", reserved,
           get(SECOND, "/rrc/send", b"/nick Wanderer"))
-    b = browser()
-    bget(b, SECOND, "/rrc")
-    page = bget(b, SECOND, "/profile/login", urllib.parse.urlencode({"nick": "wanderer", "pw": "walking1"}).encode())
-    check("... and its password logs in there", any(c.name == "stump_p" for c in b.jar) and "Wanderer" in page, page[-600:])
-    poll = json.loads(bget(b, SECOND, "/rrc/poll?room=main&since=0"))
-    check("... as that nick in the chat", poll.get("nick") == "Wanderer" and poll.get("registered") is True, poll.get("nick"))
+    try:
+        got = json.load(open(os.path.join(work, SECOND[2], "sd", "profiles.json")))["p"].get("wanderer", {})
+    except (OSError, ValueError):
+        got = {}
+    check("... whole: its login value's hash, its identity still locked, its public key",
+          got.get("hash") == _h.hex() and got.get("lk") == LK and got.get("pub") == PUB and got.get("v") == 2, got)
+    try:
+        req = urllib.request.Request("http://%s:%d/portal/login" % SECOND[:2], method="POST",
+                                     data=json.dumps({"nick": "wanderer", "login": LOGIN}).encode(),
+                                     headers={"Content-Type": "application/json"})
+        st = urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=10).status
+    except urllib.error.HTTPError as e:
+        st = e.code
+    check("... and on plain HTTP it can't log in (profiles are HTTPS only)", st == 403, st)
     get(FIRST, "/rrc/send", b"/nick appuser")
     check("a client without cookies (the FireFly app) stays known by its address",
           json.loads(get(FIRST, "/rrc/poll?room=main&since=0"))["nick"] == "appuser")

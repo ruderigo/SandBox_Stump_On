@@ -8,6 +8,7 @@
 # over LoRa again. And a LoRa contact announcing a new name is renamed.
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
+# (/rrc with stump_in: past the welcome portal as a guest, 1.0.0-beta.144)
 import steady
 import config
 config.AUTH_ADMIN_PASSWORD = 'pw'
@@ -91,6 +92,6 @@ rrc_mesh.on_announce(Router(), __import__('ubinascii').unhexlify(B), b'Robert', 
 check("... it announces a new name: renamed, the old one gone",
       'Robert' in rrc.reachable_nicks() and 'Bob' not in rrc.reachable_nicks() and rrc.renames().get('Bob') == 'Robert',
       (rrc.reachable_nicks(), rrc.renames()))
-s, ct, b = req('/rrc')
+s, ct, b = req('/rrc', headers=('Cookie: stump_in=1',))
 check("the web chat folds a renamed person's thread (the page knows how)", 'followRenames(d.renamed)' in b, s)
 print('FAILURES:', FAIL)

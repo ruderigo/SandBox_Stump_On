@@ -797,18 +797,32 @@ def _render_admin_profiles_section(lang, pw):
         n = r["nick"]
         rows.append("<details class='inner'><summary>" + esc(n) + " <span class='pk'>"
                     + T("profile_balance", n=profiles.balance(n)) + "</span></summary>"
-                    "<form method='POST' action='/admin/profiles' class='post-form setup' autocomplete='off'>"
+                    "<form method='POST' action='/admin/profiles' class='post-form setup pfreset' autocomplete='off'>"
                     "<input type='hidden' name='admin_pass' value='" + esc(pw) + "'>"
                     "<input type='hidden' name='nick' value='" + esc(n) + "'>"
+                    "<input type='hidden' name='login' value=''><input type='hidden' name='action' value=''>"
                     "<label>" + T("admin_profiles_newpw", n=profiles.PW_MIN) + "<br><input type='text' name='pw' minlength='"
-                    + str(profiles.PW_MIN) + "' autocomplete='off'></label>"
+                    + str(profiles.PW_MIN) + "' maxlength='" + str(profiles.PW_MAX) + "' autocomplete='off'></label>"
                     "<button type='submit' name='action' value='reset'>" + T("admin_profiles_reset") + "</button> "
                     "<button type='submit' name='action' value='delete' onclick=\"return confirm("
                     + esc(json.dumps(T("admin_profiles_delete_confirm", nick=n))) + ")\">"
                     + T("admin_profiles_delete") + "</button></form></details>")
     return ("<h2 class='sub'>" + T("admin_profiles_header") + "</h2>"
             "<p class='sub'>" + T("admin_profiles_intro") + "</p>"
-            + ("".join(rows) if rows else "<p class='sub'>" + T("admin_profiles_none") + "</p>"))
+            + ("".join(rows) + "<script src='/e2e.js'></script><script>" + _PFRESET_JS.replace("PW_MIN", str(profiles.PW_MIN))
+               + "</script>" if rows else "<p class='sub'>" + T("admin_profiles_none") + "</p>"))
+
+
+# A new password for a profile (1.0.0-beta.144): turned into its login value
+# here, in the admin's browser, as the portal does -- the password never
+# reaches the Stump. Works on plain HTTP too (e2e.js's own SHA-256). The
+# profile's identity is dropped: the next login makes a new one.
+_PFRESET_JS = """document.querySelectorAll('form.pfreset').forEach(function(f){
+f.addEventListener('submit',function(e){
+var b=e.submitter;if(!b||b.value!=='reset')return;
+e.preventDefault();var pw=f.elements.pw.value;if(pw.length<PW_MIN||!window.E2E)return;
+b.disabled=true;E2E.loginValue(f.elements.nick.value,pw).then(function(v){
+f.elements.login.value=v;f.elements.pw.value='';f.querySelector('input[name=action]').value='reset';f.submit();});});});"""
 
 
 def _render_admin_restart_form(lang, pw):
@@ -1236,8 +1250,8 @@ async def _r_post_admin_profiles(reader, writer, method, path, headers, ip, iden
         n = fields.get("nick", "")
         if fields.get("action") == "delete":
             msg = i18n.t("admin_profiles_deleted" if profiles.delete(n) else "admin_profiles_missing", lang, nick=n)
-        elif profiles.valid_password(fields.get("pw", "")) and profiles.set_password(
-                n, fields.get("pw", ""), digested=await profiles.prepare(fields.get("pw", ""))):
+        elif profiles.valid_password(fields.get("login", "")) and profiles.set_password(
+                n, fields.get("login", ""), digested=await profiles.prepare(fields.get("login", ""))):
             msg = i18n.t("admin_profiles_was_reset", lang, nick=n)
         else:
             msg = i18n.t("profile_err_password", lang, n=profiles.PW_MIN)

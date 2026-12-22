@@ -3,6 +3,7 @@
 # (the plugins list markup is checked in plugin_web).
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
+# (/rrc with stump_in: past the welcome portal as a guest, 1.0.0-beta.144)
 import layout
 FAIL = []
 
@@ -70,7 +71,7 @@ check("nav saved", nav_hrefs(req('/tools')[2]) == ['/about', '/', '/rrc', '/bill
 home = req('/')[2]
 check("tiles saved; the rest follow", home.find("href='/files'") < home.find("href='/rrc'") < home.find("href='/billboard'"),
       home[home.find("tiles home"):][:300])
-check("chat page follows the order", (lambda b: b.find("href='/about'") < b.find("href='/'"))(req('/rrc')[2]))
+check("chat page follows the order", (lambda b: b.find("href='/about'") < b.find("href='/'"))(req('/rrc', headers=('Cookie: stump_in=1',))[2]))
 layout._load()
 check("order survives a restart", layout.nav()[0] == 'about')
 req('/admin/layout', b'admin_pass=pw&reset=1')
@@ -81,7 +82,7 @@ req('/admin/layout', b'admin_pass=pw&nav=home,chat,board,files,tools,about&tiles
     b'&nav_hidden=tools,bogus&tiles_hidden=about,files')
 check("hidden nav button gone from every page", '/tools' not in nav_hrefs(req('/about')[2])
       and '/tools' not in nav_hrefs(req('/files')[2]), nav_hrefs(req('/about')[2]))
-check("hidden from the chat page's nav too", "href='/tools'" not in req('/rrc')[2])
+check("hidden from the chat page's nav too", "href='/tools'" not in req('/rrc', headers=('Cookie: stump_in=1',))[2])
 home = req('/')[2]
 t = home[home.find("tiles home"):]
 check("hidden tiles gone from home", "href='/about'" not in t and "href='/files'" not in t and "href='/rrc'" in t, t[:400])

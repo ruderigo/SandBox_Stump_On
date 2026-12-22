@@ -7,7 +7,13 @@
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
 import profiles, guard, time, config
+import hashlib, binascii
 FAIL = []
+
+
+def L(pw):
+    """A login value, as the browser derives one from a password (1.0.0-beta.144)."""
+    return binascii.hexlify(hashlib.sha256(pw.encode()).digest()).decode()
 
 
 def check(n, c, i=''):
@@ -17,13 +23,13 @@ def check(n, c, i=''):
 
 
 profiles.reset(ROOT + "/profiles_pwc.json")
-profiles.register("Rod", "secret11")
-profiles.register("Ana", "secret22")
+profiles.register("Rod", L("secret11"))
+profiles.register("Ana", L("secret22"))
 
 # 1. The same answers, without blocking.
 check("check_async: right and wrong, as check()",
-      asyncio.run(profiles.check_async("rod", "secret11")) and not asyncio.run(profiles.check_async("rod", "nope1234"))
-      and not asyncio.run(profiles.check_async("nobody", "secret11")))
+      asyncio.run(profiles.check_async("rod", L("secret11"))) and not asyncio.run(profiles.check_async("rod", L("nope1234")))
+      and not asyncio.run(profiles.check_async("nobody", L("secret11"))))
 turns = [0]
 
 
@@ -35,7 +41,7 @@ async def ticker():
 
 async def during():
     t = asyncio.create_task(ticker())
-    ok = await profiles.check_async("rod", "secret11")
+    ok = await profiles.check_async("rod", L("secret11"))
     t.cancel()
     return ok
 
@@ -47,7 +53,7 @@ check("while it hashes, everyone else gets turns (it used to hold the Stump the 
 # 2. All checks together, budgeted.
 guard.reset()
 guard.PW_BUDGET = 3
-got = [asyncio.run(barkeep._profile_pw("rod", "secret11", "10.0.1.%d" % i)) for i in range(5)]
+got = [asyncio.run(barkeep._profile_pw("rod", L("secret11"), "10.0.1.%d" % i)) for i in range(5)]
 check("all checks together: past the budget, 'wait' -- and no hashing done for it",
       [g[0] for g in got[:3]] == [True] * 3 and got[3] == (False, 2) and got[4] == (False, 2), got)
 guard.PW_BUDGET = 1000
@@ -55,16 +61,16 @@ guard.PW_BUDGET = 1000
 # 3. Wrong guesses lock the address and the account.
 guard.reset()
 for i in range(5):
-    asyncio.run(barkeep._profile_pw("rod", "wrong%03d" % i, "10.0.2.%d" % i))      # five devices, one try each
-ok, wait = asyncio.run(barkeep._profile_pw("rod", "secret11", "10.0.2.99"))
+    asyncio.run(barkeep._profile_pw("rod", L("wrong%03d" % i), "10.0.2.%d" % i))      # five devices, one try each
+ok, wait = asyncio.run(barkeep._profile_pw("rod", L("secret11"), "10.0.2.99"))
 check("five wrong passwords for rod from five devices: rod is locked, even from a new one",
       not ok and wait > 0, (ok, wait))
-ok, wait = asyncio.run(barkeep._profile_pw("ana", "secret22", "10.0.2.99"))
+ok, wait = asyncio.run(barkeep._profile_pw("ana", L("secret22"), "10.0.2.99"))
 check("... another account isn't", ok and wait == 0, (ok, wait))
 guard.reset()
 for i in range(5):
-    asyncio.run(barkeep._profile_pw("ana" if i % 2 else "rod", "bad%05d" % i, "10.0.3.1"))
-ok, wait = asyncio.run(barkeep._profile_pw("ana", "secret22", "10.0.3.1"))
+    asyncio.run(barkeep._profile_pw("ana" if i % 2 else "rod", L("bad%05d" % i), "10.0.3.1"))
+ok, wait = asyncio.run(barkeep._profile_pw("ana", L("secret22"), "10.0.3.1"))
 check("one device guessing at several accounts: that device is locked", not ok and wait > 0, (ok, wait))
 
 # 4. /admin's door: loosely, across addresses; never the computer itself.
@@ -78,19 +84,29 @@ guard.reset()
 check("... and a handful of wrong ones from anywhere don't lock it",
       [barkeep._check_admin_pw("nope", "10.0.5.%d" % i) for i in range(4)] and barkeep._check_admin_pw("pw", "10.0.5.99"))
 
-# 5. Through the web, end to end.
+# 5. Through the web, end to end: the welcome portal (1.0.0-beta.144) takes
+# a login value and the identity locked, as JSON, on HTTPS only.
 guard.reset()
+import json as _json
 
 
-def form(path, **f):
-    body = "&".join("%s=%s" % kv for kv in f.items()).encode()
-    s, ct, b = req(path, body=body, headers=("Content-Type: application/x-www-form-urlencoded",))
-    return s, b
+def portal(path, secure=True, **f):
+    s, ct, b = req(path, body=_json.dumps(f).encode(), headers=("Content-Type: application/json",), secure=secure)
+    try:
+        return s, _json.loads(b)
+    except ValueError:
+        return s, {"raw": b[-300:]}
 
 
-s, b = form("/profile/register", nick="Kim", pw="kimpass1", pw2="kimpass1")
-check("register on the web: the profile exists, its password works", profiles.is_registered("kim")
-      and profiles.check("kim", "kimpass1") and not profiles.check("kim", "other123"), b[-300:])
-s, b = form("/profile/login", nick="Kim", pw="kimpass1")
-check("log in on the web", s.startswith("200") and "Kim" in b, b[-300:])
+LK, PUB = "QUJD" * 30 + "RA==", "cd" * 64
+s, d = portal("/portal/register", nick="Kim", login=L("kimpass1"), lk=LK, pub=PUB)
+check("register at the portal: the profile exists, its login value works, its identity kept locked",
+      d.get("ok") and profiles.check("kim", L("kimpass1")) and not profiles.check("kim", L("other123"))
+      and profiles.get("kim")["lk"] == LK and "stump_p=" in LAST_HEAD[0], (s, d))
+s, d = portal("/portal/login", nick="Kim", login=L("kimpass1"))
+check("log in at the portal: the locked identity handed back", d.get("ok") and d.get("lk") == LK and d.get("pub") == PUB, d)
+s, d = portal("/portal/login", nick="Kim", login=L("nope1111"))
+check("... a wrong one: refused, nothing handed back", not d.get("ok") and "lk" not in d, d)
+s, d = portal("/portal/login", secure=False, nick="Kim", login=L("kimpass1"))
+check("... on plain HTTP: refused (profiles are HTTPS only)", s.startswith("403") and not d.get("ok"), (s, d))
 print('FAILURES:', FAIL)
