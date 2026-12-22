@@ -5,7 +5,8 @@ A computer Stump with a certificate from your CA (the Provisioner's
 trusts only that CA gets the chat over it, twice on one kept connection,
 and /ca gives the CA. Before beta.141 it said "certificate or key rejected"
 (Python's ssl took the certificate's text for a file name). Needs port 443:
-root, or ip_unprivileged_port_start (the CI sets it); skipped otherwise."""
+root, or ip_unprivileged_port_start (the CI sets it). On the CI a missing
+piece fails; elsewhere it skips."""
 import builtins, contextlib, http.client, io, os, socket, ssl, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -15,6 +16,20 @@ builtins.input = lambda *a: ""
 import provisioner as P
 
 FAIL = []
+# On GitHub (CI) nothing is skipped: what this test needs is set up there,
+# so a missing piece fails, naming it (Rodrigo, 22 Dec). On someone's own
+# computer, where 443 often can't be opened, it skips.
+IN_CI = bool(os.environ.get("GITHUB_ACTIONS") or os.environ.get("CI"))
+
+
+def cannot_run(why):
+    if IN_CI:
+        print("FAIL can't run on the CI: %s" % why)
+        print("FAILURES ['%s']" % why.splitlines()[0].replace("'", ""))
+        sys.exit(1)
+    print("SKIP (%s)" % why)
+    print("FAILURES []")
+    sys.exit(0)
 
 
 def check(name, cond, info=""):
@@ -24,20 +39,25 @@ def check(name, cond, info=""):
 
 
 try:
+    # As the Stump opens it: every address (its asyncio server reuses the
+    # address too). Checking 127.0.0.1 alone missed a 443 already held at
+    # another address on a CI runner (22 Dec): then say who holds it.
     t = socket.socket()
     t.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    t.bind(("127.0.0.1", 443))
+    t.bind(("0.0.0.0", 443))
+    t.listen(1)
     t.close()
 except OSError as e:
-    print("SKIP (port 443 not open to this user: %s)" % e)
-    print("FAILURES []")
-    sys.exit(0)
+    who = ""
+    try:
+        who = subprocess.run(["ss", "-ltnp", "sport = :443"], capture_output=True, text=True, timeout=10).stdout.strip()
+    except Exception:
+        pass
+    cannot_run("port 443 can't be opened here: %s%s" % (e, ("\n" + who) if who else ""))
 try:
     import cryptography  # noqa: F401
 except ImportError:
-    print("SKIP (no cryptography for the CA)")
-    print("FAILURES []")
-    sys.exit(0)
+    cannot_run("no cryptography for the CA")
 
 work = tempfile.mkdtemp(prefix="stump-https-")
 folder = os.path.join(work, "Stump")
