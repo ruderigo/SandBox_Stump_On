@@ -857,6 +857,9 @@ def _render_admin_starts(lang):
     if not log:
         return out + "<p class='sub'>" + T("admin_starts_none") + "</p>"
     rows = ""
+    now = keepalive._now()
+    from urns.transport import Transport
+    board = Transport.clock_settable()
     for rec in reversed(log):
         line = _why(rec, lang)
         if rec.get("up"):
@@ -865,8 +868,22 @@ def _render_admin_starts(lang):
             line += " \u00b7 " + T("admin_starts_rescue")
         if rec.get("counted"):
             line += " \u00b7 <b>" + T("admin_starts_counted") + "</b>"
+        ago = _started_ago(rec, now)
+        if ago is not None:
+            line += " \u00b7 " + T("admin_starts_ago_least" if board else "admin_starts_ago", t=_ago(ago, lang))
         rows += "<li>" + line + "</li>"
     return out + "<ol class='sub'>" + rows + "</ol>"
+
+
+def _started_ago(rec, now):
+    """Seconds since that run started, by this Stump's clock (1.0.0-beta.144),
+    or None: not recorded (before beta.144), or the clock was set back since.
+    A board's clock carries on from its last save after a power cut, so the
+    time it was off isn't counted: on a board, "at least"."""
+    at = rec.get("at")
+    if not isinstance(at, (int, float)) or now < at:
+        return None
+    return max(1, int(now - at))
 
 
 def _render_admin_health(lang, pw):

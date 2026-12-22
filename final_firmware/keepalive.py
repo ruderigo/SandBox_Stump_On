@@ -150,7 +150,7 @@ def begin():
     log = list(d.get("log") or [])
     if d.get("running") or d.get("at") is not None:
         log.append({"why": why, "up": d.get("up"), "mode": d.get("mode") or "normal",
-                    "crash": d.get("crash"), "counted": counted})
+                    "crash": d.get("crash"), "counted": counted, "at": d.get("at")})
     log = log[-LOG_N:]
     _st["log"] = log
     if short >= 2 * RESCUE_AFTER:

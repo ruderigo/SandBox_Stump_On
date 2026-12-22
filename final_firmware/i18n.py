@@ -699,6 +699,8 @@ STRINGS = {
     "admin_starts_up": {"fr": "En marche depuis {t}", "en": "Up {t}", "es": "En marcha desde hace {t}"},
     "admin_starts_none": {"fr": "Aucun démarrage précédent noté pour l'instant.", "en": "No earlier start recorded yet.", "es": "Aún no hay arranques anteriores anotados."},
     "admin_starts_was_up": {"fr": "elle tournait depuis au moins {t}", "en": "it had been up at least {t}", "es": "llevaba en marcha al menos {t}"},
+    "admin_starts_ago": {"fr": "démarrée il y a {t}", "en": "started {t} ago", "es": "iniciada hace {t}"},
+    "admin_starts_ago_least": {"fr": "démarrée il y a au moins {t}", "en": "started at least {t} ago", "es": "iniciada hace al menos {t}"},
     "admin_starts_rescue": {"fr": "démarrage de secours", "en": "a rescue start", "es": "arranque de rescate"},
     "admin_starts_counted": {"fr": "compté comme un démarrage raté", "en": "counted as a failed start", "es": "contado como un arranque fallido"},
     "admin_why_first": {"fr": "premier démarrage", "en": "first start", "es": "primer arranque"},
