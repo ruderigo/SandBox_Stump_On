@@ -84,4 +84,17 @@ d.online = False
 check("a door that is down isn't offered", "door" not in discovery.card("192.168.0.9"))
 del Transport.interfaces[:]
 Transport.interfaces.extend(saved)
+
+# A board has no stump_host: addresses.json is a computer's, and a board
+# writes nothing and says nothing (it printed "couldn't write addresses.json:
+# no module named 'stump_host'" at every start, beta.140-142).
+import builtins
+said = []
+_print = builtins.print
+builtins.print = lambda *a, **k: said.append(a)
+try:
+    discovery._write_addresses()
+finally:
+    builtins.print = _print
+check("a board: no addresses.json, and nothing said about it", said == [], said)
 print('FAILURES:', FAIL)

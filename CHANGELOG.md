@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.143
+**A board no longer says "couldn't write addresses.json" at every start** (`discovery._write_addresses`). Since beta.140 a Stump writes its addresses to `addresses.json` for Arborist, on a computer only; on a board the check for a computer (`import stump_host`) failed, and the failure was printed: `[discovery] couldn't write addresses.json: no module named 'stump_host'`. A board now returns before it, saying nothing; a computer's real write failures are still printed.
+
+Tests: `tests/mp/door.py`: on a board, nothing written and nothing said (fails on beta.142).
+
 ## 1.0.0-beta.142
 **A board allows 20 connections at once** (`conn.py`; Rodrigo, 22 Dec, from the measurements). Since beta.138 a board has 32 sockets, but the web server still allowed 10 at once, 6 per address, 8 kept and 2 kept per address: two browsers of 6 each went past 10, and a chat tab and a second tab on one phone pushed each other's kept connections out. Measured with `bench/tls_hold_client.py` on the running Stump, HTTPS on 443, 4 minutes: a WROVER (qwerty) and an S3 (LaBuche) each held 20 of 20; at 30 the WROVER held 23 (trouble from about 24), the S3 25 (from about 28). A board's limits are now:
 
