@@ -257,8 +257,11 @@ def _write_addresses():
     picks. {"name", "ips", "http"}; rewritten whenever they change."""
     try:
         import stump_host
-        if not getattr(stump_host, "IS_PC", False):
-            return
+    except ImportError:
+        return                   # a board: no stump_host, nothing to write
+    if not getattr(stump_host, "IS_PC", False):
+        return
+    try:
         import json, os
         path = os.path.join(stump_host.ROOT or ".", ADDRESSES_FILE)
         tmp = path + ".tmp"
