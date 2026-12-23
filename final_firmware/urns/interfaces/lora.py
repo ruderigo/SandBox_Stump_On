@@ -40,6 +40,7 @@ class LoRaInterface(Interface):
     def __init__(self, config):
         name = config.get("name", "LoRa SX1262")
         super().__init__(name)
+        self.ingress_control = config.get("ingress_control", True)   # a radio (1.0.0-beta.146)
         self.bulk_ok = False      # a radio: big transfers stay off it
 
         # Max on-air RNS packet: RNode protocol splits >254B into 2 frames

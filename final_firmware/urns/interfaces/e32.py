@@ -68,6 +68,7 @@ class E32Interface(SerialInterface):
 
         # Override bitrate with air rate (UART baud is irrelevant for throughput)
         self.bitrate = config["_e32_bitrate"]
+        self.ingress_control = config.get("ingress_control", True)   # a radio (1.0.0-beta.146)
 
         log("E32 configured: ch=" + str(self._channel)
             + " air=" + str(_AIR_RATES.get(self._air_rate, "?")) + "bps"

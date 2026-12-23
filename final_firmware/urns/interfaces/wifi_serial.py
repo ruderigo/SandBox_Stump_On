@@ -192,6 +192,9 @@ class WiFiSerialInterface(Interface):
         self.cr = config.get("codingrate", 5)
         self.lt_alock = config.get("airtime_limit_long", None)
         self.st_alock = config.get("airtime_limit_short", None)
+        self._bitrate_cfg = config.get("bitrate")
+        self._update_bitrate()
+        self.ingress_control = config.get("ingress_control", True)   # a radio (1.0.0-beta.146)
 
         if self.target_host is None:
             raise ValueError("target_host is required for " + self.name)
@@ -310,9 +313,26 @@ class WiFiSerialInterface(Interface):
         _sendall(self._socket, frame)
         self._socket.settimeout(0)
 
+    def _update_bitrate(self):
+        """The on-air bitrate from SF/BW/CR (reference RNodeInterface's
+        updateBitrate: SF * BW/2^SF * 4/CR; SF8/125k/CR5 -> 3125 bps), for
+        Transport's announce airtime cap (ANNOUNCE_CAP). Until 1.0.0-beta.145
+        the Heltec's interfaces never set one: it stayed 0, and 0 turns the
+        cap off -- the 2 % was never applied on our radios (Gemini's review,
+        23 Dec). A "bitrate" config key overrides; 0 there turns it off."""
+        if self._bitrate_cfg is not None:
+            self.bitrate = self._bitrate_cfg or 0
+            return
+        try:
+            sf, bw, cr = int(self.sf), float(self.bandwidth), int(self.cr)
+            self.bitrate = sf * (bw / (2 ** sf)) * (4.0 / cr) if sf > 0 and bw > 0 and cr > 0 else 0
+        except Exception:
+            self.bitrate = 0
+
     def _init_radio(self):
         """Send the same six configuration commands reference RNS sends
         on every connect (initRadio()), confirmed from real source."""
+        self._update_bitrate()            # the settings may have changed (radio.py)
         try:
             freq = self.frequency
             self._send_command(CMD_FREQUENCY, bytes([

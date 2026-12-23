@@ -160,6 +160,20 @@ else:
     MAX_PACKET_CACHE      = 32
     MAX_PACKET_HASHLIST   = 512
 
+# Ingress announce control (reference RNS Interface, IC_*; 1.0.0-beta.145,
+# Gemini's review, Rodrigo 23 Dec): when announces burst on an interface,
+# those for destinations not known yet are held and let in one at a time
+# once the burst is over -- one radio announcing a stream of made-up
+# identities can't push the real paths out. Same values as reference.
+IC_NEW_TIME                = const(2 * 60 * 60)  # an interface this young...
+IC_BURST_FREQ_NEW          = 3.5                 # ...bursts above this (announces/s)
+IC_BURST_FREQ              = 12                  # an older one above this
+IC_BURST_HOLD              = const(60)           # a burst lasts at least this (s)
+IC_BURST_PENALTY           = const(5 * 60)       # nothing let in for this long after it
+IC_HELD_RELEASE_INTERVAL   = const(30)           # then one held announce per this
+IA_FREQ_SAMPLES            = const(6)            # announces the frequency is measured on
+MAX_HELD_ANNOUNCES         = 256 if _BIG_RAM else 32   # reference: 256
+
 # Inbound announce ingress (validation deferred to job_loop — see transport)
 MAX_ANNOUNCE_INGRESS       = const(32)   # queued announces awaiting validation
 # Budget per job_loop tick. Sized for UI smoothness, not throughput: a stall
