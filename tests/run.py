@@ -57,6 +57,7 @@ TESTS = [
     ("https_own_ca", "assert", []),
     ("sealed_dm", "assert", []),
     ("portal", "assert", []),
+    ("announce_flood", "assert", []),
     ("librarian", "assert", []),
     ("mesh_room", "assert", []),
     ("names_parts", "assert", []),

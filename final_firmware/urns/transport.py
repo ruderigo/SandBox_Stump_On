@@ -456,10 +456,18 @@ class Transport:
             return True
         now = time.time()
         allowed_at = getattr(interface, "_announce_allowed_at", 0)
+        if allowed_at - now > 3600:
+            # The clock was set back since (/admin corrects it): one announce's
+            # wait is minutes at most (SF12), never an hour -- don't stop
+            # relaying until the clock catches up (1.0.0-beta.145).
+            allowed_at = interface._announce_allowed_at = 0
         if now < allowed_at:
             return False
         tx_time = (pkt_len * 8) / bitrate
-        interface._announce_allowed_at = now + (tx_time / const.ANNOUNCE_CAP)
+        # Whole seconds (1.0.0-beta.145): a board's floats are single
+        # precision, and now + 25.6 s at today's date rounded to a multiple
+        # of 64 or 128 s -- the cap's wait came out 0 or doubled.
+        interface._announce_allowed_at = int(now) + int(tx_time / const.ANNOUNCE_CAP) + 1
         return True
 
     @staticmethod
@@ -1366,6 +1374,12 @@ class Transport:
             if r.sent_at is not None:
                 r.sent_at = _sh(r.sent_at)
         for i in Transport.interfaces:
+            if getattr(i, "_announce_allowed_at", 0):     # the airtime cap's next slot (1.0.0-beta.145)
+                i._announce_allowed_at = _sh(i._announce_allowed_at)
+            if hasattr(i, "ia_freq"):                     # ingress control's clock (1.0.0-beta.145)
+                i.created = _sh(i.created)
+                i.ic_burst_activated = _sh(i.ic_burst_activated)
+                i.ic_held_release = _sh(i.ic_held_release)
             hw = getattr(i, "hw", None)   # a radio's "since" and "last_rx" (/hw.json, 1.0.0-beta.93)
             if isinstance(hw, dict):
                 for k in ("since", "last_rx"):
@@ -1745,6 +1759,13 @@ class Transport:
         now = time.time()
         times = Transport._announce_rate.get(dest_hash)
         if times is None:
+            # Bounded (1.0.0-beta.145, Gemini's review): one radio announcing
+            # a stream of made-up identities grew this without limit for a
+            # minute each. Full: the source heard from longest ago goes.
+            if len(Transport._announce_rate) >= 2 * const.MAX_PATH_TABLE:
+                stale = min(Transport._announce_rate,
+                            key=lambda k: Transport._announce_rate[k][-1] if Transport._announce_rate[k] else 0)
+                Transport._announce_rate.pop(stale, None)
             times = []
             Transport._announce_rate[dest_hash] = times
         cutoff = now - const.ANNOUNCE_RATE_WINDOW
@@ -1916,6 +1937,22 @@ class Transport:
                 break
 
     @staticmethod
+    def _service_held_announces():
+        """job_loop tick: each interface lets in one held announce when its
+        burst is over (reference process_held_announces)."""
+        for i in Transport.interfaces:
+            rel = getattr(i, "release_held_announce", None)
+            if rel is None or not getattr(i, "held_announces", None):
+                continue
+            try:
+                p = rel()
+                if p is not None:
+                    p._ic_released = True
+                    Transport._handle_announce(p)
+            except Exception as e:
+                log("Held announce error: " + str(e), LOG_ERROR)
+
+    @staticmethod
     def _handle_announce(packet):
         from .identity import Identity
         valid = Identity.validate_announce(packet)
@@ -1953,6 +1990,21 @@ class Transport:
             d.hash == dest and d.direction == _Dest.IN
             for d in Transport.destinations
         )
+
+        # Ingress announce control (reference RNS; 1.0.0-beta.145): a valid
+        # announce counts toward its interface's announce rate; in a burst,
+        # one for a destination not known yet is held and let in later
+        # (_service_held_announces), so a flood of made-up identities can't
+        # push the known paths out of the table.
+        iface = packet.receiving_interface
+        if iface is not None and hasattr(iface, "received_announce") and not getattr(packet, "_ic_released", False):
+            iface.received_announce()
+            if (dest not in Transport.path_table and not is_self
+                    and iface.should_ingress_limit()):
+                iface.hold_announce(packet)
+                if sl(LOG_DEBUG):
+                    log("Announce " + dest.hex()[:8] + " held (ingress control on " + iname + ")", LOG_DEBUG)
+                return
 
         # A validated announce proves the destination is reachable right now,
         # route change or not — refresh membership BEFORE the should_add gate.
@@ -2266,6 +2318,7 @@ class Transport:
                 # tick can satisfy a waiter in the same tick.
                 if Transport.announce_ingress:
                     Transport._service_announce_ingress()
+                Transport._service_held_announces()
 
                 # Service deferred sends waiting on a path request.
                 Transport._process_path_waiters()
