@@ -73,6 +73,22 @@ def _now():
     return time.time()
 
 
+_FLOOR = 1704067200          # 2024-01-01: a real date (urns.transport._TIME_FLOOR)
+
+
+def clock():
+    """(the Stump's clock as Unix time, whether it shows a real date). A
+    board starts at 2000 and its clock is set later in the run (the chain,
+    /admin), so a start's date is known only once it is: then it's worked
+    out from the uptime (1.0.0-beta.145)."""
+    try:
+        from urns.transport import Transport
+        u = Transport.clock_unix()
+    except Exception:
+        u = int(time.time())
+    return u, u >= _FLOOR
+
+
 def watchdog_s():
     try:
         import config
@@ -150,7 +166,7 @@ def begin():
     log = list(d.get("log") or [])
     if d.get("running") or d.get("at") is not None:
         log.append({"why": why, "up": d.get("up"), "mode": d.get("mode") or "normal",
-                    "crash": d.get("crash"), "counted": counted, "at": d.get("at")})
+                    "crash": d.get("crash"), "counted": counted, "at": d.get("t0u")})
     log = log[-LOG_N:]
     _st["log"] = log
     if short >= 2 * RESCUE_AFTER:
@@ -168,7 +184,8 @@ def begin():
     last = last if short else None
     _st.update(mode=mode, short=short, t0=_now(), last=last, stable=False)
     _save({"running": True, "stable": False, "planned": False, "short": short, "mode": mode,
-           "crash": None, "last": last, "at": _now(), "log": log, "up": 0})
+           "crash": None, "last": last, "at": _now(), "log": log, "up": 0,
+           "t0u": clock()[0] if clock()[1] else None})
     import steady
     _st["up_saved"] = 0
     _st["t0_steady"] = steady.s()
@@ -410,6 +427,9 @@ def _save_up(up):
         return
     d = _load()
     d["up"] = int(up)
+    u, real = clock()
+    if real:
+        d["t0u"] = int(u - up)           # when this run started, now that the date is known
     _save(d)
     _st["up_saved"] = due
 
