@@ -217,6 +217,23 @@ check("a clock set back since: no 'ago' for that run, nothing wrong said",
       admin_web._started_ago(W.log()[-1], W._now()) is None)
 W._st["log"][-1]["at"] = _saved
 check("90 s ago is said as 90 s", admin_web._started_ago({"at": W._now() - 90}, W._now()) in (90, 91))
+# A board starts at 2000 and its clock is set later in the run (Rodrigo's
+# qwerty, 23 Dec: beta.144 said "started at least 236432 h ago"): the start's
+# date is known only once the clock is, worked out from the uptime.
+check("a start dated 2000 (the clock not set yet): no 'ago'", admin_web._started_ago({"at": 120}, W._now()) is None)
+_real = W.clock
+W.clock = lambda: (500, False)                 # a board just powered on
+_M.cause = _M.PWRON_RESET
+W.begin()
+check("... a run begun before the clock is set: no date yet", W._load().get("t0u") is None, W._load())
+W.clock = lambda: (1798000000, True)           # set during the run (the chain, /admin)
+W._st["t0_steady"] = steady.s() - 700
+W._st["up_saved"] = 0
+W._save_up(700)
+check("... once it's set: the start worked out from the uptime", W._load().get("t0u") == 1798000000 - 700, W._load().get("t0u"))
+W.begin()
+check("... and that run's entry carries it", W.log()[-1].get("at") == 1798000000 - 700, W.log()[-1])
+W.clock = _real
 import json as _j
 r = discovery.answer(b"STUMP?", "192.168.4.2")
 r = _j.loads(r) if r else None

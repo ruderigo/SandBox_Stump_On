@@ -871,7 +871,7 @@ def _render_admin_starts(lang):
     if not log:
         return out + "<p class='sub'>" + T("admin_starts_none") + "</p>"
     rows = ""
-    now = keepalive._now()
+    now = keepalive.clock()[0]
     from urns.transport import Transport
     board = Transport.clock_settable()
     for rec in reversed(log):
@@ -891,11 +891,13 @@ def _render_admin_starts(lang):
 
 def _started_ago(rec, now):
     """Seconds since that run started, by this Stump's clock (1.0.0-beta.144),
-    or None: not recorded (before beta.144), or the clock was set back since.
-    A board's clock carries on from its last save after a power cut, so the
-    time it was off isn't counted: on a board, "at least"."""
+    or None: not known (before beta.144; a board whose clock wasn't set yet
+    in that run -- 1.0.0-beta.144 wrote 2000's clock there, "236432 h ago"),
+    or the clock was set back since. A board's clock carries on from its last
+    save after a power cut, so the time it was off isn't counted: on a board,
+    "at least". Unix time, both."""
     at = rec.get("at")
-    if not isinstance(at, (int, float)) or now < at:
+    if not isinstance(at, (int, float)) or at < keepalive._FLOOR or now < at:
         return None
     return max(1, int(now - at))
 

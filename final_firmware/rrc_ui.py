@@ -308,7 +308,7 @@ function e2eGive(){ if(ME) fetchRetry('/rrc/key',{method:'POST',body:E2E.hex(ME.
 // A profile's identity was unlocked at the portal and kept in this
 // browser; a guest's is its own (1.0.0-beta.144). A profile whose
 // identity isn't here (another browser cleared it): back to the portal.
-var PROFILE=PROFILE_INIT;
+var PROFILE=PROFILE_INIT, leaving=false;
 function e2eStart(){
   if(!window.E2E) return;
   E2E.supported().then(function(ok){
@@ -1020,6 +1020,13 @@ function poll(){
      if(d.hw) setHw(d.hw);
      if(d.node) nodeInfo=d.node;
      registered=!!d.registered;
+     // Logged in elsewhere since (one session per profile, 1.0.0-beta.145):
+     // this browser's copy of the identity goes, back to the portal.
+     if(PROFILE && d.registered===false && !leaving){
+       leaving=true;
+       E2E.dropProfile().catch(function(){}).then(function(){ location.href='/rrc'; });
+       return;
+     }
      if(d.e2e===false && ME) e2eGive();       // the Stump restarted: its keys are gone
      if(viewingDM && e2eSt.dataset.kind!=='ok') e2eStatus();
      if(d.rooms) setRooms(d.rooms, room, d.users); else renderDMSidebar();
@@ -1548,7 +1555,7 @@ f.onsubmit=function(e){
   // The identity, unlocked with the old password, locked again with the new.
   Promise.all([E2E.fromPassword(nick, old), E2E.fromPassword(nick, pw)]).then(function(a){
     ov=a[0]; nv=a[1];
-    return post('/portal/login',{nick:nick, login:ov.login});
+    return post('/portal/mine',{});
   }).then(function(d){
     if(!d.ok) throw d.error||'?';
     return E2E.relock(d.lk, ov.unlock, nv.unlock);

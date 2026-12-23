@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-beta.145
+**One session per profile** (`barkeep._log_in`, `rrc_ui.py`; Rodrigo's bench, 23 Dec: logged in as qwertyOnWrover on the laptop and then on the phone, both stayed logged in, two screens writing as one person). Logging in now ends the profile's other sessions; on the other device the next poll says so, the page drops its copy of the identity and goes back to the portal. A new password in `/profile` reads the locked identity from the session it's in (`/portal/mine`) instead of logging in again, so it doesn't end its own session.
+
+**The starts card: a start's date once the clock knows it** (`keepalive.clock`, `admin_web._started_ago`; Rodrigo's bench, 23 Dec: every line of qwerty's said "started at least 236432 h ago"). A board powers on with its clock at 2000 and its clock is set later in the run (the chain, `/admin`); beta.144 dated each start when it began, so in 2000, about 27 years before today's date. A run's start is now dated once the clock shows a real date, worked out from its uptime; a start with no real date (those of beta.144 included) shows no "ago".
+
+Tests: `tests/mp/portal.py` (a new login ends the other session, its poll says so; `/portal/mine`), `tests/pc/pc_portal_test.py` (the first browser's page back at the portal when the second logs in), `tests/mp/keepalive_boot.py` (a run started before the clock was set: dated once it is; a start dated 2000: no "ago").
+
 ## 1.0.0-beta.144
 **The welcome portal, and profiles that carry their identity** (the end-to-end plan, E4; `rrc_ui.render_portal`, `barkeep._r_portal`, `profiles.py`, `web/e2e.js`; Rodrigo, 22 Dec; design: the E4 design doc, final draft). `/rrc` opens on a portal before the chat:
 - **Continue as a guest** (one tap, the default): named `firefly-xxxx` (was `guest-xxxx`; `/nick` still works), with an identity made in the browser for sealed DMs, reused as long as the browser keeps the Stump's cookie. Nothing is kept: a guest can't register that identity later (the chat's "Create a profile" goes back to the portal, anew).
