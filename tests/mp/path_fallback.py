@@ -63,6 +63,10 @@ def heard(iface, hops):
     raw = announce_raw()
     if hops > 1:                                 # relayed: HDR_2, a relay's transport id
         raw = bytes([raw[0] | 0x50, hops - 1]) + bytes(range(16)) + raw[2:]
+    # A FireFly announces minutes apart: no burst on the interface (ingress
+    # control, 1.0.0-beta.145, would hold an unknown destination's in one).
+    iface.ia_freq = []
+    iface.ic_burst_active = False
     Transport.inbound(raw, iface)
 
 

@@ -9,6 +9,12 @@ from urns.mem import collect as _gc_collect
 import time
 from ..log import log, LOG_VERBOSE, LOG_DEBUG, LOG_ERROR
 
+# The announce rate is measured in milliseconds on the ticks counter: a
+# board's time.time() counts whole seconds (a burst within one second
+# measured 0 announces/s) and its floats are single precision.
+_ticks_ms = getattr(time, "ticks_ms", None) or (lambda: int(time.time() * 1000))
+_ticks_diff = getattr(time, "ticks_diff", None) or (lambda a, b: a - b)
+
 
 
 def _ticks():
@@ -118,6 +124,77 @@ class Interface:
         self.ifac_signing_key = None
         self.ifac_key = None
         self.ifac_size = 0
+
+        # Ingress announce control (reference RNS; 1.0.0-beta.145): see
+        # should_ingress_limit() and const.IC_*.
+        self.created = time.time()
+        self.ingress_control = True
+        self.ic_burst_active = False
+        self.ic_burst_activated = 0
+        self.ic_held_release = 0
+        self.held_announces = {}
+        self.ia_freq = []
+
+    # -- ingress announce control (reference RNS Interface) ---------------
+    def age(self):
+        return time.time() - self.created
+
+    def received_announce(self):
+        from .. import const
+        self.ia_freq.append(_ticks_ms())
+        if len(self.ia_freq) > const.IA_FREQ_SAMPLES:
+            self.ia_freq.pop(0)
+
+    def incoming_announce_frequency(self):
+        """Announces per second, over the last IA_FREQ_SAMPLES and until now."""
+        q = self.ia_freq
+        if len(q) < 2:
+            return 0
+        ms = _ticks_diff(_ticks_ms(), q[0])           # the samples' span, until now
+        return len(q) * 1000.0 / max(ms, 1)
+
+    def should_ingress_limit(self):
+        """In a burst of incoming announces: hold those for unknown destinations."""
+        if not self.ingress_control:
+            return False
+        from .. import const
+        threshold = const.IC_BURST_FREQ_NEW if self.age() < const.IC_NEW_TIME else const.IC_BURST_FREQ
+        freq = self.incoming_announce_frequency()
+        now = time.time()
+        if self.ic_burst_active:
+            if freq < threshold and now > self.ic_burst_activated + const.IC_BURST_HOLD:
+                self.ic_burst_active = False
+                self.ic_held_release = now + const.IC_BURST_PENALTY
+            return True
+        if freq > threshold:
+            self.ic_burst_active = True
+            self.ic_burst_activated = now
+            return True
+        return False
+
+    def hold_announce(self, packet):
+        """Kept for later: a newer one for the same destination replaces it;
+        full, a new destination's is dropped (reference)."""
+        from .. import const
+        d = packet.destination_hash
+        if d in self.held_announces or len(self.held_announces) < const.MAX_HELD_ANNOUNCES:
+            self.held_announces[d] = packet
+
+    def release_held_announce(self):
+        """The held announce to let in now (the fewest hops), or None: still
+        in a burst, its penalty not over, or announces still coming fast."""
+        if not self.held_announces or self.should_ingress_limit():
+            return None
+        from .. import const
+        now = time.time()
+        if now < self.ic_held_release:
+            return None
+        threshold = const.IC_BURST_FREQ_NEW if self.age() < const.IC_NEW_TIME else const.IC_BURST_FREQ
+        if self.incoming_announce_frequency() >= threshold:
+            return None
+        d = min(self.held_announces, key=lambda k: self.held_announces[k].hops)
+        self.ic_held_release = now + const.IC_HELD_RELEASE_INTERVAL
+        return self.held_announces.pop(d)
 
     def setup_ifac(self, config):
         """Derive IFAC keys from network_name/passphrase in config."""
