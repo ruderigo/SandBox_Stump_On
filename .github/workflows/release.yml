@@ -104,7 +104,8 @@ jobs:
       - name: Python packages the tests use (as tests.yml)
         # cryptography: the Provisioner's own CA (1.0.0-beta.130), which
         # tests/arborist_test.py checks against Arborist's.
-        run: python3 -m pip install cryptography pyserial
+        # mpy-cross: Arborist's and the Provisioner's compiled copies (tests/arborist, provisioner_mpy).
+        run: python3 -m pip install cryptography pyserial mpy-cross==1.28.0.post2
 
       - uses: actions/setup-node@v5
         with:
