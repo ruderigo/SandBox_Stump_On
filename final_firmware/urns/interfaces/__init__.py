@@ -125,10 +125,14 @@ class Interface:
         self.ifac_key = None
         self.ifac_size = 0
 
-        # Ingress announce control (reference RNS; 1.0.0-beta.145): see
-        # should_ingress_limit() and const.IC_*.
+        # Ingress announce control (reference RNS; 1.0.0-beta.146): see
+        # should_ingress_limit() and const.IC_*. On the radio only (Rodrigo,
+        # 23 Dec): there anyone with a radio can flood. Elsewhere a Stump
+        # announcing its destinations together at boot (0.2 s apart: a
+        # burst) had them held over 6 minutes by the Stump it meets.
+        # Radio interfaces turn it on (wifi_serial, lora, e32).
         self.created = time.time()
-        self.ingress_control = True
+        self.ingress_control = False
         self.ic_burst_active = False
         self.ic_burst_activated = 0
         self.ic_held_release = 0

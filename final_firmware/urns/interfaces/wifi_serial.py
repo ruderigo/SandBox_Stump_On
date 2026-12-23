@@ -194,6 +194,7 @@ class WiFiSerialInterface(Interface):
         self.st_alock = config.get("airtime_limit_short", None)
         self._bitrate_cfg = config.get("bitrate")
         self._update_bitrate()
+        self.ingress_control = config.get("ingress_control", True)   # a radio (1.0.0-beta.146)
 
         if self.target_host is None:
             raise ValueError("target_host is required for " + self.name)

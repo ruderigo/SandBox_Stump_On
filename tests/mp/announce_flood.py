@@ -43,7 +43,9 @@ Transport.identity = Identity()
 Transport.transport_enabled = True
 Transport.announce_inline = True
 AIR = Sink("Heltec")
-Transport.interfaces[:] = [AIR]
+AIR.ingress_control = True            # a radio: ingress control on (the Heltec's interfaces turn it on)
+WIFI = Sink("Door")                   # a Wi-Fi door: not a radio, no ingress control
+Transport.interfaces[:] = [AIR, WIFI]
 
 
 def announce_of(ident):
@@ -105,11 +107,20 @@ Transport._service_held_announces()
 check("... then one held announce let in per interval", len(AIR.held_announces) == held - 1, (len(AIR.held_announces), held))
 check("... and learned", sum(1 for h, _ in fakes if h in Transport.path_table) == len(learned) + 1)
 
+# Not on the Wi-Fi (Rodrigo, 23 Dec: the radio only): a Stump announcing its
+# destinations together, as at boot, is taken at once there.
+burst = [announce_of(Identity()) for _ in range(5)]
+for h, raw in burst:
+    Transport.inbound(raw, WIFI)
+check("on a Wi-Fi door, five announces at once (a Stump starting): all learned, none held",
+      all(h in Transport.path_table for h, _ in burst) and not WIFI.held_announces and not WIFI.ingress_control)
+
 # The airtime cap on the Heltec's interfaces: a bitrate from SF/BW/CR.
 from urns.interfaces.wifi_serial import WiFiSerialInterface
 w = WiFiSerialInterface({"name": "Heltec", "target_host": "192.168.4.2", "target_port": 4242,
                          "bandwidth": 125000, "spreadingfactor": 8, "codingrate": 5})
 check("the Heltec's interface has a bitrate (SF8/125 kHz/CR5: 3125 bps)", abs(w.bitrate - 3125) < 1, w.bitrate)
+check("... and ingress control on (a radio)", w.ingress_control is True)
 w.sf = 12
 w._update_bitrate()
 check("... new radio settings: a new bitrate", abs(w.bitrate - 12 * 125000 / 4096 * 0.8) < 1, w.bitrate)
