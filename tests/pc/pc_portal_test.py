@@ -127,6 +127,9 @@ const [S, H, PW, PW2] = process.argv.slice(2);
   await login(b.page, PW);
   await b.page.waitForSelector("#log", { timeout: 30000 }).catch(() => {});
   out.b_me = await meOf(b.page);
+  // One session per profile (1.0.0-beta.145): the first browser's page goes back to the portal.
+  await a.page.waitForSelector("#register", { timeout: 20000 }).catch(() => {});
+  out.a_back = await a.page.evaluate(() => !!document.getElementById("register") && !document.getElementById("log"));
   // 4. A guest, one tap, seals a DM to Lune; it opens in her second browser.
   const g = await open("g", S);
   await g.page.click("form[action='/portal/guest'] button");
@@ -188,6 +191,8 @@ const [S, H, PW, PW2] = process.argv.slice(2);
           and len(out.get("wrong", {}).get("said", "")) > 3, out.get("wrong"))
     check("logged in from another browser: the same identity", out.get("b_me") and out.get("b_me") == out.get("a_me"),
           (out.get("a_me"), out.get("b_me")))
+    check("logged in on a second browser: the first one's session ends, its page back at the portal",
+          out.get("a_back") is True, out.get("a_back"))
     check("a guest: firefly-xxxx, with its own identity", str(out.get("g_nick", "")).startswith("firefly-")
           and out.get("g_me") and out.get("g_me") != out.get("a_me"), (out.get("g_nick"), out.get("g_me")))
     check("the guest's DM to Lune: opened in her second browser, sealed", any(m["secure"] and m["body"] == "hello from a guest"

@@ -89,6 +89,18 @@ check("/rrc logged in: the chat, told the profile's name", "id='log'" in b and '
 s, d = portal('/portal/login', nick='LUNE', login=L('lunepass'))
 check("log in: the locked identity and its public key handed back", d.get('ok') and d.get('lk') == LK
       and d.get('pub') == PUB and d.get('nick') == 'Lune', d)
+# One session per profile (Rodrigo, 23 Dec, 1.0.0-beta.145): the new login
+# ends the other device's session; its page goes back to the portal.
+old_tok = P.split('=', 1)[1]
+check("a new login ends the profile's other session", profiles.session_nick(old_tok) is None, old_tok)
+s, ct, b = req('/rrc/poll?room=main&since=0', headers=('Cookie: ' + P,), secure=True)
+check("... that browser's poll says it isn't logged in any more (its page goes to the portal)",
+      json.loads(b).get('registered') is False, b[:200])
+s, d = portal('/portal/login', nick='Lune', login=L('lunepass'))
+P = 'stump_p=' + [c for c in cookies() if c.startswith('stump_p=')][0].split(';')[0].split('=', 1)[1]
+s, d = portal('/portal/mine', cookie=P)
+check("its own page gets the locked identity without a new login", d.get('ok') and d.get('lk') == LK
+      and profiles.session_nick(P.split('=', 1)[1]) == 'Lune', d)
 
 # 6. A new password: the same identity, locked again.
 s, d = portal('/portal/password', cookie=P, old=L('wrongone'), login=L('lunepas2'), lk='TkVX')

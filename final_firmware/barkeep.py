@@ -1350,7 +1350,11 @@ def _portal_cookie(writer, on):
 
 
 def _log_in(writer, identifier, nick):
-    """This browser now is that profile: its chat nick, the room it was in."""
+    """This browser now is that profile: its chat nick, the room it was in.
+    One session per profile (Rodrigo, 23 Dec: a new login left the other
+    device logged in, two screens posting as one person): logging in ends
+    the profile's other sessions; their pages go back to the portal."""
+    profiles.end_sessions(nick)
     tok = profiles.start_session(nick)
     _profile_cookie(writer, tok)
     old = rrc._users.get(identifier)
@@ -3288,6 +3292,13 @@ async def _r_portal(reader, writer, method, path, headers, ip, identifier, secur
     pn = identifier[2:] if identifier.startswith("p:") else None
     if pn is None:
         await answer({"error": T("profile_wrong")}, "403 Forbidden")
+        return
+    if route == "/portal/mine":
+        # The profile's locked identity, for its own page (a new password
+        # locks it again); no new session, unlike /portal/login.
+        rec = profiles.get(pn)
+        await answer({"ok": bool(rec), "lk": rec.get("lk", "") if rec else "",
+                      "pub": rec.get("pub", "") if rec else ""})
         return
     if route == "/portal/identity":
         # A profile with no identity (after the admin's reset): its browser's new one.
