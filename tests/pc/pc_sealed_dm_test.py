@@ -78,6 +78,8 @@ const URL = process.argv[2];
   out.busy = {};
   async function visitor(name, noSeal, busy) {
     const ctx = await browser.newContext();
+    // Past the welcome portal as a guest (1.0.0-beta.144; tests/pc/pc_portal_test.py has the portal)
+    await ctx.addCookies([{ name: "stump_in", value: "1", url: URL }]);
     if (noSeal) await ctx.route("**/e2e.js", (r) => r.fulfill({ status: 404, body: "" }));
     // A busy Stump (beta.136): the first answers for these are 503
     if (busy) for (const [f, n] of Object.entries(busy)) {

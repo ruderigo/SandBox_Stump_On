@@ -4,6 +4,7 @@
 # a small HTTPS window, /rrc/rec, that hands the recording back to the chat.
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
+# (/rrc with stump_in: past the welcome portal as a guest, 1.0.0-beta.144)
 FAIL = []
 
 
@@ -17,13 +18,13 @@ import stump_tls as tls, i18n
 i18n.set_lang('192.168.4.50', 'en')
 
 # No certificate: nothing changes
-s, ct, b = req('/rrc')
+s, ct, b = req('/rrc', headers=('Cookie: stump_in=1',))
 check("no certificate: chat page, no recorder window", s.startswith('200') and 'var REC_URL=""' in b, b[:200])
 
 tls._state.update(active=True, host='stump.test')
-s, ct, b = req('/rrc')
+s, ct, b = req('/rrc', headers=('Cookie: stump_in=1',))
 check("chat tries HTTPS first (1.0.0-beta.133)", "https://stump.test/tls-ok" in b and "https://stump.test/rrc" in b, b[:300])
-s, ct, b = req('/rrc?plain=1')
+s, ct, b = req('/rrc?plain=1', headers=('Cookie: stump_in=1',))
 check("... falls back to plain HTTP when the phone refuses the certificate", s.startswith('200') and '<title>RRC' in b, s)
 check("chat knows the HTTPS recorder", 'var REC_URL="https://stump.test/rrc/rec"' in b)
 check("... no not-secure notice for a certificate for a name (no CA to install)", "id='insecure'" not in b)
@@ -37,7 +38,7 @@ check("/admin tries HTTPS first (a password is typed there)", "https://stump.tes
       and "https://stump.test/admin" in b, b[:300])
 s, ct, b = req('/admin?plain=1')
 check("/admin falls back to HTTP when the phone refuses the certificate", "admin_pass" in b)
-s, ct, b = req('/rrc', headers=('Host: stump.test',), secure=True)
+s, ct, b = req('/rrc', headers=('Host: stump.test', 'Cookie: stump_in=1'), secure=True)
 check("chat over HTTPS: served there (1.0.0-beta.133)", s.startswith('200') and '<title>RRC' in b and 'var REC_URL=""' in b,
       (s, b[:120]))
 s, ct, b = req('/rrc/rec?o=http%3A%2F%2F192.168.4.1', headers=('Host: stump.test',), secure=True)

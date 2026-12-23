@@ -110,7 +110,7 @@ gets gated, since you need it to even begin proving who you are.
 
 **Note for testing nick sync**: the nick shown here updates automatically
 the first time a verified session runs `/nick`, but *only* to a real
-chosen name — the auto-generated `guest-XXXX` placeholder is
+chosen name — the auto-generated `firefly-XXXX` (`guest-XXXX` before 1.0.0-beta.144) placeholder is
 deliberately never persisted here, even after a **rejected** `/nick`
 attempt (taken name). Worth testing that specific edge case: verify,
 attempt `/nick` with an already-taken name, then `/whoami` — the nick

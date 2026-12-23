@@ -5,6 +5,7 @@
 # computer with its own Heltec (rrc.LORA_LOCKED).
 import sys
 exec(open(sys.argv[1] + '/harness.py').read())
+# (/rrc with stump_in: past the welcome portal as a guest, 1.0.0-beta.144)
 import rrc, radio, i18n
 rrc.LORA_NONE[0] = False  # #lora-mesh open: as on a Stump with a radio (the gate: lora_mesh_test)
 import ujson as json
@@ -75,7 +76,7 @@ n = json.loads(req('/node.json')[2])
 check("/node.json gives the radio settings (for a computer joining)", n.get("radio") == {"frequency": 915000000,
       "bandwidth": 125000, "sf": 8, "cr": 5}, n.get("radio"))
 
-s, ct, b = req('/rrc')
+s, ct, b = req('/rrc', headers=('Cookie: stump_in=1',))
 check("RRC page: no dot in the navigation; the profile (dot + name) at the foot of the column",
       "id='hw' class='hw-dot" in b and b.find("id='hw'") > b.find("class='nav'") and "id='side'" in b
       and "id='me-btn'" in b and "id='pop'" in b

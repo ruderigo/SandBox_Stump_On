@@ -305,10 +305,21 @@ function voiceEngine(opus){
   return engines[name];
 }
 function e2eGive(){ if(ME) fetchRetry('/rrc/key',{method:'POST',body:E2E.hex(ME.pub)}).catch(function(){}); }
+// A profile's identity was unlocked at the portal and kept in this
+// browser; a guest's is its own (1.0.0-beta.144). A profile whose
+// identity isn't here (another browser cleared it): back to the portal.
+var PROFILE=PROFILE_INIT;
 function e2eStart(){
   if(!window.E2E) return;
-  E2E.supported().then(function(ok){ return ok ? E2E.mine() : null; })
-   .then(function(id){ if(id){ ME=id; e2eGive(); } })
+  E2E.supported().then(function(ok){
+    if(!ok) return null;
+    if(!PROFILE) return E2E.mine();
+    return E2E.profileId(PROFILE).then(function(id){
+      if(id) return id;
+      return fetch('/portal/leave',{method:'POST',credentials:'same-origin'})
+        .then(function(){ location.href='/rrc'; return null; });
+    });
+  }).then(function(id){ if(id){ ME=id; e2eGive(); } })
    .catch(function(){});
 }
 function e2eKeyBy(q){
@@ -451,8 +462,15 @@ function renderProfile(force){
   f.appendChild(i); f.appendChild(b);
   f.onsubmit=function(e){ e.preventDefault(); var v=i.value.trim(); if(v && v!==nick){ send('/nick '+v); } i.blur(); closePop(); };
   p.appendChild(f);
-  var pl=document.createElement('a'); pl.href='/profile'; pl.className='pv';
-  pl.textContent=registered?PROF.mine:PROF.reg; p.appendChild(pl);
+  var pl=document.createElement('a'); pl.className='pv';
+  if(registered){ pl.href='/profile'; pl.textContent=PROF.mine; }
+  else{
+    // A guest can't keep this identity: registering is at the portal, anew.
+    pl.href='/rrc'; pl.textContent=PROF.reg;
+    pl.onclick=function(e){ e.preventDefault();
+      fetch('/portal/leave',{method:'POST',credentials:'same-origin'}).then(function(){ location.href='/rrc'; }); };
+  }
+  p.appendChild(pl);
   if(nodeInfo){
     head(PROF.stump);
     val(nodeInfo.name||'?');
@@ -1255,7 +1273,7 @@ def _nav_links(lang):
 _esc = webtext.esc
 
 
-def render_page(room, nick, lang=None, rec_url=None, insecure=False):
+def render_page(room, nick, lang=None, rec_url=None, insecure=False, profile=""):
     """The whole client, one self-contained page.
 
     room/nick go through json.dumps, not hand-written quotes: clean_nick
@@ -1274,6 +1292,7 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False):
               .replace("I18N_E2E_INIT", _js({k: i18n.t("e2e_" + k, lang)
                                              for k in ("opening", "here", "notmine", "bad", "changed", "code",
                                                        "secure", "insecure", "waiting")}))
+              .replace("PROFILE_INIT", _js(profile or ""))
               .replace("ROOM_INIT", _js(room))
               .replace("NICK_INIT", _js(nick))
               .replace("I18N_MESSAGE_SOMEONE", _js(i18n.t("rrc_message_someone", lang)))
@@ -1385,3 +1404,169 @@ def render_recorder(lang=None, origins=()):
         "<script>" + REC_SCRIPT.replace("REC_TEXT", _js(text)).replace("REC_ORIGINS", _js(list(origins))) + "</script>"
         "</body></html>"
     )
+
+
+# ── The welcome portal (1.0.0-beta.144; Rodrigo, 22 Dec; the E4 design) ──
+# Before the chat: continue as a guest (firefly-xxxx, a throwaway identity
+# reused as long as this browser keeps the Stump's cookie), log in, or
+# register -- an identity and a profile are saved together, at the start.
+# The password never leaves the browser: it's turned into a login value
+# (sent) and an unlock value (kept) that locks the identity the Stump
+# keeps (web/e2e.js). On plain HTTP the browser's crypto is off: a guest
+# only, with a link to the secure page when there is one.
+
+PORTAL_SCRIPT = r"""
+var T=PORTAL_TEXT, PW=PORTAL_PW;
+function say(id, t){ var e=document.getElementById(id); if(e) e.textContent=t||''; }
+function post(url, d){
+  return fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d),credentials:'same-origin'})
+    .then(function(r){ return r.json().catch(function(){ return {error:'?'}; }); });
+}
+function busy(f, on){ Array.prototype.forEach.call(f.querySelectorAll('button,input'), function(x){ x.disabled=on; }); }
+// Not logged in here: a profile's identity kept from before goes.
+if(window.E2E && window.indexedDB){ try{ E2E.dropProfile().catch(function(){}); }catch(e){} }
+var lf=document.getElementById('login'), rf=document.getElementById('register');
+function ready(ok){
+  if(!ok){ ['login','register'].forEach(function(id){ var f=document.getElementById(id); if(f) f.hidden=true; });
+           say('psay', T.old_browser); return; }
+  if(lf) lf.onsubmit=function(e){
+    e.preventDefault(); var nick=lf.elements.nick.value.trim(), pw=lf.elements.pw.value, v;
+    busy(lf,true); say('lsay', T.working);
+    E2E.fromPassword(nick, pw).then(function(x){ v=x; return post('/portal/login',{nick:nick, login:v.login}); })
+     .then(function(d){
+       if(!d.ok) throw d.error||'?';
+       if(d.lk) return E2E.unlock(d.lk, v.unlock).then(function(id){ if(!id) throw T.unlock_failed; return [d.nick,id]; });
+       // No identity kept (the admin reset the password): a new one, locked.
+       return E2E.newIdentity(true).then(function(nid){
+         return E2E.lock(nid, v.unlock).then(function(lk){
+           return post('/portal/identity',{lk:lk, pub:E2E.hex(nid.pub)});
+         }).then(function(r){ if(!r.ok) throw '?'; return E2E.rawOf(nid); })
+           .then(E2E.fromRaw).then(function(id){ return [d.nick,id]; });
+       });
+     })
+     .then(function(r){ return E2E.keepProfile(r[0], r[1]); })
+     .then(function(){ location.href='/rrc'; })
+     .catch(function(err){ busy(lf,false); say('lsay', typeof err==='string'?err:'?'); });
+  };
+  if(rf) rf.onsubmit=function(e){
+    e.preventDefault(); var nick=rf.elements.nick.value.trim(), pw=rf.elements.pw.value, v, id;
+    if(pw!==rf.elements.pw2.value){ say('rsay', T.mismatch); return; }
+    if(pw.length<PW[0] || pw.length>PW[1]){ say('rsay', T.pw_rule); return; }
+    busy(rf,true); say('rsay', T.working);
+    Promise.all([E2E.fromPassword(nick, pw), E2E.newIdentity(true)]).then(function(a){
+      v=a[0]; id=a[1]; return E2E.lock(id, v.unlock);
+    }).then(function(lk){ return post('/portal/register',{nick:nick, login:v.login, lk:lk, pub:E2E.hex(id.pub)}); })
+     .then(function(d){
+       if(!d.ok) throw d.error||'?';
+       return E2E.rawOf(id).then(E2E.fromRaw).then(function(held){ return E2E.keepProfile(d.nick, held); });
+     })
+     .then(function(){ location.href='/rrc'; })
+     .catch(function(err){ busy(rf,false); say('rsay', typeof err==='string'?err:'?'); });
+  };
+}
+if(PORTAL_SECURE && window.E2E) E2E.supported().then(ready, function(){ ready(false); });
+"""
+
+
+def render_portal(lang=None, secure=True, https_url=None):
+    """The welcome portal, before the chat."""
+    import profiles
+    if lang is None:
+        lang = i18n.DEFAULT_LANG
+    T = lambda k, **kw: i18n.t(k, lang, **kw)
+    guest = ("<form method='POST' action='/portal/guest' class='panel'>"
+             "<p class='sub'>" + T("portal_guest_note") + "</p>"
+             "<button type='submit' autofocus>" + T("portal_guest_go") + "</button></form>")
+    if secure:
+        nickin = ("<label>" + T("rrc_profile_nick") + "<br><input name='nick' required maxlength='"
+                  + str(profiles.NICK_MAX) + "' autocomplete='username' autocapitalize='none' spellcheck='false'></label>")
+        more = ("<form id='login' class='panel setup' autocomplete='on'><h2 class='sub'>" + T("profile_login") + "</h2>"
+                + nickin + "<label>" + T("profile_password")
+                + "<br><input type='password' name='pw' required autocomplete='current-password'></label>"
+                "<p class='sub' id='lsay' role='status'></p>"
+                "<button type='submit'>" + T("profile_login_go") + "</button></form>"
+                "<form id='register' class='panel setup' autocomplete='off'><h2 class='sub'>" + T("portal_register") + "</h2>"
+                "<p class='sub'>" + T("portal_register_note") + "</p>"
+                + nickin + "<label>" + T("profile_password") + " " + T("profile_pw_rule", n=profiles.PW_MIN)
+                + "<br><input type='password' name='pw' required minlength='" + str(profiles.PW_MIN)
+                + "' maxlength='" + str(profiles.PW_MAX) + "' autocomplete='new-password'></label>"
+                "<label>" + T("profile_again") + "<br><input type='password' name='pw2' required autocomplete='new-password'></label>"
+                "<p class='sub'><small>" + T("profile_no_email") + "</small></p>"
+                "<p class='sub' id='rsay' role='status'></p>"
+                "<button type='submit'>" + T("profile_create_go") + "</button></form>"
+                "<p class='sub' id='psay' role='status'></p>")
+    else:
+        more = "<p class='sub'>" + T("portal_secure_only") + "</p>"
+        if https_url:
+            more += "<p><a href='" + _attr(https_url) + "'>" + T("portal_open_secure") + "</a></p>"
+    script = (PORTAL_SCRIPT
+              .replace("PORTAL_TEXT", _js({"working": T("portal_working"), "mismatch": T("profile_mismatch"),
+                                           "pw_rule": T("profile_err_password", n=profiles.PW_MIN),
+                                           "unlock_failed": T("portal_unlock_failed"),
+                                           "old_browser": T("portal_old_browser")}))
+              .replace("PORTAL_PW", _js([profiles.PW_MIN, profiles.PW_MAX]))
+              .replace("PORTAL_SECURE", "true" if secure else "false"))
+    return (
+        "<!DOCTYPE html>" + theme.html_open() + "<head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+        "<title>RRC — Stump</title><style>" + theme.CSS + PORTAL_STYLE + "</style>"
+        "<script>" + theme.startup_script() + "</script></head><body class='portal'>"
+        + i18n.switcher_html(lang, "/rrc") +
+        "<main class='portal'><h1>" + T("portal_title") + "</h1>"
+        "<p class='sub'>" + T("portal_intro") + "</p>"
+        + guest + more +
+        "</main>"
+        + ("<script src='/e2e.js'></script>" if secure else "")
+        + "<script>" + script + "</script></body></html>")
+
+
+PORTAL_STYLE = """
+main.portal{max-width:30rem; margin:1.5rem auto; padding:0 1rem; display:flex; flex-direction:column; gap:1rem;}
+main.portal .panel{border:1px solid var(--border); border-radius:.6rem; padding:1rem; display:flex; flex-direction:column; gap:.6rem;}
+main.portal label{display:flex; flex-direction:column; gap:.2rem;}
+main.portal input{font:inherit; padding:.45rem; border-radius:.4rem; border:1px solid var(--border); background:transparent; color:inherit;}
+main.portal button{font:inherit; padding:.55rem .9rem; border-radius:.4rem; cursor:pointer;}
+main.portal [role=status]:empty{display:none;}
+"""
+
+
+PW_CHANGE_SCRIPT = r"""
+(function(){
+var f=document.getElementById('pwchange'), T=PW_TEXT;
+if(!f) return;
+function say(t){ document.getElementById('pwsay').textContent=t||''; }
+function post(url, d){
+  return fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d),credentials:'same-origin'})
+    .then(function(r){ return r.json().catch(function(){ return {error:'?'}; }); });
+}
+f.onsubmit=function(e){
+  e.preventDefault();
+  var nick=f.dataset.nick, old=f.elements.old.value, pw=f.elements.pw.value, ov, nv;
+  if(pw!==f.elements.pw2.value){ say(T.mismatch); return; }
+  if(!window.E2E || !window.isSecureContext){ say(T.secure_only); return; }
+  say(T.working);
+  // The identity, unlocked with the old password, locked again with the new.
+  Promise.all([E2E.fromPassword(nick, old), E2E.fromPassword(nick, pw)]).then(function(a){
+    ov=a[0]; nv=a[1];
+    return post('/portal/login',{nick:nick, login:ov.login});
+  }).then(function(d){
+    if(!d.ok) throw d.error||'?';
+    return E2E.relock(d.lk, ov.unlock, nv.unlock);
+  }).then(function(lk){
+    if(!lk) throw T.unlock_failed;
+    return post('/portal/password',{old:ov.login, login:nv.login, lk:lk});
+  }).then(function(d){ if(!d.ok) throw d.error||'?'; say(d.text); f.reset(); })
+    .catch(function(err){ say(typeof err==='string'?err:'?'); });
+};
+})();
+"""
+
+
+def pw_change_script(lang=None):
+    import profiles
+    if lang is None:
+        lang = i18n.DEFAULT_LANG
+    T = lambda k, **kw: i18n.t(k, lang, **kw)
+    return PW_CHANGE_SCRIPT.replace("PW_TEXT", _js({
+        "mismatch": T("profile_mismatch"), "working": T("portal_working"),
+        "secure_only": T("portal_secure_only"), "unlock_failed": T("portal_unlock_failed")}))

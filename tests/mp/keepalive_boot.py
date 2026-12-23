@@ -208,6 +208,15 @@ html = admin_web._render_admin_starts("en")
 check("/admin: the starts, why each run ended, how long it was up", "Starts and restarts" in html
       and "power on: unplugged" in html and "counted as a failed start" in html and "it stopped responding" in html
       and "it had been up at least 12 min" in html, html[:600])
+# When each run started, by the Stump's clock (1.0.0-beta.144, Rodrigo, 22 Dec)
+check("each start recorded with when it began", all(isinstance(e.get("at"), (int, float)) for e in W.log()[-3:]), W.log()[-3:])
+check("/admin: how long ago each run started", "started " in html and " ago" in html, html[:900])
+_saved = W.log()[-1]["at"]
+W._st["log"][-1]["at"] = W._now() + 3600
+check("a clock set back since: no 'ago' for that run, nothing wrong said",
+      admin_web._started_ago(W.log()[-1], W._now()) is None)
+W._st["log"][-1]["at"] = _saved
+check("90 s ago is said as 90 s", admin_web._started_ago({"at": W._now() - 90}, W._now()) in (90, 91))
 import json as _j
 r = discovery.answer(b"STUMP?", "192.168.4.2")
 r = _j.loads(r) if r else None

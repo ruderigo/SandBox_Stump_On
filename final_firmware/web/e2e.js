@@ -11,8 +11,15 @@
 //
 // The browser's own crypto (WebCrypto) does all of it: X25519 and Ed25519
 // need Chrome 133/137, Safari 17, Firefox 130, and a secure page (HTTPS).
-// The keys stay in this browser (IndexedDB), never sent; only the public
-// half is given to the Stump.
+// The keys stay in this browser (IndexedDB), held non-exportable; only the
+// public half is given to the Stump.
+//
+// Profiles (1.0.0-beta.144, the welcome portal; Rodrigo, 22 Dec): from the
+// password the browser derives a login value, the only thing sent, and an
+// unlock value, kept here, which locks the person's identity (AES-GCM) for
+// the Stump to keep. Raw key bytes exist only to lock a new identity and
+// to unlock it at login. The login value is also worked out without
+// WebCrypto (a small SHA-256 below), for /admin's reset on plain HTTP.
 (function (root) {
   "use strict";
   var C = root.crypto && root.crypto.subtle;
@@ -87,11 +94,128 @@
   }
 
   // -- keys ---------------------------------------------------------------
-  // An identity: {x: X25519 pair, e: Ed25519 pair, pub: 64 bytes}.
-  async function newIdentity() {
-    var x = await C.generateKey({ name: "X25519" }, true, ["deriveBits"]);
-    var e = await C.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  // An identity: {x: X25519 pair, e: Ed25519 pair, pub: 64 bytes}. Made
+  // non-exportable unless it's about to be locked for a profile.
+  async function newIdentity(exportable) {
+    var x = await C.generateKey({ name: "X25519" }, !!exportable, ["deriveBits"]);
+    var e = await C.generateKey({ name: "Ed25519" }, !!exportable, ["sign", "verify"]);
     return withPub({ x: x, e: e });
+  }
+  // Reticulum's private key (64 bytes: X25519's, then Ed25519's), as
+  // Identity.get_private_key() -- from an exportable identity.
+  async function rawOf(id) {
+    var a = u8(await C.exportKey("pkcs8", id.x.privateKey)), b = u8(await C.exportKey("pkcs8", id.e.privateKey));
+    return cat([a.slice(a.length - 32), b.slice(b.length - 32)]);
+  }
+  var P8X = unhex("302e020100300506032b656e04220420"), P8E = unhex("302e020100300506032b657004220420");
+  function unb64url(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return unb64(s); }
+  // An identity from those 64 bytes, held non-exportable.
+  async function fromRaw(raw) {
+    raw = u8(raw);
+    if (raw.length !== 64) throw new Error("a Reticulum private key is 64 bytes");
+    var xa = cat([P8X, raw.slice(0, 32)]), ea = cat([P8E, raw.slice(32)]);
+    var xj = await C.exportKey("jwk", await C.importKey("pkcs8", xa, { name: "X25519" }, true, ["deriveBits"]));
+    var ej = await C.exportKey("jwk", await C.importKey("pkcs8", ea, { name: "Ed25519" }, true, ["sign"]));
+    var id = { x: { privateKey: await C.importKey("pkcs8", xa, { name: "X25519" }, false, ["deriveBits"]) },
+               e: { privateKey: await C.importKey("pkcs8", ea, { name: "Ed25519" }, false, ["sign"]) },
+               pub: cat([unb64url(xj.x), unb64url(ej.x)]) };
+    id.address = await lxmfAddress(id.pub);
+    return id;
+  }
+
+  // -- the password: a login value and an unlock value ---------------------
+  var KDF_N = 50000;
+  function kdfSalt(kind, nick) { return enc.encode("stump-" + kind + ":" + String(nick).trim().toLowerCase()); }
+  // SHA-256, HMAC and PBKDF2 without WebCrypto (plain HTTP has none).
+  var K256 = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,
+    0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,
+    0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,
+    0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,
+    0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  function jsSha256(m) {
+    m = u8(m);
+    var l = m.length, n = ((l + 9 + 63) >> 6) << 6, b = new Uint8Array(n), w = new Int32Array(64), i, j;
+    b.set(m); b[l] = 0x80;
+    var bits = l * 8; b[n - 4] = bits >>> 24; b[n - 3] = bits >>> 16; b[n - 2] = bits >>> 8; b[n - 1] = bits;
+    b[n - 5] = Math.floor(l / 0x20000000);
+    var h = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    for (i = 0; i < n; i += 64) {
+      for (j = 0; j < 16; j++) w[j] = (b[i + 4 * j] << 24) | (b[i + 4 * j + 1] << 16) | (b[i + 4 * j + 2] << 8) | b[i + 4 * j + 3];
+      for (j = 16; j < 64; j++) {
+        var x = w[j - 15], y = w[j - 2];
+        var s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+        var s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+        w[j] = (w[j - 16] + s0 + w[j - 7] + s1) | 0;
+      }
+      var a = h[0], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], k = h[7], bb = h[1];
+      for (j = 0; j < 64; j++) {
+        var S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        var t1 = (k + S1 + ((e & f) ^ (~e & g)) + K256[j] + w[j]) | 0;
+        var S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        var t2 = (S0 + ((a & bb) ^ (a & c) ^ (bb & c))) | 0;
+        k = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;
+      }
+      h[0] = (h[0] + a) | 0; h[1] = (h[1] + bb) | 0; h[2] = (h[2] + c) | 0; h[3] = (h[3] + d) | 0;
+      h[4] = (h[4] + e) | 0; h[5] = (h[5] + f) | 0; h[6] = (h[6] + g) | 0; h[7] = (h[7] + k) | 0;
+    }
+    var o = new Uint8Array(32);
+    for (i = 0; i < 8; i++) { o[4 * i] = h[i] >>> 24; o[4 * i + 1] = h[i] >>> 16; o[4 * i + 2] = h[i] >>> 8; o[4 * i + 3] = h[i]; }
+    return o;
+  }
+  function jsPbkdf2(pw, salt, n) {
+    var key = u8(pw);
+    if (key.length > 64) key = jsSha256(key);
+    var ip = new Uint8Array(64), op = new Uint8Array(64);
+    for (var i = 0; i < 64; i++) { ip[i] = (key[i] || 0) ^ 0x36; op[i] = (key[i] || 0) ^ 0x5c; }
+    function hmac(m) { return jsSha256(cat([op, jsSha256(cat([ip, m]))])); }
+    var u = hmac(cat([u8(salt), new Uint8Array([0, 0, 0, 1])])), t = u.slice();
+    for (var r = 1; r < n; r++) { u = hmac(u); for (var j = 0; j < 32; j++) t[j] ^= u[j]; }
+    return t;
+  }
+  async function loginValue(nick, password) {
+    var pw = enc.encode(password), salt = kdfSalt("login", nick);
+    if (C) {
+      var k = await C.importKey("raw", pw, "PBKDF2", false, ["deriveBits"]);
+      return hex(await C.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: salt, iterations: KDF_N }, k, 256));
+    }
+    return hex(jsPbkdf2(pw, salt, KDF_N));
+  }
+  async function unlockKey(nick, password) {
+    var k = await C.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+    return C.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: kdfSalt("unlock", nick), iterations: KDF_N },
+                       k, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  // The identity the Stump keeps, locked again under a new password (the
+  // raw bytes only in between); null: the old one doesn't open it.
+  async function relock(locked, oldKey, newKey) {
+    var raw;
+    if (locked) {
+      var b = unb64(locked);
+      try { raw = u8(await C.decrypt({ name: "AES-GCM", iv: b.slice(0, 12) }, oldKey, b.slice(12))); }
+      catch (e) { return null; }
+    } else {
+      raw = await rawOf(await newIdentity(true));       // none kept (the admin's reset): a new one
+    }
+    var iv = root.crypto.getRandomValues(new Uint8Array(12));
+    return b64(cat([iv, u8(await C.encrypt({ name: "AES-GCM", iv: iv }, newKey, raw))]));
+  }
+  // {login, unlock}: what a password gives (both from its nick, too).
+  async function fromPassword(nick, password) {
+    return { login: await loginValue(nick, password), unlock: await unlockKey(nick, password) };
+  }
+  // The identity locked for the Stump to keep: base64 of iv (12) + sealed.
+  async function lock(id, unlock) {
+    var iv = root.crypto.getRandomValues(new Uint8Array(12));
+    return b64(cat([iv, u8(await C.encrypt({ name: "AES-GCM", iv: iv }, unlock, await rawOf(id)))]));
+  }
+  // The identity back from what the Stump kept; null: not this password.
+  async function unlock(locked, key) {
+    var raw = unb64(locked);
+    try { raw = u8(await C.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12) }, key, raw.slice(12))); }
+    catch (e) { return null; }
+    return fromRaw(raw);
   }
   async function withPub(id) {
     id.pub = cat([u8(await C.exportKey("raw", id.x.publicKey)), u8(await C.exportKey("raw", id.e.publicKey))]);
@@ -174,14 +298,17 @@
   }
 
   // -- this browser's identity, kept in IndexedDB ---------------------------
-  function idb(op, val) {
+  // "me": a guest's (reused as long as this browser keeps it); "p": the
+  // profile logged in here, unlocked at login, dropped at logout.
+  function idb(op, val, name) {
+    name = name || "me";
     return new Promise(function (ok, no) {
       var r = root.indexedDB.open("stump-e2e", 1);
       r.onupgradeneeded = function () { r.result.createObjectStore("k"); };
       r.onerror = function () { no(r.error); };
       r.onsuccess = function () {
         var tx = r.result.transaction("k", op === "get" ? "readonly" : "readwrite"), s = tx.objectStore("k");
-        var q = op === "get" ? s.get("me") : s.put(val, "me");
+        var q = op === "get" ? s.get(name) : op === "del" ? s.delete(name) : s.put(val, name);
         q.onsuccess = function () { ok(q.result); };
         q.onerror = function () { no(q.error); };
       };
@@ -190,10 +317,22 @@
   async function mine() {
     var kept = await idb("get");
     if (kept && kept.x && kept.e) return withPub({ x: kept.x, e: kept.e });
-    var id = await newIdentity();
+    var id = await newIdentity(false);
     await idb("put", { x: id.x, e: id.e });
     return id;
   }
+  // The profile's identity in this browser, or null (log in again).
+  async function profileId(nick) {
+    var kept = await idb("get", null, "p");
+    if (!kept || String(kept.nick).toLowerCase() !== String(nick).toLowerCase()) return null;
+    var id = { x: { privateKey: kept.x }, e: { privateKey: kept.e }, pub: u8(kept.pub) };
+    id.address = await lxmfAddress(id.pub);
+    return id;
+  }
+  async function keepProfile(nick, id) {
+    await idb("put", { nick: nick, x: id.x.privateKey, e: id.e.privateKey, pub: id.pub }, "p");
+  }
+  function dropProfile() { return idb("del", null, "p"); }
 
   // Whether this browser can seal: a secure page and the two curves.
   async function supported() {
@@ -206,6 +345,9 @@
   }
 
   root.E2E = { PREFIX: PREFIX, supported: supported, mine: mine, newIdentity: newIdentity, seal: seal, open: open,
+               rawOf: rawOf, fromRaw: fromRaw, loginValue: loginValue, fromPassword: fromPassword, lock: lock,
+               unlock: unlock, relock: relock, profileId: profileId, keepProfile: keepProfile, dropProfile: dropProfile,
+               jsSha256: jsSha256, jsPbkdf2: jsPbkdf2, KDF_N: KDF_N,
                isSealed: isSealed, safetyCode: safetyCode, lxmfAddress: lxmfAddress, identityHash: identityHash,
                encryptFor: encryptFor, decryptWith: decryptWith, hex: hex, unhex: unhex, b64: b64, unb64: unb64,
                mpRead: mpRead };

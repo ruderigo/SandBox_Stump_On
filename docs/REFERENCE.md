@@ -547,19 +547,37 @@ the bugs fixed along the way:
 
 ## Registered profiles (people without a FireFly)
 
-`/profile` (linked from the chat's own pop-up and the Files page): a
-nickname and a password. Logged in from any browser, a profile carries
-its nick (no one else can take it, and the chat keeps it), its credits
-and its private messages, on this Stump and every Stump of its chain --
-the records go over the chain link only (never the radio), and a Stump
-takes them in only from a signed message that came in on a chain link.
-Credits are counted per Stump and merged, so spending on two Stumps
-before they sync loses nothing; the same nick registered on two Stumps
-before they sync: one keeps it, the other becomes `nick-xxxx`.
-Passwords are salted and hashed; wrong ones get the `/admin` lockout.
-There's no email: `/admin` → System → *Registered profiles* resets a
-password or deletes a profile (chain-wide). A profile doesn't let you
-write in `hybrid`'s other rooms -- that takes a FireFly's `/auth`.
+**The welcome portal** (1.0.0-beta.144): `/rrc` opens on it, before the
+chat. *Continue as a guest* (one tap): a `firefly-xxxx` name (`/nick`
+still works) and an identity made in the browser for sealed DMs, reused
+as long as the browser keeps the Stump's cookie; nothing is kept, and a
+guest can't register that identity later. *Log in* or *Create a profile*:
+an identity and a profile are made together, at the start. On plain HTTP
+the portal offers the guest only (the browser's crypto is off there).
+
+A profile: a nickname and a password, HTTPS only. The password never
+leaves the browser: it derives a login value (PBKDF2-SHA256, 50,000
+rounds, salted with the nick), the only thing sent, and an unlock value,
+which locks the person's identity (AES-GCM) for the Stump to keep. The
+Stump hashes the login value as it hashed passwords and can't open the
+locked identity; logging in from any browser hands it back to be unlocked
+there. A profile carries its nick (no one else can take it, and the chat
+keeps it), its credits, its identity and its private messages, on this
+Stump and every Stump of its chain -- the records go over the chain link
+only (never the radio), and a Stump takes them in only from a signed
+message that came in on a chain link. Credits are counted per Stump and
+merged, so spending on two Stumps before they sync loses nothing; the
+same nick registered on two Stumps before they sync: one keeps it, the
+other becomes `nick-xxxx`. Wrong passwords get the `/admin` lockout.
+`/profile`: the balance, a new password (the identity locked again, the
+same one), log out. There's no email: `/admin` → System → *Registered
+profiles* resets a password (turned into a login value in the admin's
+browser, plain HTTP too) -- the identity is dropped and the next login
+makes a new one, which contacts see as a key change -- or deletes a
+profile (chain-wide). Profiles from before 1.0.0-beta.144 (a hash of the
+typed password) are removed at start and refused from older Stumps: a
+fresh start. A profile doesn't let you write in `hybrid`'s other rooms --
+that takes a FireFly's `/auth`.
 
 Visitors without a profile: a browser keeps a visitor ID (a cookie)
 rather than being known by its address; a client that keeps no cookies

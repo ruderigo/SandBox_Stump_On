@@ -80,7 +80,7 @@ check("after a restart the poll says so (the browser gives its key again)",
 
 s, ct, b = req('/e2e.js')
 check("/e2e.js is served", s.startswith('200') and "javascript" in ct and "E2E" in b, (s, ct))
-s, ct, b = req('/rrc')
+s, ct, b = req('/rrc', headers=('Cookie: stump_in=1',))      # past the welcome portal (1.0.0-beta.144)
 check("the chat page loads it (alone, asking again when busy) and then starts sealing",
       "loadScript('/e2e.js').then(e2eStart" in b and "<script src=" not in b, s)
 
