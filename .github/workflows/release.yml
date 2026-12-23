@@ -106,6 +106,17 @@ jobs:
         # tests/arborist_test.py checks against Arborist's.
         run: python3 -m pip install cryptography pyserial
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          package-manager-cache: false     # v5 caches by default; nothing to cache here
+
+      - name: Playwright's Chromium (as tests.yml; the browser tests, pc_portal's on the CI must run)
+        run: |
+          npm install --no-save --prefix "$HOME/pw" playwright@1.56.0
+          "$HOME/pw/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$HOME/pw/node_modules" >> "$GITHUB_ENV"
+
       - name: Test suite (a release is never built from a failing tree)
         run: |
           # A computer Stump's HTTPS is on 443 (tests/pc/pc_https_test.py)
