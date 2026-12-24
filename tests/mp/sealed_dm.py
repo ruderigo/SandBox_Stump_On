@@ -89,7 +89,7 @@ got = [m["body"] for m in web('/rrc/poll?room=main&since=0', who=B)[1].get("dms"
 check("a plain one is cut as before (the whole line at 400)", any(g == "P" * (rrc.MAX_MESSAGE_LEN - len("/msg bob ")) for g in got), [len(g) for g in got])
 web('/rrc/send', ('/msg bob ' + rrc.SEALED_PREFIX + rrc._b64(data=rrc._lxmf_address(PUBB) + bytes(2500))).encode(), A, 'POST')
 got = [m["body"] for m in web('/rrc/poll?room=main&since=0', who=B)[1].get("dms", [])]
-check("a sealed one has its own ceiling (1,400)", len(got) == 3 and all(len(g) <= rrc.SEALED_MAX_LEN for g in got), [len(g) for g in got])
+check("a sealed one has its own ceiling (1,900)", len(got) == 3 and all(len(g) <= rrc.SEALED_MAX_LEN for g in got), [len(g) for g in got])
 
 # The Stump restarted: keys are in RAM only, so the browser gives it again
 rrc._users[rrc.find_client_by_nick('alice')].pop("pub")
@@ -181,4 +181,57 @@ check("the key's holder is here (as dave2): delivered to him, not kept",
       and ("carol", s3) in inbox(D), d)
 s, d = web('/rrc/send', ('/msg dave ' + rrc.SEALED_PREFIX + "%%%%").encode(), C, 'POST')
 check("a sealed DM that isn't one: refused", d["replies"] == [i18n.t("e2e_bad_seal", "en")], d)
+# ── The sender's own copy (1.0.0-beta.148): the same box, the same rules ──
+E = 'v' + 'e' * 20
+i18n.set_lang(E, 'en')
+IDE = Identity()
+web('/rrc/send', b'/nick erin', E, 'POST')
+give(E, IDE)
+ecid = rrc.find_client_by_nick('erin')
+
+
+def copy_of(n=80):
+    return rrc.SEALED_PREFIX + rrc._b64(data=rrc._lxmf_address(IDE.get_public_key()) + os.urandom(n))
+
+
+def mine():
+    return [m for m in web('/rrc/poll?room=main&since=0', who=E)[1]["dms"]]
+
+
+import os
+c = copy_of()
+body = rrc.SEALED_PREFIX + rrc._b64(data=rrc._lxmf_address(PUBB) + bytes(90))
+s, d = web('/rrc/send', ('/msg BOB ' + body + '\n' + c).encode(), E, 'POST')
+got = mine()
+check("a DM sent with its copy: the copy comes back to the sender, under the name it went to",
+      len(got) == 1 and got[0]["body"] == c and got[0]["to"] == "bob" and got[0]["nick"] == "erin" and got[0]["s"] is True
+      and got[0]["id"] == d.get("sent_id"), (d, got))
+last = web('/rrc/poll?room=main&since=0', who=B)[1]["dms"][-1]
+check("... the reader gets the DM alone, not the copy", last["body"] == body and "to" not in last, last)
+web('/rrc/send', ('/msg bob in the clear\n' + copy_of()).encode(), E, 'POST')
+last = web('/rrc/poll?room=main&since=0', who=B)[1]["dms"][-1]
+check("one that went unsealed: its copy says so", last["body"] == "in the clear" and mine()[-1]["s"] is False, (last, mine()[-1]))
+n = len(mine())
+s, d = web('/rrc/send', ('/msg nobodyhere hi\n' + copy_of()).encode(), E, 'POST')
+check("one that didn't go: no copy kept", len(mine()) == n and "sent_id" not in d, d)
+web('/rrc/send', ('/msg bob hi\nnot sealed').encode(), E, 'POST')
+check("a copy that isn't sealed: not kept", len(mine()) == n)
+web('/rrc/send', ('/msg bob hi\n' + rrc.SEALED_PREFIX + "A" * 2400).encode(), E, 'POST')
+check("... nor one over the limit", len(mine()) == n)
+rrc.send_dm("bob", "erin", "the oldest")
+first = mine()[0]["id"]
+for i in range(rrc.MAX_DMS_PER_USER // 2):
+    rrc.send_dm("bob", "erin", "in %d" % i)
+    rrc.keep_sent(ecid, "/msg bob x", copy_of(20), [rrc.dm_line("erin", "x")])
+got = mine()
+check("sent and received share one queue of %d: the oldest out first" % rrc.MAX_DMS_PER_USER,
+      len(got) == rrc.MAX_DMS_PER_USER and got[0]["id"] > first and got[-1].get("to") == "bob"
+      and len([m for m in got if m.get("to")]) == rrc.MAX_DMS_PER_USER // 2 and [m["id"] for m in got] == sorted(m["id"] for m in got),
+      (len(got), got[0]))
+old_age = rrc._age_s
+rrc._age_s = lambda t0: rrc.DM_TTL_SECONDS + 1
+check("after 72 hours: both gone", mine() == [])
+rrc._age_s = old_age
+check("the poll names this Stump's release", "rel" in web('/rrc/poll?room=main&since=0', who=E)[1])
+
 print('FAILURES:', FAIL)

@@ -651,7 +651,8 @@ Every command and reply is in
   (`/rrc/key`). A DM to someone on the same Stump whose key it knows is
   sealed in the browser as an LXMF message (encrypted for them, signed)
   and opened in theirs; the Stump carries `e2e1:` and base64, up to
-  1,400 characters. Anything else (plain HTTP, an older browser, a bot)
+  1,900 characters (1,400 before 1.0.0-beta.148: 400 characters of Chinese
+  or of joined emoji were cut). Anything else (plain HTTP, an older browser, a bot)
   goes as before.
 - **A thread's status** (1.0.0-beta.135), one line above it, updated
   on each poll: 🔒 and a 16-digit code (the same on both screens means
@@ -661,7 +662,9 @@ Every command and reply is in
   same way. Opening it asks that Stump for the person's key, only then and
   only of a Stump whose beacon says it answers (`ks`): `[KEY?] rod`,
   answered `[KEY] rod <key, base64>` or `[KEY] rod -`. An answer nobody
-  asked for, or from another Stump, is ignored. A key is kept about two
+  asked for, or from another Stump, is ignored. A Stump whose beacon
+  wasn't heard yet is asked too (1.0.0-beta.148), titled `#main`, which an
+  older one drops. A key is kept about two
   minutes before it's asked again. No key, or an older Stump: unsealed,
   marked not secure. `GET /rrc/key?nick=rod@LaBuche` says `"asking": true`
   while the answer is on its way.
@@ -670,6 +673,13 @@ Every command and reply is in
 - **What the page checks** (1.0.0-beta.147): a sealed DM signed by someone
   else than the name it came under isn't shown, and the same sealed DM
   received twice shows once.
+- **DMs you sent** (1.0.0-beta.148): with each DM the page sends a copy
+  sealed to your own key (`/msg bob ...`, a line break, `e2e1:...`), kept in
+  your box with the DMs received (`"to"`: who it went to; `"s"`: whether it
+  went sealed) and by the same rules: 60 in all, the oldest out first, 72
+  hours, a restart clears them. So your half of a thread is there after a
+  refresh or a login on another browser. Not on plain HTTP (no key to seal
+  with), nor for voice notes.
 - **Waiting for their reader** (1.0.0-beta.135): a sealed DM goes to
   whoever holds the key it's sealed to (its first 16 bytes, an LXMF
   address), whatever name it was sent to. When their browser isn't

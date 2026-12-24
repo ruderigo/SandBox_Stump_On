@@ -112,6 +112,15 @@ const [URL1, URL2] = process.argv.slice(2);
   await has(alice, "bob@Secondpc", long.trim());
   out.alice_long = (await thread(alice, "bob@Secondpc")).some((m) => m.body === long.trim() && m.secure);
   out.long_info = [await thread(alice, "bob@Secondpc"), await thread(bob, "alice@Firstpc"), await status(bob)];
+  // The largest DMs the page can make: 400 characters of Chinese, of joined emoji (1.0.0-beta.148)
+  out.full = [];
+  for (const c of ["漢", "👨‍👩‍👧‍👦"]) {
+    const t = c.repeat(400).slice(0, c.length === 1 ? 400 : 396);
+    await alice.evaluate(() => openDM("bob@Secondpc"));
+    await say(alice, t);
+    await has(bob, "alice@Firstpc", t);
+    out.full.push((await thread(bob, "alice@Firstpc")).some((m) => m.body === t && m.secure));
+  }
   // What the second Stump holds for bob: sealed
   const held = await bob.evaluate(async () => (await (await fetch("/rrc/poll?room=wifi-mesh&since=0")).json()).dms.map((m) => ({ id: m.id, body: m.body })));
   out.stump_holds = held.map((h) => h.body);
@@ -126,6 +135,34 @@ const [URL1, URL2] = process.argv.slice(2);
   await bob.reload();
   await has(bob, "alice@Firstpc", "the cake is in the oven");
   out.after_refresh = (await thread(bob, "alice@Firstpc")).filter((m) => m.body === "the cake is in the oven").length;
+  // His own long answer too, once, marked sealed (1.0.0-beta.148)
+  await has(bob, "alice@Firstpc", long.trim());
+  out.mine_after_refresh = (await thread(bob, "alice@Firstpc")).filter((m) => m.body === long.trim()).map((m) => m.secure);
+  out.mine_unread = await bob.evaluate(() => dmUnread["alice@Firstpc"] === Object.values(dmThreads["alice@Firstpc"]).filter((m) => !m.to && m.kind === "dm").length);
+  // Live on alice's page: hers drawn once, though the Stump hands her copy back
+  await alice.waitForTimeout(5000);
+  out.mine_live = (await thread(alice, "bob@Secondpc")).filter((m) => m.body === "the cake is in the oven").length;
+  // A DM that comes before its sender's key is known: closed, then opened by itself
+  out.late = await bob.evaluate(async (raw) => {
+    localStorage.clear();
+    const n = "alice@Firstpc", ask = e2eAsk, m = { id: 99700, nick: n, body: raw, kind: "dm" };
+    e2eAsk = () => Promise.resolve({ k: null });
+    dmThreads[n].push(m); e2eOpen(m);
+    await new Promise((r) => setTimeout(r, 1500));
+    const closed = m.body; e2eAsk = ask; openDM(n);
+    await new Promise((r) => setTimeout(r, 4000));
+    return [closed !== "the cake is in the oven", m.body, !!m.secure];
+  }, held[0].body);
+  // Updated since the page was opened: loaded again, but not while something is being typed
+  await bob.evaluate(() => { window.oldPage = 1; document.getElementById("in").value = "half a sent"; REL = "1.0.0-beta.1"; });
+  await bob.waitForTimeout(5000);
+  out.typing = await bob.evaluate(() => window.oldPage === 1 && document.getElementById("in").value);
+  await bob.evaluate(() => { document.getElementById("in").value = ""; });
+  await bob.waitForFunction(() => !window.oldPage && !!window.ME, null, { timeout: 20000 }).catch(() => {});
+  out.reloaded = await bob.evaluate(() => [!window.oldPage, REL]);
+  await bob.evaluate(() => { window.oldPage = 1; REL = "1.0.0-beta.1"; });
+  await bob.waitForTimeout(5000);
+  out.once = await bob.evaluate(() => window.oldPage === 1);
   out.refresh_info = await bob.evaluate(() => [Object.keys(dmThreads).map((k) => [k, dmThreads[k].map((m) => [m.id, m.body])]), localStorage.getItem("e2e-seen"), nick, !!ME]);
   // Signed by alice, under mallory's name: not shown
   out.other = await bob.evaluate(async (raw) => {
@@ -164,10 +201,19 @@ try:
         code = lambda t: "".join(c for c in t.split(":", 1)[-1].split(".")[0] if c.isalnum())
         check("the lock on both screens, with the same code", a[0] == b[0] == "ok" and code(a[1]) and code(a[1]) == code(b[1]), (a, b))
         check("a long answer comes back whole, sealed", o.get("alice_long") is True, o.get("long_info"))
+        check("400 characters of Chinese, and of joined emoji: whole, sealed", o.get("full") == [True, True], o.get("full"))
         check("the Stump holds them sealed", o.get("stump_holds") and all(x.startswith("e2e1:") for x in o["stump_holds"]), o.get("stump_holds"))
         t = o.get("twice", [0, 1])
         check("the same sealed DM sent again: shown once", t[0] == t[1], t)
         check("... and a refresh still shows it", o.get("after_refresh") == 1, (o.get("after_refresh"), o.get("refresh_info")))
+        check("... his own answer too, once, marked sealed, not counted as unread",
+              o.get("mine_after_refresh") == [True] and o.get("mine_unread") is True, (o.get("mine_after_refresh"), o.get("mine_unread")))
+        check("... and on the page that sent it, a DM is drawn once", o.get("mine_live") == 1, o.get("mine_live"))
+        check("a DM that came before its sender's key: opened by itself once the key is there",
+              o.get("late") == [True, "the cake is in the oven", True], o.get("late"))
+        check("the Stump updated since the page was opened: not reloaded while typing", o.get("typing") == "half a sent", o.get("typing"))
+        check("... then loaded again, once", (o.get("reloaded") or [0])[0] is True and str(o["reloaded"][1]).startswith("1.0.0-beta.")
+              and o["reloaded"][1] != "1.0.0-beta.1" and o.get("once") is True, (o.get("reloaded"), o.get("once")))
         check("signed by alice under another name: not shown, said whose it is",
               "cake" not in o.get("other", ["cake"])[0] and "alice" in o["other"][0] and o["other"][1] is False, o.get("other"))
 finally:

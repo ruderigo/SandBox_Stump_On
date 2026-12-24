@@ -141,6 +141,10 @@ const [S, H, PW, PW2] = process.argv.slice(2);
   await g.page.press("#in", "Enter");
   await b.page.waitForFunction(() => Object.values(window.dmThreads).some((t) => t.some((m) => m.secure)), null, { timeout: 30000 }).catch(() => {});
   out.b_got = await b.page.evaluate(() => Object.values(window.dmThreads).flat().map((m) => ({ body: m.body, secure: !!m.secure })));
+  // Her answer: there in the next browser she logs in from (1.0.0-beta.148)
+  await b.page.fill("#in", "/msg " + out.g_nick + " hello back");
+  await b.page.press("#in", "Enter");
+  await b.page.waitForTimeout(4000);
   // 5. A new password, in /profile; a third browser logs in with it: the same identity.
   await b.page.goto(S + "/profile");
   await b.page.click("summary");
@@ -155,6 +159,8 @@ const [S, H, PW, PW2] = process.argv.slice(2);
   await login(c.page, PW2);
   await c.page.waitForSelector("#log", { timeout: 30000 }).catch(() => {});
   out.c_me = await meOf(c.page);
+  await c.page.waitForFunction(() => Object.values(window.dmThreads).flat().filter((m) => m.secure).length > 1, null, { timeout: 20000 }).catch(() => {});
+  out.c_thread = await c.page.evaluate((n) => (window.dmThreads[n] || []).map((m) => [m.nick, m.body, !!m.secure]), out.g_nick);
   // Her second browser, left on /profile, goes back to the portal too (1.0.0-beta.147)
   await b.page.waitForSelector("#register", { timeout: 20000 }).catch(() => {});
   out.b_back = await b.page.evaluate(() => !!document.getElementById("register") && !document.getElementById("pwchange"));
@@ -202,6 +208,8 @@ const [S, H, PW, PW2] = process.argv.slice(2);
           for m in out.get("b_got", [])), out.get("b_got"))
     check("a new password: said, and a third browser logs in with it -- still the same identity",
           len(out.get("changed") or "") > 3 and out.get("c_me") == out.get("a_me"), (out.get("changed"), out.get("c_me")))
+    check("... with both halves of the conversation: the DM received and the one she sent", out.get("c_thread") == [
+          [out.get("g_nick"), "hello from a guest", True], ["Lune", "hello back", True]], out.get("c_thread"))
     check("... and the page left open on /profile goes back to the portal", out.get("b_back") is True, out.get("b_back"))
     check("the guest's 'create a profile': back to the portal", out.get("g_back") is True, out.get("g_back"))
     check("on plain HTTP: the guest only", out.get("http") == {"guest": True, "login": False, "register": False}, out.get("http"))
