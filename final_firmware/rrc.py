@@ -68,6 +68,7 @@ MAX_MESSAGE_LEN = 400
 SEALED_PREFIX = "e2e1:"
 SEALED_MAX_LEN = 1400
 MAX_NICK_LEN = 16
+MSG_HEAD_MAX = 5 + MAX_NICK_LEN * 2 + 2   # "/msg <nick>@<stump> " (1.0.0-beta.147: only "/msg <nick> " was foreseen)
 MAX_ROOM_NAME_LEN = 20
 MAX_USERS = 40
 USER_TIMEOUT = 300          # seconds of silence before a user is dropped from a room roster
@@ -1284,8 +1285,62 @@ def _deliver_held(client_id, addr):
         print("[rrc] sealed DMs on the SD card not delivered:", e)
 
 
+# A key is listed for a visitor only once their browser proves it holds the
+# private half (1.0.0-beta.147): it signs a challenge made for that visitor,
+# in this run of the Stump.
+_boot_secret = []
+
+
+def key_challenge(client_id):
+    """What this visitor's browser signs (hex): theirs alone, and only
+    until the Stump restarts."""
+    import os
+    try:
+        import hashlib
+    except ImportError:
+        import uhashlib as hashlib
+    if not _boot_secret:
+        _boot_secret.append(os.urandom(16))
+    return hashlib.sha256(_boot_secret[0] + str(client_id).encode()).digest()[:16].hex()
+
+
+def prove_key(client_id, pub_hex, sig_hex):
+    """set_key, once the signature shows the key is theirs."""
+    try:
+        pub, sig = bytes.fromhex(pub_hex), bytes.fromhex(sig_hex)
+        if len(pub) != 64 or len(sig) != 64:
+            return False
+        from urns.crypto.ed25519 import Ed25519PublicKey
+        Ed25519PublicKey.from_public_bytes(pub[32:]).verify(sig, ("stump-key:" + key_challenge(client_id)).encode())
+    except Exception:
+        return False
+    return set_key(client_id, pub_hex)
+
+
+# Someone on another Stump ("rod@LaBuche"): their key is asked of that Stump
+# when it's needed (rrc_mesh.remote_key), set by it.
+REMOTE_KEY = [None]
+
+
+def remote_key(nick):
+    """(key, state) for someone on another Stump: {"nick", "pub", "addr"} or
+    None; state "ok", "asking" (their Stump was asked), "none" (they have no
+    key, or their Stump can't say) or "gone" (nobody known by that name).
+    (None, None) for someone here."""
+    cid = find_client_by_nick(nick)
+    if cid is None:
+        return (None, "gone") if "@" in str(nick) else (None, None)
+    if not str(cid).startswith("@") or REMOTE_KEY[0] is None:
+        return None, None
+    pub, state = REMOTE_KEY[0](cid)
+    if pub is None:
+        return None, state
+    return {"nick": _reachable[cid]["nick"], "pub": pub, "addr": _lxmf_address(bytes.fromhex(pub)).hex()}, "ok"
+
+
 def set_key(client_id, pub_hex):
-    """This visitor's public key (128 hex). False if it isn't one."""
+    """This visitor's public key (128 hex), already proven theirs
+    (prove_key). False if it isn't one."""
     try:
         pub = bytes.fromhex(pub_hex)
     except (ValueError, TypeError):
@@ -1564,10 +1619,10 @@ def handle_input(client_id, room, text):
         # A notice: up to the billboard's own lengths (title 80, body 600),
         # its line breaks kept -- more than a chat line.
         text = "".join(ch for ch in text[:POST_CMD_MAX] if ord(ch) >= 32 and ord(ch) != 127 or ch == "\n").strip()
-    elif text[:5].lower() == "/msg " and (" " + SEALED_PREFIX) in text[:5 + MAX_NICK_LEN + 2]:
+    elif text[:5].lower() == "/msg " and (" " + SEALED_PREFIX) in text[:MSG_HEAD_MAX + len(SEALED_PREFIX)]:
         # A sealed DM (beta.134): longer than a chat line; send_dm holds
         # it to SEALED_MAX_LEN. "/msg <nick> " in front of it.
-        text = _clean(text, SEALED_MAX_LEN + 5 + MAX_NICK_LEN + 1)
+        text = _clean(text, SEALED_MAX_LEN + MSG_HEAD_MAX)
     else:
         text = _clean(text, MAX_MESSAGE_LEN)
     if not text:
@@ -1766,10 +1821,16 @@ def _handle_core(client_id, room, text, user, lang):
             if addr is None:
                 return [i18n.t("e2e_bad_seal", lang)], None
             cid = holder_of(addr)
-            if cid is None:
+            if cid is not None:
+                target = _users[cid]["nick"]
+            elif "@" in target:
+                # Someone on another Stump (1.0.0-beta.147): there as it is,
+                # sealed; that Stump gives it to whoever holds the key.
+                if not str(find_client_by_nick(target) or "").startswith("@"):
+                    return [no_such(target)], None
+            else:
                 where = hold_sealed(user["nick"], addr, body)
                 return [dm_line(user["nick"], body), i18n.t("e2e_held_" + where, lang, nick=target)], None
-            target = _users[cid]["nick"]
         ok, info = send_dm(user["nick"], target, body)
         if not ok:
             # info is a plain reason string send_dm assembles itself,

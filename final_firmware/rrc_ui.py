@@ -304,7 +304,17 @@ function voiceEngine(opus){
   }).catch(function(e){ delete engines[name]; throw e; });
   return engines[name];
 }
-function e2eGive(){ if(ME) fetchRetry('/rrc/key',{method:'POST',body:E2E.hex(ME.pub)}).catch(function(){}); }
+// The key this browser gives comes with a proof that it's its own: the
+// Stump's challenge, signed (1.0.0-beta.147).
+var giving=false;
+function e2eGive(){
+  if(!ME || giving) return;
+  giving=true;
+  fetchRetry('/rrc/key?me=1').then(function(r){ return r.json(); })
+   .then(function(d){ return E2E.prove(ME, d.challenge); })
+   .then(function(s){ return fetchRetry('/rrc/key',{method:'POST',body:E2E.hex(ME.pub)+' '+s}); })
+   .catch(function(){}).then(function(){ giving=false; });
+}
 // A profile's identity was unlocked at the portal and kept in this
 // browser; a guest's is its own (1.0.0-beta.144). A profile whose
 // identity isn't here (another browser cleared it): back to the portal.
@@ -319,11 +329,31 @@ function e2eStart(){
       return fetch('/portal/leave',{method:'POST',credentials:'same-origin'})
         .then(function(){ location.href='/rrc'; return null; });
     });
-  }).then(function(id){ if(id){ ME=id; e2eGive(); } })
+  }).then(function(id){
+    if(!id) return;
+    ME=id; e2eGive();
+    // Sealed DMs that came before this browser's key was ready (a refresh
+    // reads them at once): opened now (1.0.0-beta.147; they stayed closed).
+    unopened.splice(0).forEach(function(u){ u[0].body=u[1]; e2eOpen(u[0]); });
+  })
    .catch(function(){});
 }
-function e2eKeyBy(q){
-  return fetchRetry('/rrc/key?'+q).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+// {k: the key or null, asking: their Stump was asked for it, gone: nobody
+// reachable by that name}. For someone on another Stump the first question
+// takes a moment (rrc_mesh.remote_key).
+function e2eAsk(q){
+  return fetchRetry('/rrc/key?'+q).then(function(r){
+    return r.json().then(function(d){ return r.ok ? {k:d} : {k:null, asking:!!d.asking, gone:!!d.gone}; });
+  }).catch(function(){ return {k:null}; });
+}
+function e2eKeyBy(q){ return e2eAsk(q).then(function(a){ return a.k; }); }
+// The same, waiting while their Stump is being asked.
+function e2eKeyWait(q, n){
+  n=n||0;
+  return e2eAsk(q).then(function(a){
+    if(!a.asking || n>14) return a.k;
+    return wait(1500).then(function(){ return e2eKeyWait(q, n+1); });
+  });
 }
 // The Signal way: the first key seen for a person is remembered, and a
 // different one later is said (true), never silently taken.
@@ -337,14 +367,62 @@ function e2eNote(who, text){
   box.push(m);
   if(viewingDM===who) render(m);
 }
+// Who signed a sealed DM shown under the name `who` (h: the signer's
+// address): {pub}, or {pub, other: their name} when it's someone else's
+// key, or null. The key this browser remembers for the name first, then the
+// one the Stump gives for it, then whoever holds that address
+// (1.0.0-beta.147).
+function e2eSigner(who, h){
+  function base(n){ return String(n).split('@')[0].toLowerCase(); }
+  function found(pub, name){ return base(name)===base(who) ? {pub:pub} : {pub:pub, other:name}; }
+  var rem=e2eRemembered(who);
+  return (rem ? E2E.lxmfAddress(E2E.unhex(rem)) : Promise.resolve(null)).then(function(a){
+    if(a && E2E.hex(a)===h) return {pub:E2E.unhex(rem)};
+    return e2eKeyWait('nick='+encodeURIComponent(who)).then(function(k){
+      if(k && k.addr===h) return {pub:E2E.unhex(k.pub)};
+      return e2eKeyBy('addr='+h).then(function(b){
+        if(b) return found(E2E.unhex(b.pub), b.nick);
+        return e2eByAddr(h).then(function(p){ return p ? found(p.pub, p.who) : null; });
+      });
+    });
+  });
+}
+// The same sealed DM a second time (sent again by someone on the way):
+// shown once. The Stump gives each DM an id; the same seal under another id
+// is a repeat. (A refresh reads the same ids.) Known by its last 32 bytes,
+// the seal's own check, decoded: base64 can be written in two ways.
+function e2eTwice(raw, m){
+  var seen={}, tail, was;
+  try{ tail=btoa(atob(raw.slice(raw.indexOf(':')+1)).slice(-32)); }catch(e){ return false; }
+  try{ seen=JSON.parse(localStorage.getItem('e2e-seen')||'{}'); }catch(e){}
+  was=seen[tail];
+  if(was!==undefined && was!==m.id){
+    Object.keys(dmThreads).forEach(function(t){
+      var i=dmThreads[t].indexOf(m);
+      if(i>=0) dmThreads[t].splice(i,1);
+    });
+    return true;
+  }
+  if(was===undefined){
+    seen[tail]=m.id;
+    var ks=Object.keys(seen);
+    while(ks.length>300) delete seen[ks.shift()];
+    try{ localStorage.setItem('e2e-seen', JSON.stringify(seen)); }catch(e){}
+  }
+  return false;
+}
+var unopened=[];
 function e2eOpen(m){
-  var raw=m.body;
+  var raw=m.body, other=null;
   m.sealed=true;
-  if(!ME){ m.body=I18N_E2E.here; return; }
+  if(!ME){ unopened.push([m, raw]); m.body=I18N_E2E.here; return; }
   m.body=I18N_E2E.opening;
-  E2E.open(ME, raw, e2eByAddr)
-   .then(function(r){
+  E2E.open(ME, raw, function(h){
+    return e2eSigner(m.nick, h).then(function(s){ if(!s) return null; other=s.other; return s.pub; });
+  }).then(function(r){
      if(!r){ m.body=I18N_E2E.notmine; return; }
+     if(e2eTwice(raw, m)) return;
+     if(other){ m.body=I18N_E2E.other.split('{nick}').join(m.nick).replace('{who}', other); return; }
      m.body=r.text; m.secure=true;
      if(e2eChanged(m.nick, E2E.hex(r.pub))) e2eNote(m.nick, I18N_E2E.changed.replace('{nick}', m.nick));
    })
@@ -364,7 +442,8 @@ function e2eStatus(){
   if(!viewingDM){ e2eSt.hidden=true; e2eSt.dataset.kind=''; return; }
   var who=viewingDM;
   if(!ME){ e2eShow('no', '⚠ '+I18N_E2E.insecure); return; }
-  e2eKeyBy('nick='+encodeURIComponent(who)).then(function(k){
+  e2eAsk('nick='+encodeURIComponent(who)).then(function(a){
+    var k=a.k;
     if(viewingDM!==who) return;
     if(k){
       if(e2eChanged(k.nick, k.pub)) e2eNote(who, I18N_E2E.changed.replace('{nick}', who));
@@ -372,26 +451,25 @@ function e2eStatus(){
         if(viewingDM===who) e2eShow('ok', I18N_E2E.code.replace('{nick}', who).replace('{code}', c));
       });
     }
-    if(e2eRemembered(who)) e2eShow('wait', I18N_E2E.waiting.replace('{nick}', who));
+    if(a.asking) e2eShow('wait', I18N_E2E.asking.replace('{nick}', who));
+    else if(a.gone) e2eShow('no', '⚠ '+I18N_E2E.gone.replace('{nick}', who));
+    else if(e2eRemembered(who)) e2eShow('wait', I18N_E2E.waiting.replace('{nick}', who));
     else e2eShow('no', '⚠ '+I18N_E2E.insecure);
   });
 }
-// A sender's key by address: from the Stump, else from the keys this
-// browser remembers (the Stump may have restarted since).
+// A signer's key by address, from the keys this browser remembers (the
+// Stump may have restarted since): {pub, who}, or null.
 function e2eByAddr(h){
-  return e2eKeyBy('addr='+h).then(function(k){
-    if(k) return E2E.unhex(k.pub);
-    var keys=[];
-    try{
-      for(var i=0;i<localStorage.length;i++){
-        var n=localStorage.key(i);
-        if(n.indexOf('e2e-peer:')===0) keys.push(localStorage.getItem(n));
-      }
-    }catch(e){}
-    return Promise.all(keys.map(function(p){
-      return E2E.lxmfAddress(E2E.unhex(p)).then(function(a){ return E2E.hex(a)===h ? E2E.unhex(p) : null; });
-    })).then(function(r){ return r.filter(function(x){ return x; })[0]||null; });
-  });
+  var keys=[];
+  try{
+    for(var i=0;i<localStorage.length;i++){
+      var n=localStorage.key(i);
+      if(n.indexOf('e2e-peer:')===0) keys.push([localStorage.getItem(n), n.slice(9)]);
+    }
+  }catch(e){}
+  return Promise.all(keys.map(function(p){
+    return E2E.lxmfAddress(E2E.unhex(p[0])).then(function(a){ return E2E.hex(a)===h ? {pub:E2E.unhex(p[0]), who:p[1]} : null; });
+  })).then(function(r){ return r.filter(function(x){ return x; })[0]||null; });
 }
 
 // Nicks the server knows are other Stump nodes (their stump.node beacons).
@@ -1011,7 +1089,7 @@ function poll(){
        adoptThread(m.nick);
        var box=dmThreads[m.nick]=dmThreads[m.nick]||[];
        box.push(m);
-       if(window.E2E && E2E.isSealed(m.body)) e2eOpen(m);
+       if(String(m.body).indexOf('e2e1:')===0) e2eOpen(m);
        if(viewingDM===m.nick){ render(m); }
        else{ dmUnread[m.nick]=(dmUnread[m.nick]||0)+1; }
      });
@@ -1079,7 +1157,7 @@ function send(text){
   var prep=Promise.resolve({out:outgoing, secure:false});
   if(ME && (isDMReply || directMsgMatch)){
     var to0=isDMReply ? viewingDM : directMsgMatch[1], txt0=isDMReply ? text : directMsgMatch[2].trim();
-    prep=e2eKeyBy('nick='+encodeURIComponent(to0)).then(function(k){
+    prep=e2eKeyWait('nick='+encodeURIComponent(to0)).then(function(k){
       // Their key from the Stump; else the one remembered here (⏳): sealed
       // all the same, and the Stump keeps it until their browser is back.
       var pub=k ? k.pub : e2eRemembered(to0);
@@ -1298,7 +1376,7 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False, profile="")
               .replace("REC_URL_INIT", _js(rec_url or ""))
               .replace("I18N_E2E_INIT", _js({k: i18n.t("e2e_" + k, lang)
                                              for k in ("opening", "here", "notmine", "bad", "changed", "code",
-                                                       "secure", "insecure", "waiting")}))
+                                                       "secure", "insecure", "waiting", "asking", "gone", "other")}))
               .replace("PROFILE_INIT", _js(profile or ""))
               .replace("ROOM_INIT", _js(room))
               .replace("NICK_INIT", _js(nick))
@@ -1546,6 +1624,17 @@ function post(url, d){
   return fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d),credentials:'same-origin'})
     .then(function(r){ return r.json().catch(function(){ return {error:'?'}; }); });
 }
+// Logged in somewhere else since (one session per profile): back to the
+// portal, as the chat does (1.0.0-beta.147).
+setInterval(function(){
+  if(document.hidden) return;
+  fetch('/portal/mine',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'same-origin'})
+    .then(function(r){
+      if(r.status!==403) return;
+      var go=function(){ location.href='/rrc'; };
+      if(window.E2E) E2E.dropProfile().then(go, go); else go();
+    }).catch(function(){});
+}, 5000);
 f.onsubmit=function(e){
   e.preventDefault();
   var nick=f.dataset.nick, old=f.elements.old.value, pw=f.elements.pw.value, ov, nv;

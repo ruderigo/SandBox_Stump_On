@@ -651,12 +651,25 @@ Every command and reply is in
   (`/rrc/key`). A DM to someone on the same Stump whose key it knows is
   sealed in the browser as an LXMF message (encrypted for them, signed)
   and opened in theirs; the Stump carries `e2e1:` and base64, up to
-  1,400 characters. Anything else (plain HTTP, an older browser, a bot,
-  someone on another Stump for now) goes as before.
+  1,400 characters. Anything else (plain HTTP, an older browser, a bot)
+  goes as before.
 - **A thread's status** (1.0.0-beta.135), one line above it, updated
   on each poll: 🔒 and a 16-digit code (the same on both screens means
   no one in between); ⏳ waiting for their key; ⚠ not secure. A
   different key for the same person later is said in the thread.
+- **Between Stumps** (1.0.0-beta.147): a DM to `nick@Stump` is sealed the
+  same way. Opening it asks that Stump for the person's key, only then and
+  only of a Stump whose beacon says it answers (`ks`): `[KEY?] rod`,
+  answered `[KEY] rod <key, base64>` or `[KEY] rod -`. An answer nobody
+  asked for, or from another Stump, is ignored. A key is kept about two
+  minutes before it's asked again. No key, or an older Stump: unsealed,
+  marked not secure. `GET /rrc/key?nick=rod@LaBuche` says `"asking": true`
+  while the answer is on its way.
+- **A key comes with its proof** (1.0.0-beta.147): the browser signs the
+  Stump's challenge (`GET /rrc/key?me=1`) and posts `<key> <signature>`.
+- **What the page checks** (1.0.0-beta.147): a sealed DM signed by someone
+  else than the name it came under isn't shown, and the same sealed DM
+  received twice shows once.
 - **Waiting for their reader** (1.0.0-beta.135): a sealed DM goes to
   whoever holds the key it's sealed to (its first 16 bytes, an LXMF
   address), whatever name it was sent to. When their browser isn't

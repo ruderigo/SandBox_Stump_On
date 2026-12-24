@@ -500,6 +500,7 @@ def caps():
     out["lb"] = 1                         # takes #lora-mesh broadcasts (rrc_mesh, 1.0.0-beta.58)
     out["rs"] = 1                         # rooms with a scope (rooms.py, 1.0.0-beta.62)
     out["np"] = 1                         # takes a long names list in parts, "[NAMES 1/2] ..." (rrc_mesh, 1.0.0-beta.70)
+    out["ks"] = 1                         # answers "[KEY?] rod" with rod's public key (rrc_mesh, 1.0.0-beta.147)
     out["lj"] = 1                         # puts a cut line back together, "[+id 2/4] ..." (rrc_mesh, 1.0.0-beta.101)
     try:
         import chain

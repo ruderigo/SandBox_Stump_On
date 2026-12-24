@@ -27,13 +27,30 @@ def web(path, body=b'', who=None, method=None):
         return s, b
 
 
+from urns.identity import Identity
+IDA, IDB, ID2 = Identity(), Identity(), Identity()
+
+
+def give(who, ident, pub=None, challenge=None):
+    """As a browser gives its key: the Stump's challenge, signed."""
+    ch = challenge or web('/rrc/key?me=1', who=who)[1]["challenge"]
+    pub = pub or ident.get_public_key().hex()
+    return web('/rrc/key', (pub + ' ' + ident.sign(("stump-key:" + ch).encode()).hex()).encode(), who, 'POST')
+
+
 web('/rrc/send', b'/nick alice', A, 'POST')
 web('/rrc/send', b'/nick bob', B, 'POST')
 check("before: the poll says the Stump has no key for this browser", web('/rrc/poll?room=main&since=0', who=A)[1].get("e2e") is False)
 
-# A public key from the test vector: 32 bytes X25519 + 32 bytes Ed25519
-PUB = bytes(range(64)).hex()
+# A public key: 32 bytes X25519 + 32 bytes Ed25519
+PUB = IDA.get_public_key().hex()
 s, d = web('/rrc/key', PUB.encode(), A, 'POST')
+check("a key without the proof it's theirs: refused (1.0.0-beta.147)", s.startswith('400') and not rrc.has_key(rrc.find_client_by_nick('alice')), (s, d))
+s, d = give(B, IDB, pub=PUB)
+check("... someone else's key, signed with one's own: refused", s.startswith('400') and not rrc.has_key(rrc.find_client_by_nick('bob')), (s, d))
+s, d = give(B, IDA, challenge=web('/rrc/key?me=1', who=A)[1]["challenge"])
+check("... a proof made for another visitor: refused", s.startswith('400') and not rrc.has_key(rrc.find_client_by_nick('bob')), (s, d))
+s, d = give(A, IDA)
 check("a browser gives its key", s.startswith('200') and d == {"ok": True}, (s, d))
 check("... and the poll now says the Stump has it", web('/rrc/poll?room=main&since=0', who=A)[1].get("e2e") is True)
 s, d = web('/rrc/key', b'not-a-key', B, 'POST')
@@ -43,7 +60,7 @@ check("... 63 bytes too", s.startswith('400'), s)
 
 # The LXMF address, as Reticulum makes it
 import hashlib
-ih = hashlib.sha256(bytes(range(64))).digest()[:16]
+ih = hashlib.sha256(bytes.fromhex(PUB)).digest()[:16]
 want = hashlib.sha256(hashlib.sha256(b"lxmf.delivery").digest()[:10] + ih).digest()[:16]
 s, d = web('/rrc/key?nick=alice', who=B)
 check("by nick: her key and her LXMF address (Reticulum's)", s.startswith('200') and d.get("pub") == PUB
@@ -60,8 +77,9 @@ check("no question: 404", web('/rrc/key', who=A)[0].startswith('404'))
 # Sealed to bob's key: since beta.135 the Stump delivers a sealed DM by the
 # address it's sealed to (its first 16 bytes), and keeps it when nobody here
 # holds that key.
-web('/rrc/key', bytes(range(64, 128)).hex().encode(), B, 'POST')
-sealed = rrc.SEALED_PREFIX + rrc._b64(data=rrc._lxmf_address(bytes(range(64, 128))) + bytes(880))
+PUBB = IDB.get_public_key()
+give(B, IDB)
+sealed = rrc.SEALED_PREFIX + rrc._b64(data=rrc._lxmf_address(PUBB) + bytes(880))
 sealed = sealed[:1205]
 web('/rrc/send', ('/msg bob ' + sealed).encode(), A, 'POST')
 got = [m["body"] for m in web('/rrc/poll?room=main&since=0', who=B)[1].get("dms", [])]
@@ -69,7 +87,7 @@ check("a sealed DM of 1,205 characters arrives whole", sealed in got, [len(g) fo
 web('/rrc/send', ('/msg bob ' + "P" * 1200).encode(), A, 'POST')
 got = [m["body"] for m in web('/rrc/poll?room=main&since=0', who=B)[1].get("dms", [])]
 check("a plain one is cut as before (the whole line at 400)", any(g == "P" * (rrc.MAX_MESSAGE_LEN - len("/msg bob ")) for g in got), [len(g) for g in got])
-web('/rrc/send', ('/msg bob ' + rrc.SEALED_PREFIX + rrc._b64(data=rrc._lxmf_address(bytes(range(64, 128))) + bytes(2500))).encode(), A, 'POST')
+web('/rrc/send', ('/msg bob ' + rrc.SEALED_PREFIX + rrc._b64(data=rrc._lxmf_address(PUBB) + bytes(2500))).encode(), A, 'POST')
 got = [m["body"] for m in web('/rrc/poll?room=main&since=0', who=B)[1].get("dms", [])]
 check("a sealed one has its own ceiling (1,400)", len(got) == 3 and all(len(g) <= rrc.SEALED_MAX_LEN for g in got), [len(g) for g in got])
 
@@ -94,7 +112,7 @@ C, D = 'v' + 'c' * 20, 'v' + 'd' * 20
 for c in (C, D):
     i18n.set_lang(c, 'en')
 web('/rrc/send', b'/nick carol', C, 'POST')
-PUB2 = bytes(range(100, 164))
+PUB2 = ID2.get_public_key()
 ADDR2 = rrc._lxmf_address(PUB2)
 
 
@@ -148,7 +166,7 @@ web('/rrc/send', b'/nick dave2', D, 'POST')
 s1b = sealed_for(ADDR2, b"three" * 20)
 propagation._enabled = False
 web('/rrc/send', ('/msg dave ' + s1b).encode(), C, 'POST')      # one more, in memory
-s, dd = web('/rrc/key', PUB2.hex().encode(), D, 'POST')
+s, dd = give(D, ID2)
 got = inbox(D)
 check("his browser gives the key: both arrive, from carol, sealed as sent",
       ("carol", s2) in got and ("carol", s1b) in got, got)

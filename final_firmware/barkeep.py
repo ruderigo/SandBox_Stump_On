@@ -2872,19 +2872,35 @@ async def _r_get_codecs(reader, writer, method, path, headers, ip, identifier, s
 
 
 async def _r_rrc_key(reader, writer, method, path, headers, ip, identifier, secure):
-    # People's public keys, for sealed DMs (1.0.0-beta.134, E4). POST: this
-    # browser's (128 hex). GET ?nick= or ?addr=: someone's, or 404 -- then
-    # the DM goes unsealed, shown as not secure.
+    # People's public keys, for sealed DMs (1.0.0-beta.134, E4). GET ?me=1:
+    # the challenge this browser signs. POST "<key> <signature>" (hex): its
+    # key, listed once the signature shows it's theirs (1.0.0-beta.147).
+    # GET ?nick= or ?addr=: someone's, or 404 -- then the DM goes unsealed,
+    # shown as not secure; "asking": their Stump was asked, ask again.
     if method == "POST":
         length = int(headers.get("content-length", "0"))
         body = await _read_small_body(reader, min(length, 300))
-        ok = rrc.set_key(identifier, _text(body).strip())
+        bits = _text(body).split()
+        ok = len(bits) == 2 and rrc.prove_key(identifier, bits[0], bits[1])
         await _send(writer, "200 OK" if ok else "400 Bad Request", json.dumps({"ok": ok}), "application/json")
         return
+    if _query(path, "me"):
+        await _send(writer, "200 OK", json.dumps({"challenge": rrc.key_challenge(identifier)}), "application/json")
+        return
     nick, addr = _query(path, "nick"), _query(path, "addr")
-    k = rrc.key_of(nick=billboard._url_decode(nick)) if nick else rrc.key_of(addr=addr) if addr else None
+    state = None
+    if nick:
+        nick = billboard._url_decode(nick)
+        k = rrc.key_of(nick=nick)
+        if k is None:
+            k, state = rrc.remote_key(nick)
+    else:
+        k = rrc.key_of(addr=addr) if addr else None
     if k is None:
-        await _send(writer, "404 Not Found", json.dumps({"error": "unknown"}), "application/json")
+        d = {"error": "unknown"}
+        if state in ("asking", "gone"):
+            d[state] = True
+        await _send(writer, "404 Not Found", json.dumps(d), "application/json")
     else:
         await _send(writer, "200 OK", json.dumps(k), "application/json")
 
@@ -3276,8 +3292,7 @@ async def _r_portal(reader, writer, method, path, headers, ip, identifier, secur
             return
         fserv.move_credits(identifier, "p:" + profiles.key(nick))
         _log_in(writer, identifier, rec["nick"])
-        rrc.set_key("p:" + profiles.key(nick), pub)
-        await answer({"ok": True, "nick": rec["nick"]})
+        await answer({"ok": True, "nick": rec["nick"]})      # (the chat page gives the key, with its proof)
         return
     if route == "/portal/login":
         ok, wait = await _profile_pw(nick, login, ip)
@@ -3306,8 +3321,6 @@ async def _r_portal(reader, writer, method, path, headers, ip, identifier, secur
         rec = profiles.get(pn)
         lk, pub = str(d.get("lk") or ""), str(d.get("pub") or "").lower()
         ok = bool(rec) and not rec.get("lk") and profiles.set_identity(pn, lk, pub)
-        if ok:
-            rrc.set_key(identifier, pub)
         await answer({"ok": ok})
         return
     if route == "/portal/password":
