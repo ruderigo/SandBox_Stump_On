@@ -442,6 +442,7 @@ def dm_public(m):
     """A DM as the web poll sends it: a voice note's audio is replaced by
     {"mode", "bytes", "secs"}; the bytes are fetched from /rrc/voice."""
     out = dict(m)
+    out.pop("w", None), out.pop("wk", None)      # (waiting() says it)
     t0 = out.pop("t0", None)
     if t0 is not None:
         out["age"] = _age_s(t0)        # the reader's clock shows when (1.0.0-beta.109)
@@ -1252,17 +1253,36 @@ def holder_of(addr):
     return None
 
 
+# A kept DM is as old as when it was written, not as when it's delivered
+# (1.0.0-beta.149; the rule of 10 Dec: the Stump counts, the reader's clock
+# says the time). In memory it has its own "t0"; one on the SD card has it
+# here, by the end of its text -- lost with a restart, when nobody can tell
+# how long the board was off: then it's as old as its delivery, as before.
+SEAL_TAIL = 24                 # the end of a sealed text: its own check, unlike any other's
+_sd_since = {}                 # seal's tail -> steady ms
+_last_held = [None, None]      # the last DM kept and where, for its sender's copy (keep_sent)
+
+
 def hold_sealed(from_nick, addr, body):
     """Keeps a sealed DM until the browser with addr's key is back: on the
     SD card when the propagation node is on ("sd"), else in memory ("ram")."""
+    where = _hold_sealed(from_nick, addr, body)
+    _last_held[:] = [body, where]
+    return where
+
+
+def _hold_sealed(from_nick, addr, body):
     try:
         import propagation
         if propagation.hold_sealed(bytes.fromhex(addr), _b64(text=body[len(SEALED_PREFIX):]), from_nick):
+            while len(_sd_since) >= 4 * MAX_DMS_PER_USER:
+                _sd_since.pop(min(_sd_since, key=lambda k: _sd_since[k]))
+            _sd_since[body[-SEAL_TAIL:]] = _steady_ms()
             return "sd"
     except Exception as e:
         print("[rrc] sealed DM not kept on the SD card:", e)
     box = _held.setdefault(addr, [])
-    box.append({"from": from_nick, "body": body, "ts": unix_now()})
+    box.append({"from": from_nick, "body": body, "ts": unix_now(), "t0": _steady_ms()})
     del box[:-MAX_DMS_PER_USER]
     while len(_held) > HELD_MAX_ADDRS:
         oldest = min(_held, key=lambda a: _held[a][0]["ts"] if _held[a] else 0)
@@ -1275,16 +1295,33 @@ def _deliver_held(client_id, addr):
     u = _users.get(client_id)
     if not u:
         return
-    now = unix_now()
     for h in _held.pop(addr, []):
-        if now - h["ts"] <= DM_TTL_SECONDS:
-            send_dm(h["from"], u["nick"], h["body"])
+        if _age_s(h["t0"]) <= DM_TTL_SECONDS:
+            send_dm(h["from"], u["nick"], h["body"], t0=h["t0"])
+            _was_delivered(h["body"])
     try:
         import propagation
         for who, lxm in propagation.take_sealed(bytes.fromhex(addr)):
-            send_dm(who, u["nick"], SEALED_PREFIX + _b64(data=lxm))
+            body = SEALED_PREFIX + _b64(data=lxm)
+            send_dm(who, u["nick"], body, t0=_sd_since.pop(body[-SEAL_TAIL:], None))
+            _was_delivered(body)
     except Exception as e:
         print("[rrc] sealed DMs on the SD card not delivered:", e)
+
+
+def _was_delivered(body):
+    """The sender's copy of this DM no longer waits."""
+    tail = body[-SEAL_TAIL:]
+    for box in _dms.values():
+        for m in box:
+            if m.get("wk") == tail:
+                del m["wk"], m["w"]
+
+
+def waiting(client_id):
+    """The DMs this visitor sent that are still kept for their reader:
+    {message id: "ram" or "sd"} (1.0.0-beta.149)."""
+    return {m["id"]: m["w"] for m in _dms.get(client_id, []) if "w" in m}
 
 
 # A key is listed for a visitor only once their browser proves it holds the
@@ -1377,8 +1414,9 @@ def has_key(client_id):
     return bool(u and u.get("pub"))
 
 
-def send_dm(from_nick, to_nick, body, audio=None):
+def send_dm(from_nick, to_nick, body, audio=None, t0=None):
     """Queues a private message. Returns (ok, error_or_recipient_nick).
+    t0: when it was written (steady ms), for one that was kept.
 
     Delivered by polling, same as room messages -- the recipient picks
     it up on their next cycle. Bounded per recipient as a safety valve
@@ -1398,7 +1436,7 @@ def send_dm(from_nick, to_nick, body, audio=None):
     now = unix_now()
     _prune_dms(cid)
     msg = {"id": _next_id[0], "ts": now, "nick": from_nick,
-           "body": body, "kind": "dm", "t0": _steady_ms()}
+           "body": body, "kind": "dm", "t0": _steady_ms() if t0 is None else t0}
     if audio is not None:
         msg["audio"] = audio
     _next_id[0] += 1
@@ -1458,6 +1496,9 @@ def keep_sent(client_id, line, copy, replies):
     _prune_dms(client_id)
     msg = {"id": _next_id[0], "ts": unix_now(), "nick": user["nick"], "body": copy, "kind": "dm",
            "t0": _steady_ms(), "to": to, "s": body.lstrip().startswith(SEALED_PREFIX)}
+    if _last_held[0] is not None and _last_held[0] == body.strip():
+        msg["w"], msg["wk"] = _last_held[1], _last_held[0][-SEAL_TAIL:]     # (its reader isn't here: waiting)
+    _last_held[:] = [None, None]
     _next_id[0] += 1
     box = _dms.setdefault(client_id, [])
     box.append(msg)

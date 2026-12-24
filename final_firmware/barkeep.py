@@ -2769,6 +2769,8 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
         # Voice notes are described here; their audio is fetched
         # separately from /rrc/voice (it isn't JSON).
         "dms": [rrc.dm_public(m) for m in rrc.dms_since(identifier, since_id)],
+        # Which of the DMs this visitor sent still wait for their reader.
+        "held": rrc.waiting(identifier),
         # Who's actually in this room right now -- lets the
         # client offer "select someone to DM" instead of
         # requiring the exact nick typed blind into /msg. Sent
@@ -2944,6 +2946,9 @@ async def _r_post_rrc_send(reader, writer, method, path, headers, ip, identifier
         sent_id = rrc.keep_sent(identifier, text, copy, replies)
         if sent_id is not None:
             out["sent_id"] = sent_id
+            held = rrc.waiting(identifier).get(sent_id)
+            if held:
+                out["held"] = held        # its reader isn't here: kept ("ram" or "sd")
     hello = _greeting(identifier, ip)
     if hello:
         out["hello"] = hello              # "done" once /auth and /nick are in

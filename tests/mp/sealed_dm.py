@@ -181,6 +181,46 @@ check("the key's holder is here (as dave2): delivered to him, not kept",
       and ("carol", s3) in inbox(D), d)
 s, d = web('/rrc/send', ('/msg dave ' + rrc.SEALED_PREFIX + "%%%%").encode(), C, 'POST')
 check("a sealed DM that isn't one: refused", d["replies"] == [i18n.t("e2e_bad_seal", "en")], d)
+# ── Kept DMs: as old as when they were written, said to their sender (1.0.0-beta.149) ──
+F, G = 'v' + 'f' * 20, 'v' + 'g' * 20
+i18n.set_lang(F, 'en')
+IDF, IDG = Identity(), Identity()
+web('/rrc/send', b'/nick fay', F, 'POST')
+give(F, IDF)
+
+
+def poll_of(who):
+    return web('/rrc/poll?room=main&since=0', who=who)[1]
+
+
+def sends(text, who=F, ident=IDF):
+    own = rrc.SEALED_PREFIX + rrc._b64(data=rrc._lxmf_address(ident.get_public_key()) + os.urandom(60))
+    return web('/rrc/send', ('/msg gus ' + text + '\n' + own).encode(), who, 'POST')[1]
+
+
+for on, where in ((False, "ram"), (True, "sd")):
+    propagation._enabled = on
+    g = sealed_for(rrc._lxmf_address(IDG.get_public_key()), os.urandom(80))
+    d = sends(g)
+    check("kept (%s): said with the answer, and by the sender's polls" % where, d.get("held") == where
+          and poll_of(F)["held"] == {str(d["sent_id"]): where}, (d, poll_of(F)["held"]))
+    check("... the copy itself carries nothing of it", not [k for k in poll_of(F)["dms"][-1] if k in ("w", "wk", "t0")], poll_of(F)["dms"][-1])
+    real = rrc._steady_ms
+    rrc._steady_ms = lambda: real() + 3 * 3600 * 1000
+    clock = rrc.unix_now
+    rrc.unix_now = lambda: clock() + 26 * 365 * 86400          # the admin sets the Stump's date meanwhile: no matter
+    rrc._users.pop(rrc.find_client_by_nick('gus'), None)
+    web('/rrc/send', b'/nick gus', G, 'POST')
+    give(G, IDG)
+    last = [m for m in poll_of(G)["dms"] if m["body"] == g]
+    check("... delivered three hours later: three hours old, not new", len(last) == 1 and 10800 <= last[0]["age"] < 10860, last)
+    check("... and its sender's page told: nothing waits", poll_of(F)["held"] == {})
+    rrc._steady_ms, rrc.unix_now = real, clock
+    rrc._users.pop(rrc.find_client_by_nick('gus'), None)
+d = sends(sealed_for(rrc._lxmf_address(PUBB), os.urandom(80)))
+check("one whose reader is here: nothing kept", "held" not in d and poll_of(F)["held"] == {}, d)
+propagation._enabled = False
+
 # ── The sender's own copy (1.0.0-beta.148): the same box, the same rules ──
 E = 'v' + 'e' * 20
 i18n.set_lang(E, 'en')
@@ -198,7 +238,6 @@ def mine():
     return [m for m in web('/rrc/poll?room=main&since=0', who=E)[1]["dms"]]
 
 
-import os
 c = copy_of()
 body = rrc.SEALED_PREFIX + rrc._b64(data=rrc._lxmf_address(PUBB) + bytes(90))
 s, d = web('/rrc/send', ('/msg BOB ' + body + '\n' + c).encode(), E, 'POST')

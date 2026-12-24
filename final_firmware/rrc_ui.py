@@ -136,6 +136,7 @@ main{flex:1; display:flex; min-height:0;}
 #log{flex:1; overflow-y:auto; padding:10px 12px; line-height:1.5;}
 #log p{margin:0 0 3px; overflow-wrap:break-word; word-break:break-word;}
 .nick{color:var(--ember);}
+#log .held{color:var(--dim); font-size:.85em;}
 #log .t{color:var(--dim); font-size:.85em; margin-right:.4em; font-variant-numeric:tabular-nums;}
 .self .nick{color:var(--ember-bright);}
 .system{color:var(--dim); font-style:italic;}
@@ -808,7 +809,7 @@ function sendVoiceFrom(buf, toNick){
         var mineTag='[DM] <'+nick+'>: ', ok=null;
         (d.replies||[]).forEach(function(t){ if(ok===null && t.indexOf(mineTag)===0) ok=t; });
         if(ok!==null){
-          var m={id:0, nick:nick, body:ok.slice(mineTag.length), kind:'dm', local:{mode:VOICE_MODE, bits:bits}};
+          var m={id:0, nick:nick, body:ok.slice(mineTag.length), kind:'dm', at:Date.now(), local:{mode:VOICE_MODE, bits:bits}};
           var box=dmThreads[to]=dmThreads[to]||[]; box.push(m);
           if(viewingDM===to) render(m);
         } else {
@@ -902,14 +903,45 @@ function labelled(p, glyph){
 // Each line's time on THIS device's clock (1.0.0-beta.109): the Stump
 // says how long ago the line reached it ("age", from its own steady
 // clock), and the reader's clock does the rest -- the Stump's own date
-// doesn't matter.
+// doesn't matter. Worked out once, when the line reaches this page
+// (1.0.0-beta.149: it was at every drawing, so a line read "16:15", then
+// "16:16" a minute later). A line read again keeps the time it had: its age
+// is in whole seconds, and could fall in the next minute.
+var seenAt={}, seenN=0;
+function stamp(m){
+  if(m.at || typeof m.age!=='number') return m;
+  m.at=Date.now()-m.age*1000;
+  if(m.id){
+    var was=seenAt[m.id];
+    if(was && Math.abs(was-m.at)<10000) m.at=was;     // (else another line: the ids start again with the Stump)
+    else{
+      if(++seenN>2000){ seenAt={}; seenN=0; }
+      seenAt[m.id]=m.at;
+    }
+  }
+  return m;
+}
 function when(m){
-  if(typeof m.age!=='number') return '';
-  var d=new Date(Date.now()-m.age*1000);
+  stamp(m);
+  if(!m.at) return '';
+  var d=new Date(m.at);
   var h=d.getHours(), mi=d.getMinutes();
   return '<span class="t" title="'+d.toLocaleString()+'">'+(h<10?'0':'')+h+':'+(mi<10?'0':'')+mi+'</span>';
 }
 
+// Your DMs still kept for their reader ({id: "ram" or "sd"}, rrc.waiting):
+// said on the message itself, until it's delivered (1.0.0-beta.149).
+var held={};
+function heldMark(p, id, to){
+  var s=p.querySelector('.held'), w=id && held[id];
+  if(!w){ if(s) s.remove(); return; }
+  if(!s){ s=document.createElement('span'); s.className='held'; p.appendChild(s); }
+  s.textContent=' '+(w==='sd' ? I18N_E2E.held_sd : I18N_E2E.held_ram).replace('{nick}', to);
+}
+function setHeld(h){
+  held=h||{};
+  Array.prototype.forEach.call(log.querySelectorAll('p[data-mid]'), function(p){ heldMark(p, p.dataset.mid, viewingDM); });
+}
 function render(m){
   if(m.kind==='dm'){
     // "[DM] <author>: text", always naming who wrote it -- the thread
@@ -917,6 +949,7 @@ function render(m){
     var mine=(m.nick===nick);
     var p=labelled(line(when(m)+'[DM] <span class="nick">&lt;'+esc(m.nick)+'&gt;</span>: '+esc(m.body),'dm'+(mine?' self':'')), '[DM]');
     if(m.voice||m.local) addPlay(p, m);
+    if(m.id){ p.dataset.mid=m.id; heldMark(p, m.id, m.to||viewingDM); }
     return;
   }
   if(m.kind==='system'){ labelled(line(esc(m.body),'system'), m.body.charAt(0)); return; }
@@ -1090,6 +1123,7 @@ function poll(){
      (d.messages||[]).forEach(function(m){
        if(m.id>maxId) maxId=m.id;
        if(m.id<=lastId) return;
+       stamp(m);
        if(!viewingDM) render(m);
      });
      if(d.renamed) followRenames(d.renamed);
@@ -1103,6 +1137,7 @@ function poll(){
        // #lxmf, switch to #main, open the DM -> shown twice.
        if(m.id<=lastId || dmSeen[m.id]) return;
        dmSeen[m.id]=1;
+       stamp(m);
        var th=m.to||m.nick;        // (m.to: a DM you sent, kept for you: rrc.keep_sent)
        adoptThread(th);
        var box=dmThreads[th]=dmThreads[th]||[];
@@ -1112,6 +1147,7 @@ function poll(){
        else if(!m.to){ dmUnread[th]=(dmUnread[th]||0)+1; }
      });
      lastId=maxId;
+     setHeld(d.held);
      if(d.stumps){ stumps={}; d.stumps.forEach(function(n){ stumps[n]=1; }); }
      if(d.hw) setHw(d.hw);
      if(d.node) nodeInfo=d.node;
@@ -1237,14 +1273,15 @@ function send(text){
          if(!isDMReply) openDM(target);
          var box=dmThreads[target]=dmThreads[target]||[];
          // Its copy may have come already with a poll; else that one is this one.
+         if(d.sent_id && d.held) held[d.sent_id]=d.held;
          if(!(d.sent_id && dmSeen[d.sent_id])){
            if(d.sent_id) dmSeen[d.sent_id]=1;
-           var mine={id:d.sent_id||0, nick:nick, body:msgBody, kind:'dm', secure:!!(sealedAs && sealedAs.secure)};
+           var mine={id:d.sent_id||0, nick:nick, body:msgBody, kind:'dm', at:Date.now(), secure:!!(sealedAs && sealedAs.secure)};
            box.push(mine);
            render(mine);
-         }
+         } else setHeld(held);
          if(sealedAs && sealedAs.changed) e2eNote(target, I18N_E2E.changed.replace('{nick}', sealedAs.changed));
-         (d.replies||[]).forEach(function(t){ if(t.indexOf(mineTag)!==0) labelled(line(esc(t),'local'), t.charAt(0)); });
+         (d.replies||[]).forEach(function(t){ if(t.indexOf(mineTag)!==0 && !(d.sent_id && d.held)) labelled(line(esc(t),'local'), t.charAt(0)); });
          e2eStatus();
        } else {
          (d.replies||[]).forEach(function(t){
@@ -1418,7 +1455,8 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False, profile="")
               .replace("REC_URL_INIT", _js(rec_url or ""))
               .replace("I18N_E2E_INIT", _js({k: i18n.t("e2e_" + k, lang)
                                              for k in ("opening", "here", "notmine", "bad", "changed", "code",
-                                                       "secure", "insecure", "waiting", "asking", "gone", "other")}))
+                                                       "secure", "insecure", "waiting", "asking", "gone", "other",
+                                                       "held_ram", "held_sd")}))
               .replace("PROFILE_INIT", _js(profile or ""))
               .replace("REL_INIT", _js((rrc.NODE_INFO or {}).get("release") or ""))
               .replace("ROOM_INIT", _js(room))

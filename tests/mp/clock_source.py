@@ -116,8 +116,8 @@ check("a line sent to the page carries its age (seconds since it reached this St
       lines and lines[-1]["age"] == 0 and "t0" not in lines[-1], lines[-1:])
 check("... the room itself keeps the line untouched (no copy on every read)", "t0" in rrc.since("main", m["id"] - 1)[-1]
       and "age" not in rrc.since("main", m["id"] - 1)[-1])
-check("the page shows that age on its own clock, in its own time zone", "function when(m)" in src
-      and "new Date(Date.now()-m.age*1000)" in src and "line(when(m)+'&lt;<span class=\"nick\">'" in src)
+check("the page shows that age on its own clock, in its own time zone, worked out once (1.0.0-beta.149)", "function when(m)" in src
+      and "m.at=Date.now()-m.age*1000;" in src and "new Date(m.at)" in src and "line(when(m)+'&lt;<span class=\"nick\">'" in src)
 # "~" wherever the Stump's time shows, until the admin sets it
 from urns.log import log, _LOG_RING
 fresh("%d 65 k" % DEC10)
