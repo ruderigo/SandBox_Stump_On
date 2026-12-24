@@ -18,6 +18,16 @@ def esc(s):
             .replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;"))
 
 
+def local_path(p):
+    """p if it's an address on this Stump ("/files"), else "/": what a
+    redirect may name. Not another site ("//name"; a browser reads a
+    backslash as a slash), and no control characters."""
+    p = str(p or "/")
+    if p[0] != "/" or p[1:2] == "/" or "\\" in p or any(ord(c) < 32 or ord(c) == 127 for c in p):
+        return "/"
+    return p
+
+
 _SAFE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~"
 
 

@@ -363,7 +363,7 @@ DEFAULT_CREDIT_WEIGHTS = {"video": 3, "music": 2, "document": 1, "other": 1}
 EXPECTED_FILE_HASHES = {
     "admin_web.py": "d882bb74dad61653",
     "announcer.py": "555c52b729947a67",
-    "barkeep.py": "72e059b2abea0b78",
+    "barkeep.py": "bef8abcf8c7602a5",
     "billboard.py": "58739aaca152684e",
     "boot_common.py": "dc95827c3989d1ca",
     "captive_portal.py": "d1820b686ce5364b",
@@ -384,7 +384,7 @@ EXPECTED_FILE_HASHES = {
     "docs/PC.md": "1cdf92df3c725e5a",
     "docs/PI.md": "9e9711862e13f9d7",
     "docs/PLUGINS.md": "c55770dcd0434c60",
-    "example_node.py": "70470a116b2ee815",
+    "example_node.py": "730b570fa6aa1974",
     "features.py": "81e8af361c64a911",
     "fserv.py": "3fec6839152db4b3",
     "fservbot/plugin.json": "12b3c544160411e3",
@@ -604,7 +604,7 @@ EXPECTED_FILE_HASHES = {
     "web/e2e.js": "59d1e02d1c72672f",
     "web/opus.js": "e8766d7ded39b153",
     "web/opus.wasm": "4aecdb72f03d2486",
-    "webtext.py": "a13090ba9555a99c",
+    "webtext.py": "79f04f3e0fb5ce4a",
 }
 
 # The exact set of files (relative paths, including subdirectories) that

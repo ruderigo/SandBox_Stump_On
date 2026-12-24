@@ -2963,9 +2963,10 @@ async def _r_get_lang(reader, writer, method, path, headers, ip, identifier, sec
     # JS, just a link and a 303, matching the existing pattern
     # already used for billboard posts. next= is decoded and
     # falls back to home if missing or empty, so a stripped or
-    # malformed query string can't leave someone stranded.
+    # malformed query string can't leave someone stranded. Only an
+    # address on this Stump (webtext.local_path, 1.0.0-beta.146).
     new_lang = _query(path, "set") or i18n.DEFAULT_LANG
-    next_path = billboard._url_decode(_query(path, "next") or "/") or "/"
+    next_path = webtext.local_path(billboard._url_decode(_query(path, "next") or "/"))
     i18n.set_lang(identifier, new_lang)
     await writer.awrite(
         "HTTP/1.1 303 See Other\r\nLocation: " + next_path +
