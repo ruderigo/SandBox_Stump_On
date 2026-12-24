@@ -334,6 +334,12 @@
   }
   function dropProfile() { return idb("del", null, "p"); }
 
+  // Shows the Stump this browser holds the key it gives (1.0.0-beta.147):
+  // its challenge, signed. Hex.
+  async function prove(id, challenge) {
+    return hex(await C.sign({ name: "Ed25519" }, id.e.privateKey, enc.encode("stump-key:" + challenge)));
+  }
+
   // Whether this browser can seal: a secure page and the two curves.
   async function supported() {
     if (!C || !root.isSecureContext) return false;
@@ -345,7 +351,7 @@
   }
 
   root.E2E = { PREFIX: PREFIX, supported: supported, mine: mine, newIdentity: newIdentity, seal: seal, open: open,
-               rawOf: rawOf, fromRaw: fromRaw, loginValue: loginValue, fromPassword: fromPassword, lock: lock,
+               prove: prove, rawOf: rawOf, fromRaw: fromRaw, loginValue: loginValue, fromPassword: fromPassword, lock: lock,
                unlock: unlock, relock: relock, profileId: profileId, keepProfile: keepProfile, dropProfile: dropProfile,
                jsSha256: jsSha256, jsPbkdf2: jsPbkdf2, KDF_N: KDF_N,
                isSealed: isSealed, safetyCode: safetyCode, lxmfAddress: lxmfAddress, identityHash: identityHash,

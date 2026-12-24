@@ -14,6 +14,7 @@ from urns.mem import collect as _gc_collect
 import time
 import steady              # durations (1.0.0-beta.110): not the date, which jumps at Set
 import rrc
+import guard
 import i18n
 import plugins
 
@@ -485,6 +486,9 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
         if line.startswith("[ROOM"):
             _room_ctl(dest_hash_hex, peer, line)
             continue
+        if line.startswith("[KEY"):
+            _key_line(router, dest_hash_hex, line)
+            continue
         if room is None and not line.startswith("[DM"):
             continue
         if line.startswith("[NAMES"):
@@ -552,6 +556,9 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
             else:
                 _remote_seen(dest_hash_hex, nick, who)
                 frm = nick + "@" + who
+            if body.startswith(rrc.SEALED_PREFIX):
+                _sealed_in(router, dest_hash_hex, frm, to, body)
+                continue
             ok, _ = rrc.send_dm(frm, to, body)
             if not ok and router is not None:
                 bot = rrc.bot_dm(to, frm)
@@ -1320,6 +1327,7 @@ def install_announce_handler(router):
     """Registered once, from poll_loop, directly with Transport so the
     raw packet (and its aspect name hash) is available -- the LXMF
     router's own callback only passes a hash and display name."""
+    _the_router[0] = router
     if _announce_installed[0]:
         return
     from urns.transport import Transport
@@ -2269,16 +2277,127 @@ def _join_id():
     return d[n // 36] + d[n % 36]
 
 
-def _joins_capable(h):
-    """Stump h puts a cut line back together (its beacon's "lj",
-    1.0.0-beta.101)."""
+def _capable(h, what):
+    """Stump h's beacon says it can do this."""
     try:
         import discovery
         v = discovery._known.get(h)
         c = v.get("caps") if v else None
-        return isinstance(c, dict) and bool(c.get("lj"))
+        return isinstance(c, dict) and bool(c.get(what))
     except Exception:
         return False
+
+
+def _joins_capable(h):
+    """Stump h puts a cut line back together (its beacon's "lj",
+    1.0.0-beta.101)."""
+    return _capable(h, "lj")
+
+
+# ── The keys of people on other Stumps (1.0.0-beta.147, E4 part C) ──
+# A DM to rod@LaBuche is sealed to rod's key, which only LaBuche knows. It
+# is asked for when it's needed -- someone opens a DM -- not sent with every
+# names list (Rodrigo, 24 Dec: just in time, light on LoRa):
+#   "[KEY?] rod"            which key does rod have?
+#   "[KEY] rod <base64>"    his public key (64 bytes), or "-": none
+# Asked only of a Stump whose beacon says "ks": an older one would post the
+# line in a room. An answer nobody asked for is ignored. The other Stump
+# says whose key it is: a dishonest one can lie, which is what comparing
+# the code catches.
+KEY_WAIT_S = 20            # how long an answer is waited for
+KEY_FRESH_S = 120          # an answer older than this is asked again (used meanwhile)
+KEY_NONE_S = 60            # "none", or no answer: asked again after this
+MAX_REMOTE_KEYS = 64
+_rkeys = {}                # contact id -> {"pub", "at", "asked", "open"}
+_the_router = [None]
+
+
+def _ask_key(cid, now):
+    r = _remote[cid]
+    e = _rkeys.get(cid)
+    if e is None:
+        while len(_rkeys) >= MAX_REMOTE_KEYS:
+            _rkeys.pop(min(_rkeys, key=lambda k: _rkeys[k]["asked"]))
+        e = _rkeys[cid] = {"pub": None, "at": 0, "asked": 0, "open": False, "first": True}
+    else:
+        e["first"] = False
+    e["asked"], e["open"] = now, True
+    if _the_router[0] is not None:
+        _send_queue.append((_the_router[0], bytes.fromhex(r["h"]), "[KEY?] " + r["nick"]))
+        _answer_now()
+
+
+def remote_key(cid):
+    """(public key hex or None, "ok" / "asking" / "none" / "gone") for a
+    contact on another Stump; asks that Stump when needed."""
+    r = _remote.get(cid)
+    if r is None:
+        return None, "gone"
+    now = steady.s()
+    e = _rkeys.get(cid)
+    if e is not None and e["pub"]:
+        if now - e["at"] > KEY_FRESH_S and now - e["asked"] > KEY_WAIT_S:
+            _ask_key(cid, now)
+        return e["pub"], "ok"
+    if not _capable(r["h"], "ks"):
+        return None, "none"
+    if e is None or now - e["asked"] > KEY_NONE_S:
+        _ask_key(cid, now)
+        e = _rkeys[cid]
+    # The first question is waited for; asked again later, it stays "none"
+    # until an answer says otherwise.
+    waiting = e["open"] and e["first"] and now - e["asked"] <= KEY_WAIT_S
+    return None, "asking" if waiting else "none"
+
+
+rrc.REMOTE_KEY[0] = remote_key
+
+
+def _key_text(nick):
+    k = rrc.key_of(nick=nick)
+    return "[KEY] %s %s" % (nick, rrc._b64(data=bytes.fromhex(k["pub"])) if k else "-")
+
+
+def _key_line(router, h, line):
+    """"[KEY?] rod" from another Stump: answered. "[KEY] rod <key>": the
+    answer to this Stump's own question, else ignored."""
+    bits = line.split(" ")
+    if bits[0] == "[KEY?]" and len(bits) == 2 and router is not None:
+        nick = rrc.clean_nick(bits[1])
+        if nick and nick == bits[1] and guard.allow("keyq", h, every=1, burst=20):
+            _send_queue.append((router, bytes.fromhex(h), _key_text(nick)))
+            _answer_now()
+    elif bits[0] == "[KEY]" and len(bits) == 3:
+        e = _rkeys.get("@" + h + ":" + bits[1].lower())
+        if e is None:
+            return
+        pub = None
+        if bits[2] != "-":
+            try:
+                raw = rrc._b64(text=bits[2])
+            except Exception:
+                return
+            if len(raw) != 64:
+                return
+            pub = raw.hex()
+        e["pub"], e["at"], e["open"] = pub, steady.s(), False
+
+
+def _sealed_in(router, h, frm, to, body):
+    """A sealed DM from another Stump: to whoever holds its key here, or kept
+    sealed until they're back, as one sent here. When the person it names
+    has another key now, their Stump is told, so the next one opens."""
+    addr = rrc.sealed_to(body)
+    if addr is None:
+        return
+    cid = rrc.holder_of(addr)
+    if cid is not None:
+        rrc.send_dm(frm, rrc._users[cid]["nick"], body)
+        return
+    rrc.hold_sealed(frm, addr, body)
+    if router is not None and rrc.key_of(nick=to) is not None:
+        _send_queue.append((router, bytes.fromhex(h), _key_text(to)))
+        _answer_now()
 
 
 def _line_head(line):

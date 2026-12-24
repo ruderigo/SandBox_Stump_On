@@ -68,7 +68,7 @@ check("register: ok, logged in (a Secure session cookie)", d.get('ok') and d.get
       and any(c.startswith('stump_p=s') and 'Secure' in c for c in cs), (d, cs))
 check("... the Stump keeps the login value's hash and the identity locked, with its public key",
       profiles.check('lune', L('lunepass')) and profiles.get('lune')['lk'] == LK and profiles.get('lune')['pub'] == PUB)
-check("... and this browser's key is listed for sealed DMs", (rrc.key_of(nick='Lune') or {}).get('pub') == PUB)
+check("... its key not listed for sealed DMs yet: the chat page gives it, with its proof (1.0.0-beta.147)", rrc.key_of(nick='Lune') is None)
 tok = [c for c in cs if c.startswith('stump_p=')][0].split(';')[0].split('=', 1)[1]
 P = 'stump_p=' + tok
 s, d = portal('/portal/register', nick='lune', login=L('other111'), lk=LK, pub=PUB)

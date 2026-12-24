@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0-beta.147
+**Sealed DMs between Stumps** (E4 part C; `rrc_mesh.remote_key`, `rrc.remote_key`, `rrc_ui.py`; order agreed with Rodrigo, 24 Dec). A DM to someone on another Stump (`rod@LaBuche`) is now sealed from browser to browser, with the same 🔒 code on both screens. Their key is asked of their Stump when the DM is opened (⏳ meanwhile), not sent with every names list: light on LoRa. A DM typed at once waits for the key. Both Stumps need beta.147; with an older one the DM goes unsealed, marked ⚠, as before. If the person isn't there any more, their Stump keeps the DM sealed until they're back.
+
+**Stronger sealed DMs**: a browser proves the key it gives is its own (`rrc.prove_key`); a sealed DM signed by someone else than the name it came under isn't shown; the same sealed DM received twice shows once. Update every Stump.
+
+**After a refresh, sealed DMs open** (`rrc_ui.py`): the page could read its DMs before its own key was ready, and left them closed ("open this chat over HTTPS"). They're opened as soon as the key is there.
+
+**A page left on `/profile` goes back to the portal** once the profile logs in somewhere else (Rodrigo's bench, 24 Dec), as the chat already did.
+
+Tests: `tests/mp/sealed_across.py`, `tests/mp/sealed_dm.py`, `tests/pc/pc_sealed_across_test.py` (two Stumps, two browsers), `tests/pc/pc_portal_test.py`.
+
 ## 1.0.0-beta.146
 **Security: the language switch only goes back to a page of this Stump** (`barkeep._r_get_lang`, `webtext.local_path`). The address it returns to is checked; anything else goes to the home page. Found in our own review, 23 Dec. Update every Stump.
 
