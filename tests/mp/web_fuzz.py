@@ -133,6 +133,21 @@ import webtext
 check("passwords and tags are compared in constant time (webtext.same)", webtext.same("pw", "pw")
       and not webtext.same("pw", "pW") and not webtext.same("pw", "pwx") and not webtext.same("", "pw"))
 
+# 5c. The language switch returns to a page of this Stump, nowhere else,
+# and what it's given adds nothing to the answer (1.0.0-beta.146).
+def back(n):
+    s, ct, b = req("/lang?set=en&next=" + n)
+    lines = LAST_HEAD[0].split("\r\n")
+    return [l[10:] for l in lines if l.startswith("Location: ")], len(lines), b
+
+
+for n, want in (("/", "/"), ("%2Ffiles", "/files"), ("%2Frrc%3Froom%3Dmain", "/rrc?room=main"),
+                ("%2Fp%2Fmeter%2F", "/p/meter/")):
+    check("the language switch goes back to " + want, back(n) == ([want], 4, ""), back(n))
+for n in ("", "files", "//elsewhere/", "%2F%2Felsewhere", "/%5Celsewhere", "/%09/elsewhere", "%5C%5Celsewhere",
+          "/%0d%0aX-Added:%201", "/%0aX-Added:%201", "/%0d%0a%0d%0aadded", "%0d%0aX-Added:%201", "/a%00b", "/a%7fb"):
+    check("the language switch, given %r: home, nothing added" % n, back(n) == (["/"], 4, ""), back(n))
+
 # 5. Nothing the handler had to catch, and still serving.
 check("no request ended in an exception the handler had to catch", not ERRORS, ERRORS[:6])
 s, ct, b = req("/node.json")

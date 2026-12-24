@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.146
+**Security: the language switch only goes back to a page of this Stump** (`barkeep._r_get_lang`, `webtext.local_path`). The address it returns to is checked; anything else goes to the home page. Found in our own review, 23 Dec. Update every Stump.
+
+Test: `tests/mp/web_fuzz.py` (fails on beta.145).
+
 ## 1.0.0-beta.145
 **One session per profile** (`barkeep._log_in`, `rrc_ui.py`; Rodrigo's bench, 23 Dec: logged in as qwertyOnWrover on the laptop and then on the phone, both stayed logged in, two screens writing as one person). Logging in now ends the profile's other sessions; on the other device the next poll says so, the page drops its copy of the identity and goes back to the portal. A new password in `/profile` reads the locked identity from the session it's in (`/portal/mine`) instead of logging in again, so it doesn't end its own session.
 
