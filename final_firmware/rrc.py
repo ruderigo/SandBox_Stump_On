@@ -63,10 +63,12 @@ MAX_ROOMS = 16
 MAX_MESSAGES_PER_ROOM = 60
 MAX_MESSAGE_LEN = 400
 # A sealed DM (1.0.0-beta.134, the end-to-end plan, E4): "e2e1:" and the
-# LXMF message sealed to its recipient, in base64 -- a 400-character DM
-# sealed is about 1,000. The Stumps carry it without being able to open it.
+# LXMF message sealed to its recipient, in base64 -- 400 characters
+# sealed are 817 in plain English, 1,349 in accents, 1,885 in Chinese, the
+# most the page can make (measured with e2e.js; 1.0.0-beta.148: was 1,400,
+# which cut the last). The Stumps carry it without being able to open it.
 SEALED_PREFIX = "e2e1:"
-SEALED_MAX_LEN = 1400
+SEALED_MAX_LEN = 1900
 MAX_NICK_LEN = 16
 MSG_HEAD_MAX = 5 + MAX_NICK_LEN * 2 + 2   # "/msg <nick>@<stump> " (1.0.0-beta.147: only "/msg <nick> " was foreseen)
 MAX_ROOM_NAME_LEN = 20
@@ -1418,9 +1420,49 @@ def send_dm(from_nick, to_nick, body, audio=None):
                     total -= len(m["audio"][1])
                     _dms[c].remove(m)
                     break
+    _bound_box(box)
+    return True, user["nick"]
+
+
+def _bound_box(box):
+    """The oldest out first, past MAX_DMS_PER_USER."""
     if len(box) > MAX_DMS_PER_USER:
         del box[:len(box) - MAX_DMS_PER_USER]
-    return True, user["nick"]
+
+
+# Your half of a thread (1.0.0-beta.148; Rodrigo's bench, 24 Dec: after a
+# login on another browser only the DMs received were there). The page sends,
+# with a DM, a copy sealed to the sender's own key: "/msg bob ...\n" and
+# "e2e1:...". It's kept in the sender's own box, with the DMs received: one
+# queue, the same 60 and the same 72 hours for both. The Stump can't read it.
+def split_copy(text):
+    """(the line, the sender's sealed copy or None)."""
+    line, nl, copy = text.partition("\n")
+    copy = copy.strip()
+    if nl and copy.startswith(SEALED_PREFIX) and line[:5].lower() == "/msg ":
+        return line, copy
+    return text, None
+
+
+def keep_sent(client_id, line, copy, replies):
+    """Keeps the copy of a DM that went out (replies: handle_input's). Its
+    message id, or None: not sent, or not a sealed copy."""
+    user = _users.get(client_id)
+    if (user is None or _is_lxmf(client_id) or len(copy) > SEALED_MAX_LEN or sealed_to(copy) is None
+            or not replies or not replies[0].startswith(dm_line(user["nick"], ""))):
+        return None
+    to, _, body = line[5:].lstrip().partition(" ")
+    cid = find_client_by_nick(to)
+    if cid is not None:
+        to = (_users.get(cid) or _reachable.get(cid))["nick"]
+    _prune_dms(client_id)
+    msg = {"id": _next_id[0], "ts": unix_now(), "nick": user["nick"], "body": copy, "kind": "dm",
+           "t0": _steady_ms(), "to": to, "s": body.lstrip().startswith(SEALED_PREFIX)}
+    _next_id[0] += 1
+    box = _dms.setdefault(client_id, [])
+    box.append(msg)
+    _bound_box(box)
+    return msg["id"]
 
 
 def dms_since(client_id, last_id):

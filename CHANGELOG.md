@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0-beta.148
+**The DMs you sent are still there after a refresh or a login on another browser** (`rrc.keep_sent`, `rrc_ui.py`; Rodrigo's bench, 24 Dec: after a login from the phone to the Mac and back, only the DMs received were there). The Stump kept a DM for its reader only. Now the page also gives it a copy sealed to your own key, which it can't read, kept with the DMs you received and by the same rules: one queue of 60, the oldest out first, and 72 hours. Not on plain HTTP, where there's no key to seal with, nor for voice notes.
+
+**A page left open across an update loads itself again** (`newRelease`; Rodrigo's bench, 24 Dec: the Mac's page from before beta.147 gave its key the old way, which is refused, and the phone showed the DM as not secure). Once per release, and not while something is being typed, recorded or sent. Pages already open when a Stump goes to beta.148 don't know this yet: refresh them once by hand.
+
+**A sealed DM that came before its sender's key was known opens by itself** once the key is there; it stayed closed until a refresh.
+
+**A missed beacon no longer keeps a DM between Stumps unsealed** (`rrc_mesh.remote_key`): a Stump asked for someone's key only after hearing the other Stump's beacon, up to half an hour later. It asks right away now.
+
+**The longest DMs fit once sealed** (`rrc.SEALED_MAX_LEN`, 1,900 instead of 1,400): 400 characters of Chinese or Japanese, or of joined emoji, were cut on the way and couldn't be opened. Both Stumps need beta.148 for these.
+
+Tests: `tests/mp/sealed_dm.py`, `tests/mp/sealed_across.py`, `tests/pc/pc_sealed_across_test.py`, `tests/pc/pc_portal_test.py`.
+
 ## 1.0.0-beta.147
 **Sealed DMs between Stumps** (E4 part C; `rrc_mesh.remote_key`, `rrc.remote_key`, `rrc_ui.py`; order agreed with Rodrigo, 24 Dec). A DM to someone on another Stump (`rod@LaBuche`) is now sealed from browser to browser, with the same 🔒 code on both screens. Their key is asked of their Stump when the DM is opened (⏳ meanwhile), not sent with every names list: light on LoRa. A DM typed at once waits for the key. Both Stumps need beta.147; with an older one the DM goes unsealed, marked ⚠, as before. If the person isn't there any more, their Stump keeps the DM sealed until they're back.
 

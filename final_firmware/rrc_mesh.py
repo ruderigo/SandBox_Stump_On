@@ -2300,8 +2300,11 @@ def _joins_capable(h):
 # names list (Rodrigo, 24 Dec: just in time, light on LoRa):
 #   "[KEY?] rod"            which key does rod have?
 #   "[KEY] rod <base64>"    his public key (64 bytes), or "-": none
-# Asked only of a Stump whose beacon says "ks": an older one would post the
-# line in a room. An answer nobody asked for is ignored. The other Stump
+# Not asked of a Stump whose beacon says it's older (no "ks"). One whose
+# beacon wasn't heard yet (it comes every half hour) is asked all the same
+# (1.0.0-beta.148; it wasn't, and the DM showed as not secure until then):
+# titled "#main", a room no Stump shares, so an older one drops the line
+# instead of posting it. An answer nobody asked for is ignored. The other Stump
 # says whose key it is: a dishonest one can lie, which is what comparing
 # the code catches.
 KEY_WAIT_S = 20            # how long an answer is waited for
@@ -2310,6 +2313,20 @@ KEY_NONE_S = 60            # "none", or no answer: asked again after this
 MAX_REMOTE_KEYS = 64
 _rkeys = {}                # contact id -> {"pub", "at", "asked", "open"}
 _the_router = [None]
+KEY_TITLE = "#main"
+_ks = {}                   # Stumps that spoke of keys: they answer, whatever their last beacon said
+
+
+def _answers_keys(h):
+    import discovery
+    return h in _ks or h not in discovery._known or _capable(h, "ks")
+
+
+def _speaks_keys(h):
+    if h not in _ks:
+        if len(_ks) >= MAX_REMOTE_KEYS:
+            _ks.clear()
+        _ks[h] = True
 
 
 def _ask_key(cid, now):
@@ -2323,7 +2340,7 @@ def _ask_key(cid, now):
         e["first"] = False
     e["asked"], e["open"] = now, True
     if _the_router[0] is not None:
-        _send_queue.append((_the_router[0], bytes.fromhex(r["h"]), "[KEY?] " + r["nick"]))
+        _send_queue.append((_the_router[0], bytes.fromhex(r["h"]), "[KEY?] " + r["nick"], KEY_TITLE))
         _answer_now()
 
 
@@ -2339,7 +2356,7 @@ def remote_key(cid):
         if now - e["at"] > KEY_FRESH_S and now - e["asked"] > KEY_WAIT_S:
             _ask_key(cid, now)
         return e["pub"], "ok"
-    if not _capable(r["h"], "ks"):
+    if not _answers_keys(r["h"]):
         return None, "none"
     if e is None or now - e["asked"] > KEY_NONE_S:
         _ask_key(cid, now)
@@ -2362,6 +2379,7 @@ def _key_line(router, h, line):
     """"[KEY?] rod" from another Stump: answered. "[KEY] rod <key>": the
     answer to this Stump's own question, else ignored."""
     bits = line.split(" ")
+    _speaks_keys(h)
     if bits[0] == "[KEY?]" and len(bits) == 2 and router is not None:
         nick = rrc.clean_nick(bits[1])
         if nick and nick == bits[1] and guard.allow("keyq", h, every=1, burst=20):
@@ -2390,6 +2408,7 @@ def _sealed_in(router, h, frm, to, body):
     addr = rrc.sealed_to(body)
     if addr is None:
         return
+    _speaks_keys(h)
     cid = rrc.holder_of(addr)
     if cid is not None:
         rrc.send_dm(frm, rrc._users[cid]["nick"], body)

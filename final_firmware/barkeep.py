@@ -2789,6 +2789,8 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
         # Which node this is -- a client reaching it over Wi-Fi
         # and LoRa matches the two by this LXMF address.
         "node": rrc.NODE,
+        # Its release: a page opened before an update loads itself again.
+        "rel": (rrc.NODE_INFO or {}).get("release"),
         # Logged into a registered profile (profiles.py)?
         "registered": identifier.startswith("p:"),
         # Whether this Stump has this browser's public key (sealed DMs):
@@ -2935,8 +2937,13 @@ async def _r_post_rrc_send(reader, writer, method, path, headers, ip, identifier
     # silently pulling them out of the room they were actually
     # in, and letting anyone post into a room they never joined.
     room = user["room"] if rrc.room_exists(user["room"]) else rrc.DEFAULT_ROOM
+    text, copy = rrc.split_copy(text)     # (a DM's copy for its sender, sealed to them)
     replies, new_room = rrc.handle_input(identifier, room, text)
     out = {"replies": replies, "room": new_room}
+    if copy:
+        sent_id = rrc.keep_sent(identifier, text, copy, replies)
+        if sent_id is not None:
+            out["sent_id"] = sent_id
     hello = _greeting(identifier, ip)
     if hello:
         out["hello"] = hello              # "done" once /auth and /nick are in

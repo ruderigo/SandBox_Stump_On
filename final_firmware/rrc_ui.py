@@ -318,7 +318,7 @@ function e2eGive(){
 // A profile's identity was unlocked at the portal and kept in this
 // browser; a guest's is its own (1.0.0-beta.144). A profile whose
 // identity isn't here (another browser cleared it): back to the portal.
-var PROFILE=PROFILE_INIT, leaving=false;
+var PROFILE=PROFILE_INIT, REL=REL_INIT, leaving=false;
 function e2eStart(){
   if(!window.E2E) return;
   E2E.supported().then(function(ok){
@@ -412,22 +412,38 @@ function e2eTwice(raw, m){
   return false;
 }
 var unopened=[];
+// Sealed DMs whose signer's key wasn't known yet: opened once it is
+// (1.0.0-beta.148; they stayed closed until a refresh). Each once per key.
+var unchecked=[];
+function e2eRecheck(who, pub){
+  var low=who.toLowerCase(), keep=[], now=[];
+  unchecked.forEach(function(u){ (u[0].nick.toLowerCase()===low && u[0].tried!==pub ? now : keep).push(u); });
+  unchecked=keep;
+  now.forEach(function(u){ u[0].tried=pub; u[0].body=u[1]; e2eOpen(u[0]); });
+}
 function e2eOpen(m){
-  var raw=m.body, other=null;
+  // m.to: the sender's own copy of a DM, sealed to themselves (rrc.keep_sent)
+  var raw=m.body, other=null, thread=m.to||m.nick;
   m.sealed=true;
   if(!ME){ unopened.push([m, raw]); m.body=I18N_E2E.here; return; }
   m.body=I18N_E2E.opening;
   E2E.open(ME, raw, function(h){
+    if(m.to) return h===E2E.hex(ME.address) ? ME.pub : null;
     return e2eSigner(m.nick, h).then(function(s){ if(!s) return null; other=s.other; return s.pub; });
   }).then(function(r){
      if(!r){ m.body=I18N_E2E.notmine; return; }
      if(e2eTwice(raw, m)) return;
      if(other){ m.body=I18N_E2E.other.split('{nick}').join(m.nick).replace('{who}', other); return; }
-     m.body=r.text; m.secure=true;
+     m.body=r.text;
+     if(m.to){ m.secure=!!m.s; return; }
+     m.secure=true;
      if(e2eChanged(m.nick, E2E.hex(r.pub))) e2eNote(m.nick, I18N_E2E.changed.replace('{nick}', m.nick));
    })
-   .catch(function(){ m.body=I18N_E2E.bad; })
-   .then(function(){ if(viewingDM===m.nick) openDM(m.nick); });
+   .catch(function(e){
+     m.body=I18N_E2E.bad;
+     if(!m.to && /key unknown/.test(String(e && e.message))) unchecked.push([m, raw]);
+   })
+   .then(function(){ if(viewingDM===thread) openDM(thread); });
 }
 // The thread's status, one line above it (Rodrigo, 20 Dec, instead of a
 // mark on each DM): 🔒 and the code, both keys known; ⏳ their key is
@@ -447,6 +463,7 @@ function e2eStatus(){
     if(viewingDM!==who) return;
     if(k){
       if(e2eChanged(k.nick, k.pub)) e2eNote(who, I18N_E2E.changed.replace('{nick}', who));
+      e2eRecheck(who, k.pub);
       return E2E.safetyCode(ME.pub, E2E.unhex(k.pub)).then(function(c){
         if(viewingDM===who) e2eShow('ok', I18N_E2E.code.replace('{nick}', who).replace('{code}', c));
       });
@@ -1086,17 +1103,19 @@ function poll(){
        // #lxmf, switch to #main, open the DM -> shown twice.
        if(m.id<=lastId || dmSeen[m.id]) return;
        dmSeen[m.id]=1;
-       adoptThread(m.nick);
-       var box=dmThreads[m.nick]=dmThreads[m.nick]||[];
+       var th=m.to||m.nick;        // (m.to: a DM you sent, kept for you: rrc.keep_sent)
+       adoptThread(th);
+       var box=dmThreads[th]=dmThreads[th]||[];
        box.push(m);
        if(String(m.body).indexOf('e2e1:')===0) e2eOpen(m);
-       if(viewingDM===m.nick){ render(m); }
-       else{ dmUnread[m.nick]=(dmUnread[m.nick]||0)+1; }
+       if(viewingDM===th){ render(m); }
+       else if(!m.to){ dmUnread[th]=(dmUnread[th]||0)+1; }
      });
      lastId=maxId;
      if(d.stumps){ stumps={}; d.stumps.forEach(function(n){ stumps[n]=1; }); }
      if(d.hw) setHw(d.hw);
      if(d.node) nodeInfo=d.node;
+     if(newRelease(d.rel)) return;
      registered=!!d.registered;
      // Logged in elsewhere since (one session per profile, 1.0.0-beta.145):
      // this browser's copy of the identity goes, back to the portal.
@@ -1120,6 +1139,21 @@ function poll(){
    });
 }
 
+// The Stump was updated since this page was opened: the page is the old
+// one, and may not speak as the new one does (Rodrigo's bench, 24 Dec: a
+// page from before the update gave its key the old way, refused, and the
+// other person saw "not secure"). Loaded again, once per release, when
+// nothing is being typed, recorded or sent (1.0.0-beta.148).
+function newRelease(rel){
+  if(!rel || !REL || rel===REL || leaving || sending || inp.value || voiceRec ||
+     !document.getElementById('pop').hidden) return false;
+  try{
+    if(sessionStorage.getItem('reloaded-for')===rel) return false;
+    sessionStorage.setItem('reloaded-for', rel);
+  }catch(e){ return false; }
+  leaving=true; location.reload();
+  return true;
+}
 var sending=false;
 function setBusy(b){
   sending=b;
@@ -1157,6 +1191,7 @@ function send(text){
   var prep=Promise.resolve({out:outgoing, secure:false});
   if(ME && (isDMReply || directMsgMatch)){
     var to0=isDMReply ? viewingDM : directMsgMatch[1], txt0=isDMReply ? text : directMsgMatch[2].trim();
+    outgoing='/msg '+to0+' '+txt0;                 // (/m and /w too: one form to add the copy to)
     prep=e2eKeyWait('nick='+encodeURIComponent(to0)).then(function(k){
       // Their key from the Stump; else the one remembered here (⏳): sealed
       // all the same, and the Stump keeps it until their browser is back.
@@ -1166,7 +1201,10 @@ function send(text){
       return E2E.seal(ME, E2E.unhex(pub), txt0).then(function(s){
         return {out:'/msg '+to0+' '+s, secure:true, changed:changed ? k.nick : null};
       });
-    }).catch(function(){ return {out:outgoing, secure:false}; });
+    }).catch(function(){ return {out:outgoing, secure:false}; }).then(function(p){
+      // Your own copy, sealed to you: the Stump keeps it with your DMs.
+      return E2E.seal(ME, ME.pub, txt0).then(function(c){ p.out+='\\n'+c; return p; }, function(){ return p; });
+    });
   }
   var sealedAs=null;
   prep.then(function(p){
@@ -1198,9 +1236,13 @@ function send(text){
        if(sent){
          if(!isDMReply) openDM(target);
          var box=dmThreads[target]=dmThreads[target]||[];
-         var mine={id:0, nick:nick, body:msgBody, kind:'dm', secure:!!(sealedAs && sealedAs.secure)};
-         box.push(mine);
-         render(mine);
+         // Its copy may have come already with a poll; else that one is this one.
+         if(!(d.sent_id && dmSeen[d.sent_id])){
+           if(d.sent_id) dmSeen[d.sent_id]=1;
+           var mine={id:d.sent_id||0, nick:nick, body:msgBody, kind:'dm', secure:!!(sealedAs && sealedAs.secure)};
+           box.push(mine);
+           render(mine);
+         }
          if(sealedAs && sealedAs.changed) e2eNote(target, I18N_E2E.changed.replace('{nick}', sealedAs.changed));
          (d.replies||[]).forEach(function(t){ if(t.indexOf(mineTag)!==0) labelled(line(esc(t),'local'), t.charAt(0)); });
          e2eStatus();
@@ -1378,6 +1420,7 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False, profile="")
                                              for k in ("opening", "here", "notmine", "bad", "changed", "code",
                                                        "secure", "insecure", "waiting", "asking", "gone", "other")}))
               .replace("PROFILE_INIT", _js(profile or ""))
+              .replace("REL_INIT", _js((rrc.NODE_INFO or {}).get("release") or ""))
               .replace("ROOM_INIT", _js(room))
               .replace("NICK_INIT", _js(nick))
               .replace("I18N_MESSAGE_SOMEONE", _js(i18n.t("rrc_message_someone", lang)))

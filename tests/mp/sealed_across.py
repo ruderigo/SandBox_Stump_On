@@ -66,6 +66,18 @@ s, d = web('/rrc/key?nick=Rod@LaBuche', who=A)
 check("a Stump before beta.147: never asked (it would post the line in a room)", s.startswith('404') and not d.get("asking") and not sent(), (s, d))
 
 discovery.heard(H, "LaBuche", [], {"p": 2, "r": "1.0.0-beta.147", "np": 1, "lj": 1, "ks": 1})
+# Its beacon missed (1.0.0-beta.148): asked all the same, under a title an older Stump drops
+kept = discovery._known.pop(H)
+rrc_mesh._rkeys.clear()
+s, d = web('/rrc/key?nick=Rod@LaBuche', who=A)
+item = Q[-1] if Q else None
+check("no beacon heard from that Stump yet: asked all the same", d.get("asking") is True and item and item[2] == "[KEY?] Rod" and item[3] == rrc_mesh.KEY_TITLE, (d, item))
+sent()
+discovery._known[H] = kept
+rrc_mesh._rkeys.clear()
+n0 = [len(rrc.since(r, 0)) for r in ("main", "wifi-mesh", "lora-mesh")]
+rrc_mesh._from_stump(H, peer, "[NEWER?] Rod", R, rrc_mesh.KEY_TITLE)
+check("... a line a Stump doesn't know, under that title: in no room", [len(rrc.since(r, 0)) for r in ("main", "wifi-mesh", "lora-mesh")] == n0)
 rrc_mesh._from_stump(H, peer, line, R)
 s, d = web('/rrc/key?nick=Rod@LaBuche', who=A)
 check("an answer nobody asked for is ignored; the DM opened: their Stump is asked", s.startswith('404') and d.get("asking") is True
@@ -113,10 +125,10 @@ check("a sealed DM to nobody known there: said, not kept for ever", not rrc._hel
 
 LONGNAME, LONGSTUMP = "N" * 16, "S" * 16
 rrc_mesh._remote_seen(H, LONGNAME, LONGSTUMP)
-S = sealed_for(rod, 1027)
+S = sealed_for(rod, 1403)
 web('/rrc/send', ('/msg %s@%s ' % (LONGNAME, LONGSTUMP) + S).encode(), A, 'POST')
 out = rrc_mesh._remote_dm_lines(H)
-check("the longest seal (%d) to the longest name@Stump: not cut" % len(S), 1390 < len(S) <= rrc.SEALED_MAX_LEN
+check("the longest seal (%d) to the longest name@Stump: not cut" % len(S), 1885 <= len(S) <= rrc.SEALED_MAX_LEN
       and out == ["[DM>%s] <alice> " % LONGNAME + S], (len(S), [len(l) for l in out]))
 
 # In
@@ -150,4 +162,9 @@ for i in range(rrc_mesh.MAX_REMOTE_KEYS + 10):
     rrc_mesh._remote_seen(H, "p%d" % i, "LaBuche")
     rrc_mesh.remote_key("@" + H + ":p%d" % i)
 check("keys kept: bounded", len(rrc_mesh._rkeys) <= rrc_mesh.MAX_REMOTE_KEYS, len(rrc_mesh._rkeys))
+THIRD = 'ef' * 16
+discovery.heard(THIRD, "Vieille", [], {"p": 2, "lj": 1})
+check("a Stump whose last beacon is from before beta.147: not asked", not rrc_mesh._answers_keys(THIRD))
+rrc_mesh._from_stump(THIRD, {"nick": "Vieille", "room": "wifi-mesh", "stump": True}, "[KEY?] alice", R)
+check("... until it speaks of keys itself (updated, its new beacon missed)", rrc_mesh._answers_keys(THIRD))
 print('FAILURES:', FAIL)
