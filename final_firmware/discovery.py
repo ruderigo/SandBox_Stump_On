@@ -501,6 +501,7 @@ def caps():
     out["rs"] = 1                         # rooms with a scope (rooms.py, 1.0.0-beta.62)
     out["np"] = 1                         # takes a long names list in parts, "[NAMES 1/2] ..." (rrc_mesh, 1.0.0-beta.70)
     out["ks"] = 1                         # answers "[KEY?] rod" with rod's public key (rrc_mesh, 1.0.0-beta.147)
+    out["wl"] = 1                         # takes the whole Stump's list, "[PEOPLE] ..." (rrc_mesh, 1.0.0-beta.152)
     out["lj"] = 1                         # puts a cut line back together, "[+id 2/4] ..." (rrc_mesh, 1.0.0-beta.101)
     try:
         import chain

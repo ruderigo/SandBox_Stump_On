@@ -2764,6 +2764,10 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
             "banned": True, "topic": no}), "application/json")
         return
     user = rrc.touch_user(identifier)
+    # "hid=1": the page asks, but isn't on the screen (a locked phone on its
+    # charger, another tab): nobody's looking (1.0.0-beta.152).
+    seen = _query(path, "hid") != "1"
+    rrc.looking(identifier, seen)
     # The server's idea of which room this client is in wins --
     # /join from another tab, or a room that has since vanished,
     # both need to be reflected back rather than silently
@@ -2789,7 +2793,7 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
         # existing since/lastId bookkeeping covers both.
         # Voice notes are described here; their audio is fetched
         # separately from /rrc/voice (it isn't JSON).
-        "dms": [rrc.dm_public(m) for m in rrc.dms_since(identifier, since_id)],
+        "dms": [rrc.dm_public(m) for m in rrc.dms_since(identifier, since_id, seen)],
         # Which of the DMs this visitor sent still wait for their reader.
         "held": rrc.waiting(identifier),
         # Who's actually in this room right now -- lets the

@@ -655,11 +655,14 @@ class LXMRouter:
         total_parts on it."""
         self._progress_callback = callback
 
-    def announce(self):
-        """Announce our LXMF delivery destination"""
+    def announce(self, on=None):
+        """Announce our LXMF delivery destination (on one interface only: `on`)"""
         if self.delivery_destination:
             app_data = self._get_announce_app_data()
-            self.delivery_destination.announce(app_data=app_data)
+            if on is None:
+                self.delivery_destination.announce(app_data=app_data)
+            else:
+                self.delivery_destination.announce(app_data=app_data, attached_interface=on)
             log("LXMF announced as: " + (self.display_name or "unnamed"), LOG_NOTICE)
 
     def _get_announce_app_data(self):

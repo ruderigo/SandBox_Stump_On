@@ -35,7 +35,7 @@ except ImportError:
 STUMP_VERSION = "Beta A"
 # The exact release (a git tag "v" + this, built and signed by
 # .github/workflows/release.yml, which refuses a tag that doesn't match).
-STUMP_RELEASE = "1.0.0-beta.151"
+STUMP_RELEASE = "1.0.0-beta.152"
 
 # Node-type beacon: a second destination on this node's own identity,
 # aspect "stump.node", so clients can tell a Stump from a person without
@@ -640,6 +640,15 @@ def main():
                             pass
                         await asyncio.sleep(2)
                         break
+                    for road in _chain.take_road_events():
+                        # Stumps just met on the Wi-Fi: introduced there at
+                        # once, on that road only (1.0.0-beta.152).
+                        try:
+                            router.announce(on=road)
+                            await asyncio.sleep(1)
+                            beacon.announce(app_data=stump_beacon_data(dest, NODE_NAME), attached_interface=road)
+                        except Exception as e:
+                            print("[Stump beacon] on the Wi-Fi road:", e)
                 except ImportError:
                     pass
 

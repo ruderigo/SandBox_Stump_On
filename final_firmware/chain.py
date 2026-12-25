@@ -83,6 +83,7 @@ def link_event():
 # than these, to spare the airtime.
 RADIO_UP_EVERY = 600
 NEW_STUMP_EVERY = 60
+ROAD_EVERY = 10             # on a Wi-Fi road: no airtime to spare
 _intro = {"radio": -10 ** 9, "stump": -10 ** 9, "owed": None}
 
 
@@ -124,6 +125,40 @@ def take_owed(now=None):
         _intro["stump"] = now
         return True
     return False
+
+
+# Introductions owed to the Stumps on a Wi-Fi road (the door, a computer's
+# road): on that road only, nothing on the air (1.0.0-beta.152).
+_road = {"due": [], "last": {}, "owed": {}}
+
+
+def road_event(iface, now=None):
+    """A Stump just answered on this Wi-Fi road, or was just heard on it for
+    the first time: this Stump introduces itself there soon -- one
+    introduction for everyone on it, not more often than ROAD_EVERY."""
+    now = time.time() if now is None else now
+    if iface in _road["due"]:
+        return
+    last = _road["last"].get(id(iface))
+    if last is None or now < last or now - last >= ROAD_EVERY:
+        _road["due"].append(iface)
+        _road["owed"].pop(id(iface), None)
+    else:
+        _road["owed"][id(iface)] = (iface, last + ROAD_EVERY)
+
+
+def take_road_events(now=None):
+    """The roads to introduce this Stump on now."""
+    now = time.time() if now is None else now
+    for k, (iface, due) in list(_road["owed"].items()):
+        if now >= due or now < due - ROAD_EVERY:
+            _road["owed"].pop(k)
+            if iface not in _road["due"]:
+                _road["due"].append(iface)
+    out, _road["due"] = _road["due"], []
+    for iface in out:
+        _road["last"][id(iface)] = now
+    return out
 
 
 def take_link_event():

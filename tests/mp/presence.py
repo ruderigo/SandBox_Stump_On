@@ -19,8 +19,7 @@ def check(n, c, i=''):
 
 
 SKIP = [0]
-_s, _ms = steady.s, steady.ms
-steady.s = lambda: _s() + SKIP[0]
+_ms = steady.ms                          # (steady.s() counts from it)
 steady.ms = lambda: _ms() + SKIP[0] * 1000
 A, B, C = 'v' + 'a' * 20, 'v' + 'b' * 20, 'v' + 'c' * 20
 IDA, IDB = Identity(), Identity()
@@ -76,6 +75,31 @@ check("past the five minutes that dropped him before: still there", where(A, "bo
 got = [m for m in poll(B)["dms"] if m["body"] == S]
 check("he's back: reads it, here again, nothing waits", len(got) == 1 and got[0]["age"] >= rrc.USER_TIMEOUT and where(A, "bob") == ["bavardage", 0]
       and poll(A)["held"] == {}, (got, where(A, "bob"), poll(A)["held"]))
+
+# The page asks, but isn't on the screen (1.0.0-beta.152): a locked phone on
+# its charger goes on asking every few seconds
+def asks(who, secs, hid):
+    d = None
+    for i in range(secs // 10):
+        SKIP[0] += 10
+        d = web('/rrc/poll?room=main&since=0' + ('&hid=1' if hid else ''), who=who)[1]
+    return d
+
+
+asks(B, 60, True)
+check("a page off the screen for a minute: still here", where(A, "bob") == ["bavardage", 0])
+asks(B, 80, True)
+check("... for two, though it goes on asking: away", where(A, "bob") == ["bavardage", 1], where(A, "bob"))
+S2 = sealed(IDB)
+d = say(A, '/msg bob ' + S2 + '\n' + sealed(IDA))
+asks(B, 20, True)
+check("a DM reaches his page, but he hasn't looked: it still waits",
+      d.get("held") == "away" and poll(A)["held"] == {str(d["sent_id"]): "away"}, (d, poll(A)["held"]))
+asks(B, 10, False)
+check("he looks: here again, nothing waits", where(A, "bob") == ["bavardage", 0] and poll(A)["held"] == {}, poll(A)["held"])
+for i in range(20):
+    asks(B, 10, i % 2)
+check("two pages of his, one on the screen: here", where(A, "bob") == ["bavardage", 0])
 
 # The page closes
 web('/rrc/bye', who=B, method='POST')
