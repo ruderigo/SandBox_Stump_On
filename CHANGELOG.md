@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.150
+**Two browsers of one computer are two guests, always** (`barkeep._visitor`; Rodrigo's bench, 24 Dec: a normal window and a private one were the same guest, and a `/nick` in one renamed the other). A browser that had passed the portal but had lost its visitor cookie was known by its address, which both share; sealed DMs suffered too, one's key replacing the other's. The portal's cookie now carries the guest's own ID, so a browser says who it is even then, and is never known by its address. The Stump says so in its log when it happens. How the cookie got lost on that bench isn't known yet.
+
+**A conversation between Stumps follows a new nick** (`rrc_mesh._tell_rename`; same bench: the padlock between two guests was gone). After a `/nick`, the other Stump still had the old name: the thread showed ⚠ and the next DM was refused. The Stumps where someone writes with that person are now told at once, and the contact, its key and the conversation go on under the new name. Only those Stumps: light on LoRa. Both Stumps need beta.150.
+
+**A browser no longer takes over the nick of an app at the same address** (`barkeep._move_in`).
+
+Tests: `tests/mp/portal.py`, `tests/mp/sealed_across.py`, `tests/pc/pc_sealed_across_test.py`.
+
 ## 1.0.0-beta.149
 **Times in the chat don't move any more** (`rrc_ui.stamp`; Rodrigo's bench, 24 Dec: the same messages read 16:15, then 16:16 after leaving the conversation and coming back). The rule of 10 Dec: the Stump counts, the reader's clock says the time. The page now works a line's time out once, when the line reaches it, instead of at every drawing. The DMs and voice notes you send have a time too, from your own clock.
 

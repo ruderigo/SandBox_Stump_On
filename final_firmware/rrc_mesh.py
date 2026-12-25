@@ -183,6 +183,7 @@ def _remote_dm_lines(h):
             continue
         for m in rrc.dms_since(cid, r["last_dm"]):
             lines.append("[DM>%s] <%s> %s" % (r["nick"], m["nick"], m["body"]))
+            _wrote(h, m["nick"])
             r["last_dm"] = max(r["last_dm"], m["id"])
             if cid not in _remote_sent and len(_remote_sent) >= MAX_REMOTE_SENT:
                 _remote_sent.pop(next(iter(_remote_sent)))
@@ -489,6 +490,9 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
         if line.startswith("[KEY"):
             _key_line(router, dest_hash_hex, line)
             continue
+        if line.startswith("[NICK] "):
+            _nick_line(dest_hash_hex, who, line)
+            continue
         if room is None and not line.startswith("[DM"):
             continue
         if line.startswith("[NAMES"):
@@ -556,6 +560,7 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
             else:
                 _remote_seen(dest_hash_hex, nick, who)
                 frm = nick + "@" + who
+                _wrote(dest_hash_hex, to)
             if body.startswith(rrc.SEALED_PREFIX):
                 _sealed_in(router, dest_hash_hex, frm, to, body)
                 continue
@@ -2370,6 +2375,68 @@ def remote_key(cid):
 rrc.REMOTE_KEY[0] = remote_key
 
 
+# ── A new nick, told where it matters (1.0.0-beta.150) ──
+# rod@LaBuche is known on the other Stumps by that name alone: after a /nick
+# their contact was gone, its padlock too, and the next DM refused
+# (Rodrigo's bench, 24 Dec). LaBuche now says "[NICK] rod rodrigo", at once,
+# to the Stumps where someone writes with him (they asked for his key, or a
+# DM went one way or the other) -- not to all: light on LoRa. Titled as the
+# key questions are, so an older Stump drops it.
+MAX_WRITES_WITH = 128
+_writes_with = {}          # (Stump's hash, nick here in lower case) -> True
+
+
+def _wrote(h, nick):
+    k = (h, str(nick).lower())
+    if k not in _writes_with:
+        while len(_writes_with) >= MAX_WRITES_WITH:
+            _writes_with.pop(next(iter(_writes_with)))
+        _writes_with[k] = True
+
+
+def _tell_rename(old, new):
+    low = old.lower()
+    for h in [h for h, n in _writes_with if n == low]:
+        _writes_with.pop((h, low))
+        _wrote(h, new)
+        if old != new and _the_router[0] is not None:
+            _send_queue.append((_the_router[0], bytes.fromhex(h), "[NICK] %s %s" % (old, new), KEY_TITLE))
+            _answer_now()
+
+
+rrc.REMOTE_RENAME[0] = _tell_rename
+
+
+def _nick_line(h, who, line):
+    """"[NICK] rod rodrigo" from Stump h, about its own people only: the
+    contact, its key and its DMs go on under the new name, and the pages'
+    conversations follow (rrc.renames)."""
+    bits = line.split(" ")
+    if len(bits) != 3 or not guard.allow("nickq", h, every=1, burst=20):
+        return
+    old, new = bits[1], bits[2]
+    if not old or not new or rrc.clean_nick(old) != old or rrc.clean_nick(new) != new:
+        return
+    a, b = "@" + h + ":" + old.lower(), "@" + h + ":" + new.lower()
+    r = _remote.get(a)
+    if r is None:
+        return
+    if a != b:
+        _remote.pop(a)
+        rrc.drop_reachable(a)
+        r["nick"] = new
+        _remote[b] = r
+        for t in (_rkeys, _remote_sent):
+            if a in t:
+                t[b] = t.pop(a)
+        box = rrc._dms.pop(a, None)
+        if box:
+            rrc._dms[b] = box
+    r["nick"], r["seen"] = new, steady.s()
+    rrc.set_reachable(b, new + "@" + who)
+    rrc.note_rename(old + "@" + who, new + "@" + who)
+
+
 def _key_text(nick):
     k = rrc.key_of(nick=nick)
     return "[KEY] %s %s" % (nick, rrc._b64(data=bytes.fromhex(k["pub"])) if k else "-")
@@ -2383,6 +2450,7 @@ def _key_line(router, h, line):
     if bits[0] == "[KEY?]" and len(bits) == 2 and router is not None:
         nick = rrc.clean_nick(bits[1])
         if nick and nick == bits[1] and guard.allow("keyq", h, every=1, burst=20):
+            _wrote(h, nick)
             _send_queue.append((router, bytes.fromhex(h), _key_text(nick)))
             _answer_now()
     elif bits[0] == "[KEY]" and len(bits) == 3:

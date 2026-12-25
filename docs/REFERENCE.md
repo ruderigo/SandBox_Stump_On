@@ -673,6 +673,14 @@ Every command and reply is in
 - **What the page checks** (1.0.0-beta.147): a sealed DM signed by someone
   else than the name it came under isn't shown, and the same sealed DM
   received twice shows once.
+- **A new nick, across Stumps** (1.0.0-beta.150): the Stumps where someone
+  writes with that person are told at once (`[NICK] rod rodrigo`, titled
+  `#main`, which an older Stump drops). The contact, its key and the
+  conversation go on under the new name. Both Stumps need beta.150.
+- **Who a guest is** (1.0.0-beta.150): the ID in the browser's `stump_v`
+  cookie, and in the portal's own (`stump_in`) should that one be missing;
+  never its address, which two browsers of one computer share. Only apps,
+  which keep no cookies, are known by address.
 - **Kept DMs and time** (1.0.0-beta.149): the Stump counts, the reader's
   clock says the time. A kept DM's `"age"` counts from when it was written,
   not delivered (one kept on the SD card across a restart: from its

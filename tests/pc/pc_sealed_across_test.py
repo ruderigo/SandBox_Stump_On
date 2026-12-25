@@ -164,6 +164,15 @@ const [URL1, URL2] = process.argv.slice(2);
   await bob.waitForTimeout(5000);
   out.once = await bob.evaluate(() => window.oldPage === 1);
   out.refresh_info = await bob.evaluate(() => [Object.keys(dmThreads).map((k) => [k, dmThreads[k].map((m) => [m.id, m.body])]), localStorage.getItem("e2e-seen"), nick, !!ME]);
+  // bob takes another nick: alice's conversation follows, padlock and all (1.0.0-beta.150)
+  await alice.evaluate(() => openDM("bob@Secondpc"));
+  await say(bob, "/nick robert");
+  await alice.waitForFunction(() => viewingDM === "robert@Secondpc", null, { timeout: 40000 }).catch(() => {});
+  await lock(alice);
+  out.renamed = [await alice.evaluate(() => viewingDM), (await status(alice))[0], await alice.evaluate(() => (dmThreads["robert@Secondpc"] || []).some((m) => m.body === "the cake is in the oven"))];
+  await say(alice, "still you");
+  await has(bob, "alice@Firstpc", "still you");
+  out.after_rename = (await thread(bob, "alice@Firstpc")).filter((m) => m.body === "still you");
   // Signed by alice, under mallory's name: not shown
   out.other = await bob.evaluate(async (raw) => {
     localStorage.removeItem("e2e-seen");
@@ -214,6 +223,8 @@ try:
         check("the Stump updated since the page was opened: not reloaded while typing", o.get("typing") == "half a sent", o.get("typing"))
         check("... then loaded again, once", (o.get("reloaded") or [0])[0] is True and str(o["reloaded"][1]).startswith("1.0.0-beta.")
               and o["reloaded"][1] != "1.0.0-beta.1" and o.get("once") is True, (o.get("reloaded"), o.get("once")))
+        check("bob takes another nick: alice's conversation goes on under it, with the padlock", o.get("renamed") == ["robert@Secondpc", "ok", True], o.get("renamed"))
+        check("... and her next DM reaches him, sealed", o.get("after_rename") == [{"body": "still you", "secure": True, "kind": "dm"}], o.get("after_rename"))
         check("signed by alice under another name: not shown, said whose it is",
               "cake" not in o.get("other", ["cake"])[0] and "alice" in o["other"][0] and o["other"][1] is False, o.get("other"))
 finally:
