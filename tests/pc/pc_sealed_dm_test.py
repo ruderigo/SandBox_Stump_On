@@ -188,6 +188,32 @@ const URL = process.argv[2];
   out.status_after = await status(alice.page);
   await alice.page.waitForFunction(() => !document.querySelector("#log .held"), null, { timeout: 10000 }).catch(() => {});
   out.mark_after = await mark();
+  // Here, away, gone (1.0.0-beta.151, claude/design-presence.md)
+  const list = () => alice.page.evaluate(() => Array.from(document.querySelectorAll("#user-section .dm-entry, #dm-section .dm-entry")).map((e) => e.textContent));
+  const line = () => alice.page.evaluate(() => document.getElementById("e2es").textContent);
+  await carol.page.fill("#in", "/nick carol"); await carol.page.press("#in", "Enter");      // (the Stump restarted: names start again)
+  await carol.page.waitForTimeout(1500);
+  await carol.page.fill("#in", "/join salon"); await carol.page.press("#in", "Enter");
+  await alice.page.waitForTimeout(6000);
+  out.list_here = await list();
+  await carol.page.reload();
+  await alice.page.waitForTimeout(36000);
+  out.list_refreshed = await list();
+  // (carol's requests go through the test's own hands for e2e.js: Playwright 1.56, GitHub's, then
+  // loses what a page sends as it closes -- hers alone, both runs of 25 Dec. No longer from here.)
+  await carol.ctx.unroute("**/e2e.js");
+  await carol.page.goto("about:blank"); await bob2.goto("about:blank");
+  await alice.page.waitForTimeout(6000);
+  out.list_away = await list(); out.line_away = await line();
+  await alice.page.fill("#in", "are you there?"); await alice.page.press("#in", "Enter");
+  await alice.page.waitForTimeout(4000);
+  out.mark_away = await mark();
+  await alice.page.waitForTimeout(34000);
+  out.list_gone = await list(); out.line_gone = await line(); out.kind_gone = (await status(alice.page))[0];
+  await bob2.goto(URL + "/rrc");
+  await bob2.waitForFunction(() => (window.dmThreads.alice || []).some((m) => m.body === "are you there?"), null, { timeout: 20000 }).catch(() => {});
+  await alice.page.waitForTimeout(5000);
+  out.back = [await bob2.evaluate(() => nick), await bob2.evaluate(() => (window.dmThreads.alice || []).some((m) => m.body === "are you there?" && m.secure)), await mark(), await line()];
   console.log("OUT" + JSON.stringify(out));
   await browser.close();
   process.exit(0);
@@ -246,6 +272,16 @@ const URL = process.argv[2];
     check("... delivered: the ⏳ goes by itself, the thread left open", after[2] is False and "cake is ready" in after[0] and after[1] == again[1], after)
     check("bob back in the same browser: it arrives from alice, opened, secure",
           any(m["secure"] and m["from"] == "alice" and m["body"] == "back soon? the cake is ready" for m in out.get("bob_after", [])), out.get("bob_after"))
+    MOON = "\U0001F319"
+    check("carol, in another room: in alice's list, with her room", "carol #salon" in out.get("list_here", []), out.get("list_here"))
+    check("... after a refresh too", "carol #salon" in out.get("list_refreshed", []), out.get("list_refreshed"))
+    check("their pages closed: away at once, still listed", MOON + " carol #salon" in out.get("list_away", []) and MOON + " bob" in out.get("list_away", []), out.get("list_away"))
+    check("... the padlock stays, with the moon", "\U0001F512" in out.get("line_away", "") and MOON in out.get("line_away", ""), out.get("line_away"))
+    check("... a DM to bob says it waits", (out.get("mark_away") or ["", "", None])[2] is True and "are you there?" in out["mark_away"][0], out.get("mark_away"))
+    check("half a minute later: gone, carol off the list, bob's thread kept with its padlock", not [x for x in out.get("list_gone", []) if "carol" in x or MOON in x]
+          and "bob" in out.get("list_gone", []) and out.get("kind_gone") == "ok" and MOON not in out.get("line_gone", ""), (out.get("list_gone"), out.get("line_gone")))
+    back = out.get("back") or ["", False, ["", "", None], ""]
+    check("bob comes back: his name, the DM, the ⏳ gone", back[0] == "bob" and back[1] is True and back[2][2] is False and "\U0001F512" in back[3], back)
     check("... and alice's thread goes back to 🔒 by itself", (out.get("status_after") or [""])[0] == "ok", out.get("status_after"))
 finally:
     stop(stump)

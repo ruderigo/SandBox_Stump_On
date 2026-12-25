@@ -73,7 +73,16 @@ MAX_NICK_LEN = 16
 MSG_HEAD_MAX = 5 + MAX_NICK_LEN * 2 + 2   # "/msg <nick>@<stump> " (1.0.0-beta.147: only "/msg <nick> " was foreseen)
 MAX_ROOM_NAME_LEN = 20
 MAX_USERS = 40
-USER_TIMEOUT = 300          # seconds of silence before a user is dropped from a room roster
+USER_TIMEOUT = 300          # seconds of silence before a user is dropped from a room roster (LoRa, apps)
+# Someone in a browser (1.0.0-beta.151, claude/design-presence.md): quiet
+# isn't gone -- a locked phone says nothing. Away after AWAY_S: still
+# listed, still written to. Gone after GONE_S, on logging out, or BYE_S
+# after their page said it closed (a refresh is back before that).
+AWAY_S = 120
+GONE_S = 1800
+BYE_S = 30
+BYE_LATE_S = 5              # a request the page sent before closing can come in after its goodbye
+MAX_PAST = 48               # people gone whose key (and nick) is kept, DM_TTL_SECONDS at most
 DEFAULT_ROOM = "main"
 # Always present, exactly like DEFAULT_ROOM -- not created lazily, not
 # something an operator has to set up first. A mesh peer lands here by
@@ -442,7 +451,7 @@ def dm_public(m):
     """A DM as the web poll sends it: a voice note's audio is replaced by
     {"mode", "bytes", "secs"}; the bytes are fetched from /rrc/voice."""
     out = dict(m)
-    out.pop("w", None), out.pop("wk", None)      # (waiting() says it)
+    out.pop("w", None), out.pop("wk", None), out.pop("wc", None)      # (waiting() says it)
     t0 = out.pop("t0", None)
     if t0 is not None:
         out["age"] = _age_s(t0)        # the reader's clock shows when (1.0.0-beta.109)
@@ -534,7 +543,14 @@ def drop_reachable(client_id):
 
 
 def reachable_nicks():
-    return sorted(r["nick"] for cid, r in _reachable.items() if same_web(cid) is None)
+    return sorted(r["nick"] for cid, r in _reachable.items() if same_web(cid) is None and not r.get("gone"))
+
+
+def set_gone(client_id):
+    """Someone on another Stump who left it, with whom someone here writes:
+    not listed any more, still written to (their Stump keeps it for them)."""
+    if client_id in _reachable:
+        _reachable[client_id]["gone"] = True
 
 
 # The same person reached two ways: a FireFly that proved its identity
@@ -883,15 +899,102 @@ def _prune_users(now=None):
     present, which makes /names actively misleading."""
     if now is None:
         now = steady.s()
-    stale = [cid for cid, u in _users.items() if now - u["last_seen"] > USER_TIMEOUT]
+    stale = [cid for cid, u in _users.items() if _is_gone(cid, u, now)]
     for cid in stale:
-        del _users[cid]
+        _remember(cid, _users.pop(cid))
     # Hard ceiling as a second line of defence: if somehow still over
     # the cap, drop the least recently seen.
     if len(_users) > MAX_USERS:
         ordered = sorted(_users.items(), key=lambda kv: kv[1]["last_seen"])
         for cid, _ in ordered[:len(_users) - MAX_USERS]:
-            del _users[cid]
+            _remember(cid, _users.pop(cid))
+
+
+def _is_browser(cid):
+    """Known by a cookie: a guest's ID or a profile. (Not an app, known by
+    its address, nor anyone on LoRa: they come and go as before.)"""
+    cid = str(cid)
+    return cid.startswith("p:") or (len(cid) == 21 and cid[0] == "v")
+
+
+def _is_gone(cid, u, now):
+    if not _is_browser(cid):
+        return now - u["last_seen"] > USER_TIMEOUT
+    return now - u["last_seen"] > GONE_S or ("bye" in u and now - u["bye"] > BYE_S)
+
+
+def is_away(cid):
+    """In a browser, here, but quiet (or their page just closed)."""
+    u = _users.get(cid)
+    return bool(u) and _is_browser(cid) and ("bye" in u or steady.s() - u["last_seen"] > AWAY_S)
+
+
+def goodbye(client_id):
+    """Their page closed: gone in BYE_S, unless they're heard again."""
+    u = _users.get(client_id)
+    if u is not None and _is_browser(client_id):
+        u["bye"] = steady.s()
+
+
+def still_here(client_id):
+    """They asked for another of the Stump's pages: still here."""
+    u = _users.get(client_id)
+    if u is not None:
+        u["last_seen"] = steady.s()
+        _heard_again(u)
+
+
+def _heard_again(u):
+    """Heard after their page's goodbye: another page of theirs, or the same
+    one refreshed -- unless it's what the closed page had already sent."""
+    if "bye" in u and u["last_seen"] - u["bye"] > BYE_LATE_S:
+        del u["bye"]
+
+
+# People in a browser who left: their public key, so that the sealed DMs
+# they sent can still be checked (on another device too), and that one can
+# be sealed for their return; and their nick and room, theirs again if they
+# come back and nobody took the name. cid -> {"nick", "room", "pub", "addr",
+# "at", "back"}. In memory, as everything here.
+_past = {}
+
+
+def _remember(cid, u, back=True):
+    if not _is_browser(cid) or not (u.get("pub") or (back and u["nick"] != default_nick(cid))):
+        return
+    now = steady.s()
+    for k in [k for k, p in _past.items() if now - p["at"] > DM_TTL_SECONDS]:
+        _past.pop(k)
+    _past.pop(cid, None)
+    while len(_past) >= MAX_PAST:
+        _past.pop(min(_past, key=lambda k: _past[k]["at"]))
+    _past[cid] = {"nick": u["nick"], "room": u["room"], "pub": u.get("pub"), "addr": u.get("addr"),
+                  "at": now, "back": back}
+
+
+def _past_key(nick=None, addr=None, cid=None):
+    """The key of someone who left, the latest by that name: key_of's answer
+    with "gone", or None."""
+    best = None
+    for k, p in _past.items():
+        if (p["pub"] and steady.s() - p["at"] <= DM_TTL_SECONDS
+                and (k == cid or (nick is not None and p["nick"].lower() == nick.lower())
+                     or (addr is not None and p["addr"] == addr))
+                and (best is None or p["at"] >= best["at"])):
+            best = p
+    return {"nick": best["nick"], "pub": best["pub"], "addr": best["addr"], "gone": True} if best else None
+
+
+def people():
+    """Everyone on this Stump, whatever their room: [nick, room, away (0 or
+    1)], for the page's list."""
+    _prune_users()
+    import mods
+    out = {}
+    for cid, u in _users.items():
+        if same_web(cid) is None and cid not in _hidden and not mods.total(cid):
+            out[u["nick"]] = [u["nick"], u["room"], 1 if is_away(cid) else 0]
+    return [out[n] for n in sorted(out)]
 
 
 def touch_user(client_id, nick=None, room=None):
@@ -899,6 +1002,12 @@ def touch_user(client_id, nick=None, room=None):
     now = steady.s()
     u = _users.get(client_id)
     if u is None:
+        p = _past.get(client_id)
+        if p is not None and p["back"]:         # back: the nick and room they had
+            if not nick and not nick_taken(p["nick"], client_id):
+                nick = p["nick"]
+            if not room and room_exists(p["room"]):
+                room = p["room"]
         u = {"nick": nick or default_nick(client_id),
              "room": room or DEFAULT_ROOM,
              "last_seen": now}
@@ -909,6 +1018,7 @@ def touch_user(client_id, nick=None, room=None):
         if room:
             u["room"] = room
         u["last_seen"] = now
+        _heard_again(u)
     _prune_users(now)
     return u
 
@@ -916,8 +1026,11 @@ def touch_user(client_id, nick=None, room=None):
 def drop_user(client_id):
     """Removes a client from the room roster immediately. Used by
     rrc_mesh when a mesh peer leaves, so /names stops listing someone
-    the room was just told had left."""
-    _users.pop(client_id, None)
+    the room was just told had left. A guest who left by the portal: their
+    key is kept, not their nick."""
+    u = _users.pop(client_id, None)
+    if u is not None:
+        _remember(client_id, u, back=False)
 
 
 def get_user(client_id):
@@ -1324,8 +1437,17 @@ def _was_delivered(body):
 
 def waiting(client_id):
     """The DMs this visitor sent that are still kept for their reader:
-    {message id: "ram" or "sd"} (1.0.0-beta.149)."""
-    return {m["id"]: m["w"] for m in _dms.get(client_id, []) if "w" in m}
+    {message id: "ram" or "sd"} (1.0.0-beta.149), or "away": in the box of
+    someone who hasn't read it since (1.0.0-beta.151)."""
+    out = {}
+    for m in _dms.get(client_id, []):
+        if "wc" in m:
+            r = _users.get(m["wc"])
+            if r is not None and r.get("read", 0) * 1000 >= m["t0"]:
+                del m["wc"], m["w"]
+        if "w" in m:
+            out[m["id"]] = m["w"]
+    return out
 
 
 # A key is listed for a visitor only once their browser proves it holds the
@@ -1378,7 +1500,10 @@ def remote_key(nick):
     pub, state = REMOTE_KEY[0](cid)
     if pub is None:
         return None, state
-    return {"nick": _reachable[cid]["nick"], "pub": pub, "addr": _lxmf_address(bytes.fromhex(pub)).hex()}, "ok"
+    out = {"nick": _reachable[cid]["nick"], "pub": pub, "addr": _lxmf_address(bytes.fromhex(pub)).hex()}
+    if _reachable[cid].get("gone"):
+        out["gone"] = True
+    return out, "ok"
 
 
 def set_key(client_id, pub_hex):
@@ -1393,15 +1518,20 @@ def set_key(client_id, pub_hex):
     u = touch_user(client_id)
     u["pub"] = pub_hex.lower()
     u["addr"] = _lxmf_address(pub).hex()
+    _past.pop(client_id, None)
     _deliver_held(client_id, u["addr"])
     return True
 
 
 def key_of(nick=None, addr=None):
-    """{"nick", "pub", "addr"} of someone here, by nick or LXMF address, or None."""
+    """{"nick", "pub", "addr"} of someone here, by nick or LXMF address, or
+    None; of someone who left ("gone": True), when nobody here has that name
+    or key now."""
     if nick is not None:
         cid = find_client_by_nick(nick)
         u = _users.get(cid) if cid is not None else None
+        if cid is None or (u is not None and not u.get("pub")):
+            return _past_key(nick=nick) if cid is None else _past_key(cid=cid)
     else:
         u = None
         for v in _users.values():
@@ -1409,7 +1539,7 @@ def key_of(nick=None, addr=None):
                 u = v
                 break
     if not u or not u.get("pub"):
-        return None
+        return _past_key(addr=str(addr).lower()) if nick is None else None
     return {"nick": u["nick"], "pub": u["pub"], "addr": u["addr"]}
 
 
@@ -1502,6 +1632,8 @@ def keep_sent(client_id, line, copy, replies):
            "t0": _steady_ms(), "to": to, "s": body.lstrip().startswith(SEALED_PREFIX)}
     if _last_held[0] is not None and _last_held[0] == body.strip():
         msg["w"], msg["wk"] = _last_held[1], _last_held[0][-SEAL_TAIL:]     # (its reader isn't here: waiting)
+    elif cid is not None and is_away(cid):
+        msg["w"], msg["wc"] = "away", cid
     _last_held[:] = [None, None]
     _next_id[0] += 1
     box = _dms.setdefault(client_id, [])
@@ -1522,6 +1654,8 @@ def dms_since(client_id, last_id):
     message them again -- which might be never.
     """
     _prune_dms(client_id)
+    if client_id in _users:
+        _users[client_id]["read"] = steady.s()
     return [m for m in _dms.get(client_id, []) if m["id"] > last_id]
 
 
@@ -1534,6 +1668,7 @@ def reset():
     IN_CHAIN[0] = False
     _topics.clear()
     _users.clear()
+    _past.clear()
     _reachable.clear()
     _same.clear()
     _hidden.clear()

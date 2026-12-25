@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.151
+**Here, away, gone** (design approved by Rodrigo, 25 Dec; `rrc.is_away`, `rrc.goodbye`, `rrc_ui.presence`). Being quiet isn't being gone: a locked phone was dropped after 5 minutes, while someone who had closed the page stayed listed as long. Someone in a browser is now 🌙 away after 2 quiet minutes, still listed and still written to; gone after 30, or half a minute after closing the page (a refresh doesn't count), or on logging out. A DM to someone away says ⏳ until they've read it. A guest who comes back has their nick and room again. Nothing is said in the rooms, and nothing more goes over LoRa. Apps and people on LoRa come and go as before.
+
+**The list is the whole Stump's**: everyone here, your room first, the others with their room (`#salon`), then the people on other Stumps. Before, someone in another room of your own Stump wasn't listed.
+
+**The padlock no longer goes with the person** (`rrc._past`). When someone left, their key was forgotten: the thread went ⚠, and a DM they had sent could no longer be checked, so it stayed closed on a new device (Rodrigo's bench, 25 Dec: a guest's DM, after logging into the profile on the laptop). Their public key is now kept up to 72 hours. Between Stumps too: a conversation with someone who left theirs stays, and a DM to them waits there.
+
+Tests: `tests/mp/presence.py`, `tests/mp/sealed_across.py`, `tests/pc/pc_sealed_dm_test.py`, `tests/pc/pc_portal_test.py`.
+
 ## 1.0.0-beta.150
 **Two browsers of one computer are two guests, always** (`barkeep._visitor`; Rodrigo's bench, 24 Dec: a normal window and a private one were the same guest, and a `/nick` in one renamed the other). A browser that had passed the portal but had lost its visitor cookie was known by its address, which both share; sealed DMs suffered too, one's key replacing the other's. The portal's cookie now carries the guest's own ID, so a browser says who it is even then, and is never known by its address. The Stump says so in its log when it happens. How the cookie got lost on that bench isn't known yet.
 

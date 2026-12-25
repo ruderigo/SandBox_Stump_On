@@ -162,6 +162,7 @@ def _remote_seen(h, nick, who, ident=None):
             rrc.drop_reachable(old)
         r = _remote[cid] = {"h": h, "nick": nick, "seen": 0, "last_dm": _remote_sent.get(cid, 0)}
     r["seen"] = steady.s()
+    r.pop("gone", None)
     if ident:
         r["ident"] = ident
     rrc.set_reachable(cid, nick + "@" + who)
@@ -170,7 +171,7 @@ def _remote_seen(h, nick, who, ident=None):
 
 def _prune_remote(now):
     for cid in [k for k, r in _remote.items()
-                if r["h"] not in _peers or now - r["seen"] > ANNOUNCE_TIMEOUT]:
+                if r["h"] not in _peers or now - r["seen"] > (rrc.DM_TTL_SECONDS if r.get("gone") else ANNOUNCE_TIMEOUT)]:
         _remote.pop(cid)
         rrc.drop_reachable(cid)
 
@@ -546,6 +547,13 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
                     rooms.discard(room)
                     if rooms:
                         continue
+                if (_rkeys.get(cid) or {}).get("pub"):
+                    # Someone here writes with them, sealed: not listed any
+                    # more, but the conversation stays, and a DM waits on
+                    # their Stump (1.0.0-beta.151).
+                    _remote[cid]["gone"] = True
+                    rrc.set_gone(cid)
+                    continue
                 _remote.pop(cid)
                 rrc.drop_reachable(cid)
             continue
@@ -2466,6 +2474,9 @@ def _key_line(router, h, line):
             if len(raw) != 64:
                 return
             pub = raw.hex()
+        if pub is None and (_remote.get("@" + h + ":" + bits[1].lower()) or {}).get("gone"):
+            e["open"] = False                  # (they left: their key still is theirs)
+            return
         e["pub"], e["at"], e["open"] = pub, steady.s(), False
 
 

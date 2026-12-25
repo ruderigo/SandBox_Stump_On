@@ -57,6 +57,7 @@ TESTS = [
     ("https_own_ca", "assert", []),
     ("sealed_dm", "assert", []),
     ("sealed_across", "assert", []),
+    ("presence", "assert", []),
     ("portal", "assert", []),
     ("librarian", "assert", []),
     ("mesh_room", "assert", []),

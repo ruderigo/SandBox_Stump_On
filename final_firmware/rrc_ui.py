@@ -137,6 +137,8 @@ main{flex:1; display:flex; min-height:0;}
 #log p{margin:0 0 3px; overflow-wrap:break-word; word-break:break-word;}
 .nick{color:var(--ember);}
 #log .held{color:var(--dim); font-size:.85em;}
+#rooms .where{color:var(--dim); font-size:.8em;}
+#rooms .dm-entry.left{opacity:.6;}
 #log .t{color:var(--dim); font-size:.85em; margin-right:.4em; font-variant-numeric:tabular-nums;}
 .self .nick{color:var(--ember-bright);}
 .system{color:var(--dim); font-style:italic;}
@@ -454,7 +456,32 @@ var e2eSt=document.getElementById('e2es');
 function e2eRemembered(who){
   try{ return localStorage.getItem('e2e-peer:'+String(who).toLowerCase()); }catch(e){ return null; }
 }
-function e2eShow(kind, text){ e2eSt.hidden=false; e2eSt.className='e2es '+kind; e2eSt.textContent=text; e2eSt.dataset.kind=kind; }
+var e2eText='';
+function e2eShow(kind, text){ e2eSt.hidden=false; e2eSt.className='e2es '+kind; e2eText=text; e2eSt.dataset.kind=kind; e2eDraw(); }
+// The seal, then the person: 🔒 stays, whether they're here or not; 🌙 says
+// they're away (1.0.0-beta.151, claude/design-presence.md).
+function e2eDraw(){
+  if(!viewingDM || e2eSt.hidden) return;
+  var p=e2eSt.dataset.kind==='ok' ? presence(viewingDM) : '', t=e2eText;
+  if(p==='away') t+=' \\ud83c\\udf19 '+I18N_E2E.away;
+  if(p==='left') t+=' \\u00b7 '+I18N_E2E.left;
+  if(e2eSt.textContent!==t) e2eSt.textContent=t;
+}
+// Everyone on this Stump, whatever their room (the poll's "people"):
+// {nick: [room, away]}. 'here', 'away', 'left', or '' (a bot, or nobody this
+// page ever saw here).
+var people={}, wasHere={};
+function presence(who){
+  if(people[who]) return people[who][1] ? 'away' : 'here';
+  if(stumps[who] || lastUsers.indexOf(who)>=0) return 'here';
+  return wasHere[who] ? 'left' : '';
+}
+function moon(el){
+  var s=document.createElement('span');
+  s.className='moon'; s.textContent='\\ud83c\\udf19 '; s.title=I18N_E2E.away;
+  s.setAttribute('role','img'); s.setAttribute('aria-label', I18N_E2E.away);
+  el.insertBefore(s, el.firstChild);     // (first: a narrow column cuts the end)
+}
 function e2eStatus(){
   if(!viewingDM){ e2eSt.hidden=true; e2eSt.dataset.kind=''; return; }
   var who=viewingDM;
@@ -463,6 +490,7 @@ function e2eStatus(){
     var k=a.k;
     if(viewingDM!==who) return;
     if(k){
+      if(k.gone) wasHere[who]=1;
       if(e2eChanged(k.nick, k.pub)) e2eNote(who, I18N_E2E.changed.replace('{nick}', who));
       e2eRecheck(who, k.pub);
       return E2E.safetyCode(ME.pub, E2E.unhex(k.pub)).then(function(c){
@@ -936,7 +964,7 @@ function heldMark(p, id, to){
   var s=p.querySelector('.held'), w=id && held[id];
   if(!w){ if(s) s.remove(); return; }
   if(!s){ s=document.createElement('span'); s.className='held'; p.appendChild(s); }
-  s.textContent=' '+(w==='sd' ? I18N_E2E.held_sd : I18N_E2E.held_ram).replace('{nick}', to);
+  s.textContent=' '+(I18N_E2E['held_'+w] || I18N_E2E.held_ram).replace('{nick}', to);
 }
 function setHeld(h){
   held=h||{};
@@ -960,7 +988,7 @@ function render(m){
 }
 
 function setRooms(list, here, users){
-  knownUsers=users||[];
+  knownUsers=(users||[]).concat(Object.keys(people).filter(function(n){ return (users||[]).indexOf(n)<0; }));
   var box=document.getElementById('rooms');
   box.innerHTML='';
   list.forEach(function(r){
@@ -1033,7 +1061,10 @@ function renderUserList(users){
   // reachable from that thread already; this list is specifically for
   // starting a NEW one.
   lastUsers=users||[];
-  var others=lastUsers.filter(function(u){ return u!==nick && !dmThreads[u] && !stumps[u]; });
+  // Your room first, then the Stump's other rooms, then the other Stumps.
+  function rank(u){ return people[u] ? (people[u][0]===room ? 0 : 1) : 2; }
+  var others=knownUsers.filter(function(u){ return u!==nick && !dmThreads[u] && !stumps[u]; });
+  others.sort(function(a,b){ return rank(a)-rank(b) || (a.toLowerCase()<b.toLowerCase() ? -1 : 1); });
   if(others.length===0) return;
   var sec=document.createElement('div');
   sec.id='user-section';
@@ -1046,6 +1077,12 @@ function renderUserList(users){
     d.className='dm-entry'+(viewingDM===u?' active':'');
     d.textContent=u;
     stumpTag(d, u);
+    if(rank(u)===1){
+      var w=document.createElement('span');
+      w.className='where'; w.textContent=' #'+people[u][0];
+      d.appendChild(w);
+    }
+    if(presence(u)==='away') moon(d);
     d.onclick=function(){ openDM(u); };
     sec.appendChild(d);
   });
@@ -1074,6 +1111,8 @@ function renderDMSidebar(){
     d.className='dm-entry'+(viewingDM===s?' active':'')+(unread>0?' unread':'');
     d.textContent=s+(unread>0?' ('+unread+')':'');
     stumpTag(d, s);
+    if(presence(s)==='away') moon(d);
+    if(presence(s)==='left') d.className+=' left';
     d.onclick=function(){ openDM(s); };
     dmBox.appendChild(d);
   });
@@ -1161,7 +1200,11 @@ function poll(){
        return;
      }
      if(d.e2e===false && ME) e2eGive();       // the Stump restarted: its keys are gone
+     if(d.people){ people={}; d.people.forEach(function(p){ people[p[0]]=[p[1], p[2]]; }); }
+     lastUsers=d.users||lastUsers;
+     knownUsers.forEach(function(n){ wasHere[n]=1; });
      if(viewingDM && e2eSt.dataset.kind!=='ok') e2eStatus();
+     e2eDraw();
      if(d.rooms) setRooms(d.rooms, room, d.users); else renderDMSidebar();
      if(d.topic!==undefined) document.getElementById('topic').textContent=d.topic?('— '+d.topic):'';
      if(d.nick && d.nick!==nick){ nick=d.nick; }
@@ -1332,6 +1375,19 @@ function schedulePoll(){
 }
 function pollLoop(){ poll(); schedulePoll(); }
 
+// The page closes: the Stump is told, and lets them go half a minute later
+// (rrc.goodbye; 1.0.0-beta.151). Not when it's to open another of the
+// Stump's pages, or the chat again.
+var staying=0;
+document.addEventListener('click', function(e){
+  var a=e.target.closest ? e.target.closest('a[href]') : null;
+  if(a && a.host===location.host && a.target!=='_blank') staying=Date.now();
+}, true);
+addEventListener('pagehide', function(){
+  if(leaving || Date.now()-staying<5000 || !navigator.sendBeacon) return;
+  navigator.sendBeacon('/rrc/bye');
+});
+
 schedulePoll();
 loadScript('/e2e.js').then(e2eStart, function(){});
 poll();
@@ -1456,7 +1512,7 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False, profile="")
               .replace("I18N_E2E_INIT", _js({k: i18n.t("e2e_" + k, lang)
                                              for k in ("opening", "here", "notmine", "bad", "changed", "code",
                                                        "secure", "insecure", "waiting", "asking", "gone", "other",
-                                                       "held_ram", "held_sd")}))
+                                                       "held_ram", "held_sd", "held_away", "away", "left")}))
               .replace("PROFILE_INIT", _js(profile or ""))
               .replace("REL_INIT", _js((rrc.NODE_INFO or {}).get("release") or ""))
               .replace("ROOM_INIT", _js(room))

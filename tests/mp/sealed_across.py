@@ -184,6 +184,23 @@ for bad in ("[NICK] Rodrigo", "[NICK] Rodrigo a b", "[NICK] Rodrigo <b>", "[NICK
 rrc_mesh._from_stump(OTHER, other, "[NICK] Rodrigo stolen", R)
 check("a malformed one, or from another Stump: nothing changes", web('/rrc/key?nick=Rodrigo@LaBuche', who=A)[0].startswith('200'))
 sent()
+# Rodrigo leaves LaBuche (1.0.0-beta.151): off the list, the conversation stays
+rrc_mesh._remote_seen(H, "ulla", "LaBuche")
+for n in ("Rodrigo", "ulla"):
+    rrc_mesh._remote["@" + H + ":" + n.lower()]["rooms"] = {"wifi-mesh"}
+rrc_mesh._from_stump(H, peer, "[NAMES] ", R, "#wifi-mesh")
+s, d = web('/rrc/key?nick=Rodrigo@LaBuche', who=A)
+check("someone alice writes with leaves their Stump: not listed, their key still known", "Rodrigo@LaBuche" not in rrc.reachable_nicks()
+      and s.startswith('200') and d.get("gone") is True, (s, d, rrc.reachable_nicks()))
+check("... someone nobody writes with: forgotten", rrc.find_client_by_nick("ulla@LaBuche") is None)
+S = sealed_for(rod, 62)
+d = web('/rrc/send', ('/msg Rodrigo@LaBuche ' + S).encode(), A, 'POST')[1]
+check("... a DM still goes to his Stump, sealed, which keeps it", rrc_mesh._remote_dm_lines(H) == ["[DM>Rodrigo] <alice> " + S], d)
+rrc_mesh._key_line(R, H, "[KEY] Rodrigo -")
+check("... his Stump saying \"no key\" now: his stays his", web('/rrc/key?nick=Rodrigo@LaBuche', who=A)[0].startswith('200'))
+rrc_mesh._remote_seen(H, "Rodrigo", "LaBuche")
+check("... back: listed again", "Rodrigo@LaBuche" in rrc.reachable_nicks())
+sent()
 for i in range(rrc_mesh.MAX_REMOTE_KEYS + 10):
     rrc_mesh._remote_seen(H, "p%d" % i, "LaBuche")
     rrc_mesh.remote_key("@" + H + ":p%d" % i)

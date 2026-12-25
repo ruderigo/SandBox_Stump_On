@@ -1,0 +1,140 @@
+# Here, away, gone (1.0.0-beta.151, claude/design-presence.md): someone quiet
+# in a browser is away after 2 minutes, still listed and written to; gone
+# after 30, or half a minute after their page closed. The list is the whole
+# Stump's. The key of someone who left is kept: what they sent can still be
+# checked, and a DM to them stays sealed.
+import sys
+exec(open(sys.argv[1] + '/harness.py').read())
+import os
+import steady
+import rrc, i18n
+from urns.identity import Identity
+FAIL = []
+
+
+def check(n, c, i=''):
+    print(('PASS ' if c else 'FAIL ') + n + ('' if c else '  ' + repr(i)[:600]))
+    if not c:
+        FAIL.append(n)
+
+
+SKIP = [0]
+_s, _ms = steady.s, steady.ms
+steady.s = lambda: _s() + SKIP[0]
+steady.ms = lambda: _ms() + SKIP[0] * 1000
+A, B, C = 'v' + 'a' * 20, 'v' + 'b' * 20, 'v' + 'c' * 20
+IDA, IDB = Identity(), Identity()
+for v in (A, B, C):
+    i18n.set_lang(v, 'en')
+
+
+def web(path, body=b'', who=None, method=None):
+    s, ct, b = req(path, body=body, headers=('Cookie: stump_v=' + who + '; stump_in=' + who,), method=method)
+    try:
+        return s, json.loads(b)
+    except ValueError:
+        return s, b
+
+
+def poll(who, room="main"):
+    return web('/rrc/poll?room=%s&since=0' % room, who=who)[1]
+
+
+def say(who, text):
+    return web('/rrc/send', text.encode(), who, 'POST')[1]
+
+
+def give(who, ident):
+    ch = web('/rrc/key?me=1', who=who)[1]["challenge"]
+    return web('/rrc/key', (ident.get_public_key().hex() + ' ' + ident.sign(("stump-key:" + ch).encode()).hex()).encode(), who, 'POST')
+
+
+def sealed(ident):
+    return rrc.SEALED_PREFIX + rrc._b64(data=rrc._lxmf_address(ident.get_public_key()) + os.urandom(60))
+
+
+def where(who, nick):
+    p = [x for x in poll(who)["people"] if x[0] == nick]
+    return p[0][1:] if p else None
+
+
+say(A, '/nick alice'), say(B, '/nick bob')
+give(A, IDA), give(B, IDB)
+say(B, '/join bavardage')
+p = poll(A)
+check("the list is the whole Stump's: bob, in another room, with his room", ["bob", "bavardage", 0] in p["people"] and ["alice", "main", 0] in p["people"], p["people"])
+check("... \"users\" is still the room's, for apps", "bob" not in p["users"] and "alice" in p["users"], p["users"])
+
+SKIP[0] += rrc.AWAY_S + 5
+check("two quiet minutes: away, still listed", where(A, "bob") == ["bavardage", 1], where(A, "bob"))
+S = sealed(IDB)
+d = say(A, '/msg bob ' + S + '\n' + sealed(IDA))
+check("a DM to him: taken, and said to wait for him", d.get("held") == "away" and poll(A)["held"] == {str(d["sent_id"]): "away"}, d)
+check("... the copy carries nothing of it", not [k for k in poll(A)["dms"][-1] if k in ("w", "wc", "wk")])
+SKIP[0] += rrc.USER_TIMEOUT
+check("past the five minutes that dropped him before: still there", where(A, "bob") == ["bavardage", 1])
+got = [m for m in poll(B)["dms"] if m["body"] == S]
+check("he's back: reads it, here again, nothing waits", len(got) == 1 and got[0]["age"] >= rrc.USER_TIMEOUT and where(A, "bob") == ["bavardage", 0]
+      and poll(A)["held"] == {}, (got, where(A, "bob"), poll(A)["held"]))
+
+# The page closes
+web('/rrc/bye', who=B, method='POST')
+poll(B)
+check("his page closed: away at once, though a request of its comes in after its goodbye", where(A, "bob") == ["bavardage", 1])
+SKIP[0] += 10
+poll(B)
+SKIP[0] += rrc.BYE_S + 5
+check("... only a refresh: still here", where(A, "bob") == ["bavardage", 0], where(A, "bob"))
+web('/rrc/bye', who=B, method='POST')
+SKIP[0] += rrc.BYE_S + 5
+check("closed for good: gone half a minute later", where(A, "bob") is None)
+s, k = web('/rrc/key?nick=bob', who=A)
+check("... his key still known, said to be gone's", s.startswith('200') and k["pub"] == IDB.get_public_key().hex() and k["gone"] is True, (s, k))
+s, k = web('/rrc/key?addr=' + rrc._lxmf_address(IDB.get_public_key()).hex(), who=A)
+check("... by address too (who signed a DM of his)", s.startswith('200') and k["nick"] == "bob", (s, k))
+S = sealed(IDB)
+d = say(A, '/msg bob ' + S + '\n' + sealed(IDA))
+check("... a DM to him waits, sealed", d.get("held") == "ram", d)
+p = poll(B)
+check("he's back: his nick and room again", p["nick"] == "bob" and p["room"] == "bavardage", (p["nick"], p["room"]))
+s, k = web('/rrc/key?nick=bob', who=A)
+check("... his key known while his page gives it again", s.startswith('200') and k["pub"] == IDB.get_public_key().hex(), (s, k))
+give(B, IDB)
+check("... and his DM delivered", [m["body"] for m in poll(B)["dms"]].count(S) == 1 and poll(A)["held"] == {})
+check("... not marked gone any more", "gone" not in web('/rrc/key?nick=bob', who=A)[1])
+
+# Someone takes the name meanwhile
+SKIP[0] += rrc.GONE_S + 5
+poll(A)
+check("half an hour quiet: gone", where(A, "bob") is None)
+say(C, '/nick bob')
+s, k = web('/rrc/key?nick=bob', who=A)
+check("another bob, without a key: not given the first one's", s.startswith('404'), (s, k))
+check("... the first one's still found by its address", web('/rrc/key?addr=' + rrc._lxmf_address(IDB.get_public_key()).hex(), who=A)[0].startswith('200'))
+check("the first one back: the name is taken, the default one", poll(B)["nick"] == rrc.default_nick(B), poll(B)["nick"])
+
+# Leaving by the portal (a guest who logs into a profile): the bench of 25 Dec
+give(B, IDB)
+web('/portal/leave', who=B, method='POST')
+nick = rrc.default_nick(B)
+check("a guest leaves by the portal: off the list at once, the key kept", where(A, nick) is None
+      and web('/rrc/key?nick=' + nick, who=A)[1].get("gone") is True)
+SKIP[0] += rrc.DM_TTL_SECONDS + 5
+check("72 hours later: forgotten", web('/rrc/key?nick=' + nick, who=A)[0].startswith('404'))
+
+# Not for apps nor LoRa; bounded
+rrc.touch_user('10.0.0.7', nick='app')
+rrc.touch_user('ab' * 16, nick='radio')
+rrc.goodbye('10.0.0.7')
+SKIP[0] += rrc.AWAY_S + 5
+check("an app, someone on LoRa: never away", not rrc.is_away('10.0.0.7') and not rrc.is_away('ab' * 16))
+SKIP[0] += rrc.USER_TIMEOUT
+poll(A)
+check("... gone after five quiet minutes, as before", '10.0.0.7' not in rrc._users and 'ab' * 16 not in rrc._users)
+for i in range(80):
+    v = 'v%020x' % i
+    rrc.touch_user(v, nick='n%d' % i)
+    rrc._users[v]["pub"], rrc._users[v]["addr"] = 'ff' * 64, '%032x' % i
+    rrc.drop_user(v)
+check("the ones who left: bounded", len(rrc._past) == rrc.MAX_PAST, len(rrc._past))
+print('FAILURES:', FAIL)
