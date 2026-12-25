@@ -74,6 +74,7 @@ TESTS = [
     ("announce_clock", "assert", []),
     ("scope_roads", "assert", []),
     ("wifi_siblings", "assert", []),
+    ("whole_list", "assert", []),
     ("wild_rooms", "assert", []),
     ("stump_road", "assert", []),
     ("seams", "assert", []),

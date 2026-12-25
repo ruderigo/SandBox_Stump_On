@@ -467,7 +467,7 @@ function e2eDraw(){
   if(p==='left') t+=' \\u00b7 '+I18N_E2E.left;
   if(e2eSt.textContent!==t) e2eSt.textContent=t;
 }
-// Everyone on this Stump, whatever their room (the poll's "people"):
+// Everyone on this Stump, whatever their room, and on the others (the poll's "people"):
 // {nick: [room, away]}. 'here', 'away', 'left', or '' (a bot, or nobody this
 // page ever saw here).
 var people={}, wasHere={};
@@ -1062,7 +1062,8 @@ function renderUserList(users){
   // starting a NEW one.
   lastUsers=users||[];
   // Your room first, then the Stump's other rooms, then the other Stumps.
-  function rank(u){ return people[u] ? (people[u][0]===room ? 0 : 1) : 2; }
+  // (Someone on another Stump, "nick@stump", is in no room of this one.)
+  function rank(u){ return !people[u] || u.indexOf('@')>=0 ? 2 : people[u][0]===room ? 0 : 1; }
   var others=knownUsers.filter(function(u){ return u!==nick && !dmThreads[u] && !stumps[u]; });
   others.sort(function(a,b){ return rank(a)-rank(b) || (a.toLowerCase()<b.toLowerCase() ? -1 : 1); });
   if(others.length===0) return;
@@ -1077,7 +1078,7 @@ function renderUserList(users){
     d.className='dm-entry'+(viewingDM===u?' active':'');
     d.textContent=u;
     stumpTag(d, u);
-    if(rank(u)===1){
+    if(rank(u) && people[u]){
       var w=document.createElement('span');
       w.className='where'; w.textContent=' #'+people[u][0];
       d.appendChild(w);

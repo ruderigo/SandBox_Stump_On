@@ -546,6 +546,14 @@ def reachable_nicks():
     return sorted(r["nick"] for cid, r in _reachable.items() if same_web(cid) is None and not r.get("gone"))
 
 
+def set_where(client_id, room, away):
+    """Where someone on another Stump is, as that Stump says (its whole list,
+    rrc_mesh; 1.0.0-beta.152)."""
+    r = _reachable.get(client_id)
+    if r is not None:
+        r["room"], r["away"] = room, 1 if away else 0
+
+
 def set_gone(client_id):
     """Someone on another Stump who left it, with whom someone here writes:
     not listed any more, still written to (their Stump keeps it for them)."""
@@ -987,14 +995,19 @@ def _past_key(nick=None, addr=None, cid=None):
 
 def people():
     """Everyone on this Stump, whatever their room: [nick, room, away (0 or
-    1)], for the page's list."""
+    1)], for the page's list; then those on the other Stumps whose room is
+    known, as nick@stump."""
     _prune_users()
     import mods
     out = {}
     for cid, u in _users.items():
         if same_web(cid) is None and cid not in _hidden and not mods.total(cid):
             out[u["nick"]] = [u["nick"], u["room"], 1 if is_away(cid) else 0]
-    return [out[n] for n in sorted(out)]
+    far = {}
+    for cid, r in _reachable.items():
+        if "room" in r and not r.get("gone") and r["nick"] not in out and same_web(cid) is None:
+            far[r["nick"]] = [r["nick"], r["room"], r["away"]]
+    return [out[n] for n in sorted(out)] + [far[n] for n in sorted(far)]
 
 
 def touch_user(client_id, nick=None, room=None):
@@ -1109,6 +1122,27 @@ def set_remote_names(stump_id, who, room, nicks):
     e["rooms"][room] = [n if isinstance(n, tuple) else (n, None) for n in nicks if n][:60]
 
 
+# (room, stump id) -> is that room one with it? A whole list (rrc_mesh's
+# "[PEOPLE]") names rooms that aren't: its #main isn't this one's.
+REMOTE_SHARED = [None]
+
+
+def set_remote_people(stump_id, who, rooms):
+    """The whole list of another Stump: {room: [(nick, identity)]}. It
+    replaces what that Stump said before."""
+    _remote_names.pop(stump_id, None)
+    set_remote_names(stump_id, who, DEFAULT_ROOM, [])
+    e = _remote_names[stump_id]
+    e["whole"] = True
+    for room in rooms:
+        e["rooms"][canon(room)] = rooms[room][:60]
+
+
+def _one_with(e, room, stump_id):
+    fn = REMOTE_SHARED[0]
+    return not e.get("whole") or fn is None or fn(room, stump_id)
+
+
 def remote_names(room):
     """"nick@stump" for everyone the other Stumps say is in this room."""
     room = canon(room)
@@ -1120,6 +1154,8 @@ def remote_names(room):
         e = _remote_names[k]
         if now - e["at"] > REMOTE_NAMES_S:
             _remote_names.pop(k)
+            continue
+        if not _one_with(e, room, k):
             continue
         for n, ident in e["rooms"].get(room, []):
             if ident and (ident in seen or local_identity(ident)):

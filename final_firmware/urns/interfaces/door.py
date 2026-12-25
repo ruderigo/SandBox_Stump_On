@@ -96,6 +96,7 @@ class DoorInterface(UDPInterface):
         super().__init__(config)
         self.peers = {}            # ip -> [addr, last heard]
         self.refused = {}          # ip -> when: Stumps the pack's check refused (M1.6)
+        self.met = {}              # ip -> last ACK to a knock: only a Stump is knocked on
 
     @property
     def no_peers(self):
@@ -112,6 +113,24 @@ class DoorInterface(UDPInterface):
             self.peers[ip] = [_resolve_addr(ip, self.listen_port), now]
         else:
             p[1] = now
+
+    def _met(self, ip):
+        """A Stump answered this one's knock. The first time, or back after a
+        while: introduce this Stump on this road now (1.0.0-beta.152). The
+        introduction made at the start left before anyone was at the door,
+        and the next came half an hour later: meanwhile each listed the
+        other as a person."""
+        now = time.time()
+        last = self.met.get(ip)
+        if last is None and len(self.met) >= MAX_PEERS:
+            del self.met[min(self.met, key=self.met.get)]
+        self.met[ip] = now
+        if last is None or now < last or now - last > ROAD_QUIET_S:
+            try:
+                import chain
+                chain.road_event(self)
+            except Exception as e:
+                log("Door: introduction to " + ip + ": " + str(e), LOG_DEBUG)
 
     def _refuse(self, ip):
         """A Stump whose marked hello failed the pack's check (M1.6)."""
@@ -140,6 +159,7 @@ class DoorInterface(UDPInterface):
             if rest[:3] == b"ACK":
                 if self._stump_hello(ip, rest[3:]):
                     self._learn(ip)
+                    self._met(ip)
             elif self._stump_hello(ip, rest):
                 self._learn(ip)
                 try:
@@ -230,6 +250,7 @@ class StumpRoadInterface(DoorInterface):
             rest = data[len(HELLO):]
             if rest[:3] == b"ACK" and self._stump_hello(ip, rest[3:]):
                 self._learn(ip)        # a Stump that answered our knock
+                self._met(ip)
             return False               # a hello isn't a Reticulum packet
         if ip not in self.peers:
             return False               # only the Stumps on the road
@@ -243,5 +264,6 @@ class StumpRoadInterface(DoorInterface):
         gone = [ip for ip, v in self.peers.items() if now - v[1] > ROAD_QUIET_S]
         for ip in gone:
             del self.peers[ip]
+            self.met.pop(ip, None)
             log("Road: " + ip + " stopped answering", LOG_NOTICE)
         return gone

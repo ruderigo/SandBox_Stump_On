@@ -165,7 +165,10 @@ def _remote_seen(h, nick, who, ident=None):
     r.pop("gone", None)
     if ident:
         r["ident"] = ident
+    was = rrc._reachable.get(cid) or {}
     rrc.set_reachable(cid, nick + "@" + who)
+    if "room" in was and not was.get("gone"):
+        rrc.set_where(cid, was["room"], was["away"])      # (a line of theirs doesn't say it: their Stump's list does)
     return cid
 
 
@@ -494,6 +497,9 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
         if line.startswith("[NICK] "):
             _nick_line(dest_hash_hex, who, line)
             continue
+        if line.startswith("[PEOPLE"):
+            _people_in(dest_hash_hex, who, line)
+            continue
         if room is None and not line.startswith("[DM"):
             continue
         if line.startswith("[NAMES"):
@@ -547,15 +553,7 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
                     rooms.discard(room)
                     if rooms:
                         continue
-                if (_rkeys.get(cid) or {}).get("pub"):
-                    # Someone here writes with them, sealed: not listed any
-                    # more, but the conversation stays, and a DM waits on
-                    # their Stump (1.0.0-beta.151).
-                    _remote[cid]["gone"] = True
-                    rrc.set_gone(cid)
-                    continue
-                _remote.pop(cid)
-                rrc.drop_reachable(cid)
+                _contact_left(cid)
             continue
         if line.startswith("[DM>") and "] <" in line and "> " in line:
             to, rest = line[4:].split("] <", 1)
@@ -615,6 +613,152 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
             continue           # an older Stump's room notices: not chat
         rrc.post(room, who, line, via=dest_hash_hex)
 
+
+# ── The whole Stump's list, between Stumps on Wi-Fi (1.0.0-beta.152) ──
+# A Stump told the others who was in the rooms they share, a list per room:
+# someone in its #main was nowhere, and going there looked like leaving. To
+# a Stump that takes it (its beacon's "wl") and that a Wi-Fi road reaches,
+# one list instead: everyone, their room, "!" for away:
+#   "[PEOPLE] #main rod~3f2a91bc !ann #bavard bob"
+# in parts when it's long ("[PEOPLE 1/2] ...", each naming its rooms). Sent
+# when it changes, PEOPLE_MIN_S apart at least with the changes in between
+# grouped (N Stumps are N-1 messages each time), and every NAMES_EVERY s.
+# Never over a radio: there, the lists per room as before.
+PEOPLE_MIN_S = 30
+PEOPLE_MAX = 60
+_people_parts_in = {}      # stump -> (next part, of, rooms so far)
+
+
+def _tells_all(h):
+    """Stump h gets the whole list, instead of one per room."""
+    try:
+        return _capable(h, "wl") and _sibling_iface(bytes.fromhex(h)) is not None
+    except Exception:
+        return False
+
+
+def _people_lines(limit):
+    """This Stump's people as "[PEOPLE] ..." lines of at most `limit` bytes."""
+    import mods
+    rrc._prune_users()
+    stumps = set(p["nick"] for p in _peers.values() if p.get("stump"))
+    rooms = {}
+    for cid, u in list(rrc._users.items()):
+        n = u["nick"]
+        if (n in stumps or "@" in n or cid in rrc._hidden or rrc.same_web(cid) is not None or mods.total(cid)):
+            continue
+        ident = rrc.identity_of(cid)
+        rooms.setdefault(u["room"], set()).add(
+            ("!" if rrc.is_away(cid) else "") + n + ("~" + ident if ident else ""))
+    space = limit - len("[PEOPLE 99/99] ")
+    parts, cur, left = [], "", PEOPLE_MAX
+    for room in sorted(rooms):
+        head, named = "#" + room, False
+        for e in sorted(rooms[room])[:left]:
+            left -= 1
+            more = e if named else head + " " + e
+            if cur and len((cur + " " + more).encode()) > space:
+                parts.append(cur)
+                cur, more = "", head + " " + e
+            cur = (cur + " " + more) if cur else more
+            named = True
+    parts.append(cur or "-")
+    if len(parts) == 1:
+        return ["[PEOPLE] " + parts[0]]
+    return ["[PEOPLE %d/%d] %s" % (i + 1, len(parts), p) for i, p in enumerate(parts)]
+
+
+def _tell_people(router, h, peer):
+    now = steady.s()
+    last = peer.get("people")             # (the list, when)
+    if last is not None and now - last[1] < PEOPLE_MIN_S:
+        return
+    lines = _people_lines(RADIO_CHUNK)
+    if last is not None and last[0] == lines and now - last[1] <= NAMES_EVERY:
+        return
+    peer["people"] = (lines, now)
+    for k in ("lora_roster", "wifi_roster", "rroster"):
+        peer.pop(k, None)                 # (told again if the Wi-Fi road goes)
+    # Titled as the key lines are: it shows a Stump sent it, whether or not
+    # that one's beacon was heard, so it's never shown as someone's words.
+    _queue_wifi(router, h, lines, KEY_TITLE)
+
+
+def _people_in(h, who, line):
+    """Another Stump's whole list, or a part of it (used once all are in)."""
+    end = line.find("]")
+    part = total = 1
+    if line[:end] != "[PEOPLE":
+        try:
+            part, total = [int(x) for x in line[8:end].split("/")]
+        except Exception:
+            return
+        if end < 0 or not line.startswith("[PEOPLE ") or not 1 <= part <= total <= 99:
+            return
+    rooms, n = {}, 0
+    if part > 1:
+        got = _people_parts_in.pop(h, None)
+        if got is None or got[0] != part or got[1] != total:
+            return                        # a part missed: the next list is whole
+        rooms, n = got[2], got[3]
+    room = None
+    for w in line[end + 1:].split():
+        if w[0] == "#":
+            room = rrc.canon(w[1:])
+            if rrc.clean_room(room) != room:
+                room = None
+            continue
+        away = w[0] == "!"
+        nick, _, ident = w[1 if away else 0:].partition("~")
+        if room is None or n >= PEOPLE_MAX or not nick or rrc.clean_nick(nick) != nick:
+            continue
+        n += 1
+        rooms.setdefault(room, []).append(
+            (nick, ident[:8] if ident and all(c in "0123456789abcdef" for c in ident) else None, away))
+    if part < total:
+        _people_parts_in[h] = (part + 1, total, rooms, n)
+        if len(_people_parts_in) > 32:
+            _people_parts_in.pop(next(iter(_people_parts_in)))
+        return
+    rrc.set_remote_people(h, who, {r: [(e[0], e[1]) for e in rooms[r]] for r in rooms})
+    listed = set()
+    for r in rooms:
+        for nick, ident, away in rooms[r]:
+            cid = _remote_seen(h, nick, who, ident)
+            if cid:
+                listed.add(cid)
+                _remote[cid]["rooms"] = set([r])
+                rrc.set_where(cid, r, away)
+    now = steady.s()
+    for cid in [k for k, c in _remote.items() if c["h"] == h and k not in listed]:
+        # Known by a line of theirs alone (a bot is on no list): kept a while.
+        if not _remote[cid].get("rooms") and now - _remote[cid]["seen"] < NAMES_EVERY:
+            continue
+        _contact_left(cid)
+
+
+def _contact_left(cid):
+    """No longer on their Stump's list: gone as a contact here too."""
+    if (_rkeys.get(cid) or {}).get("pub"):
+        # Someone here writes with them, sealed: not listed any more, but
+        # the conversation stays, and a DM waits on their Stump
+        # (1.0.0-beta.151).
+        _remote[cid]["gone"] = True
+        rrc.set_gone(cid)
+        return
+    _remote.pop(cid)
+    rrc.drop_reachable(cid)
+
+
+def _one_room_with(room, h):
+    """Is this room one with Stump h's (for /names)?"""
+    if room in (rrc.MESH_ROOM, rrc.CHAIN_ROOM):
+        return True
+    import rooms
+    return rooms.shares(room, h, _room_chain(h))
+
+
+rrc.REMOTE_SHARED[0] = _one_room_with
 
 _names_parts_in = {}       # "stump room" -> (next part, of, entries so far): a list coming in parts
 
@@ -1197,7 +1341,11 @@ def _note_stump_beacon(router, app_data, packet):
                 # radio alone there's no chain link to do it).
                 try:
                     import chain
-                    chain.stump_heard()
+                    road = getattr(packet, "receiving_interface", None)
+                    if type(road).__name__ in ("DoorInterface", "StumpRoadInterface"):
+                        chain.road_event(road)      # met on the Wi-Fi: answered there, not on the air
+                    else:
+                        chain.stump_heard()
                 except Exception:
                     pass
             rrc.mark_stump(h)
@@ -1635,7 +1783,7 @@ def on_message(router, message):
             # it showed in #lora-mesh as said by "mesh-fd92"), and a names
             # list (1.0.0-beta.70).
             if (t in ("#" + rrc.MESH_ROOM, "#" + rrc.CHAIN_ROOM) or text0.startswith("[DM>")
-                    or (t.startswith("#") and text0.startswith(("[ROOM", "[NAMES")))):
+                    or (t.startswith("#") and text0.startswith(("[ROOM", "[NAMES", "[PEOPLE")))):
                 rrc.mark_stump(dest_hash_hex)
                 _lb_release(dest_hash_hex)
                 try:
@@ -2028,7 +2176,12 @@ def _flush_to_peer(router, dest_hash_hex, peer):
     names_line = None
     if _names_due:
         _names_check(steady.s())
-    if peer.get("stump") and room == rrc.CHAIN_ROOM:
+    whole = bool(peer.get("stump")) and _tells_all(dest_hash_hex)
+    if whole:
+        _tell_people(router, dest_hash_hex, peer)
+    elif peer.get("people"):
+        peer.pop("people")                # no Wi-Fi road to it any more: a list per room again
+    if peer.get("stump") and room == rrc.CHAIN_ROOM and not whole:
         roster = " ".join(_room_roster(rrc.CHAIN_ROOM))
         now = steady.s()
         if roster != peer.get("wifi_roster") or now - peer.get("wifi_roster_at", 0) > NAMES_EVERY:
@@ -2634,7 +2787,9 @@ def _flush_lora_to_stump(router, dest_hash_hex, peer):
     # and every NAMES_EVERY s (it forgets after rrc.REMOTE_NAMES_S).
     roster = " ".join(_lora_roster())
     now = steady.s()
-    if roster != peer.get("lora_roster") or now - peer.get("lora_roster_at", 0) > NAMES_EVERY:
+    if _tells_all(dest_hash_hex):
+        pass                              # in its whole list (_tell_people)
+    elif roster != peer.get("lora_roster") or now - peer.get("lora_roster_at", 0) > NAMES_EVERY:
         peer["lora_roster"], peer["lora_roster_at"] = roster, now
         lines.append("[NAMES] " + (roster or "-"))
     if lines:
@@ -2662,7 +2817,7 @@ def _names_soon(h):
 def _names_resend(h):
     p = _peers.get(h)
     if p is not None:
-        for k in ("lora_roster", "wifi_roster"):
+        for k in ("lora_roster", "wifi_roster", "people"):
             p.pop(k, None)
     _lb["roster"] = None                  # the radio broadcast's list too
 
@@ -2888,7 +3043,7 @@ def _flush_rooms(router, h, peer):
         ctl.append("[ROOM%s] #%s" % ("OK" if a[2] == "ok" else "NO", a[1]))
     if ctl:
         if on:
-            _queue_wifi(router, h, ctl, "")
+            _queue_wifi(router, h, ctl, KEY_TITLE)      # (untitled, "[ROOM] ..." showed as chat before its beacon)
         else:
             _queue_lora(router, h, ctl, "#" + rrc.MESH_ROOM)
     for room, sc in rooms.extra().items():
@@ -2926,6 +3081,8 @@ def _room_names(router, h, peer, room, sc, now):
     the chain doesn't reach -- a names list is no bigger than the room's
     chatter, and it's how people there find whom they can DM (Rodrigo,
     12 Dec)."""
+    if _tells_all(h):
+        return                            # in its whole list (_tell_people)
     rr = peer.setdefault("rroster", {})
     roster = " ".join(_room_roster(room))
     last = rr.get(room)
