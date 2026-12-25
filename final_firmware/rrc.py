@@ -81,6 +81,7 @@ USER_TIMEOUT = 300          # seconds of silence before a user is dropped from a
 AWAY_S = 120
 GONE_S = 1800
 BYE_S = 30
+BYE_LATE_S = 5              # a request the page sent before closing can come in after its goodbye
 MAX_PAST = 48               # people gone whose key (and nick) is kept, DM_TTL_SECONDS at most
 DEFAULT_ROOM = "main"
 # Always present, exactly like DEFAULT_ROOM -- not created lazily, not
@@ -939,8 +940,15 @@ def still_here(client_id):
     """They asked for another of the Stump's pages: still here."""
     u = _users.get(client_id)
     if u is not None:
-        u.pop("bye", None)
         u["last_seen"] = steady.s()
+        _heard_again(u)
+
+
+def _heard_again(u):
+    """Heard after their page's goodbye: another page of theirs, or the same
+    one refreshed -- unless it's what the closed page had already sent."""
+    if "bye" in u and u["last_seen"] - u["bye"] > BYE_LATE_S:
+        del u["bye"]
 
 
 # People in a browser who left: their public key, so that the sealed DMs
@@ -1010,7 +1018,7 @@ def touch_user(client_id, nick=None, room=None):
         if room:
             u["room"] = room
         u["last_seen"] = now
-        u.pop("bye", None)
+        _heard_again(u)
     _prune_users(now)
     return u
 

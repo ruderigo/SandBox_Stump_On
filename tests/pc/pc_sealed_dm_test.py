@@ -199,6 +199,9 @@ const URL = process.argv[2];
   await carol.page.reload();
   await alice.page.waitForTimeout(36000);
   out.list_refreshed = await list();
+  // (carol's requests go through the test's own hands for e2e.js: Playwright 1.56, GitHub's, then
+  // loses what a page sends as it closes -- hers alone, both runs of 25 Dec. No longer from here.)
+  await carol.ctx.unroute("**/e2e.js");
   await carol.page.goto("about:blank"); await bob2.goto("about:blank");
   await alice.page.waitForTimeout(6000);
   out.list_away = await list(); out.line_away = await line();

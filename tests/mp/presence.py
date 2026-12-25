@@ -79,8 +79,9 @@ check("he's back: reads it, here again, nothing waits", len(got) == 1 and got[0]
 
 # The page closes
 web('/rrc/bye', who=B, method='POST')
+poll(B)
+check("his page closed: away at once, though a request of its comes in after its goodbye", where(A, "bob") == ["bavardage", 1])
 SKIP[0] += 10
-check("his page closed: away at once", where(A, "bob") == ["bavardage", 1])
 poll(B)
 SKIP[0] += rrc.BYE_S + 5
 check("... only a refresh: still here", where(A, "bob") == ["bavardage", 0], where(A, "bob"))
