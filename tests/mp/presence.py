@@ -88,7 +88,7 @@ def asks(who, secs, hid):
 
 asks(B, 60, True)
 check("a page off the screen for a minute: still here", where(A, "bob") == ["bavardage", 0])
-asks(B, 70, True)
+asks(B, 80, True)
 check("... for two, though it goes on asking: away", where(A, "bob") == ["bavardage", 1], where(A, "bob"))
 S2 = sealed(IDB)
 d = say(A, '/msg bob ' + S2 + '\n' + sealed(IDA))
