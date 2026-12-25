@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.149
+**Times in the chat don't move any more** (`rrc_ui.stamp`; Rodrigo's bench, 24 Dec: the same messages read 16:15, then 16:16 after leaving the conversation and coming back). The rule of 10 Dec: the Stump counts, the reader's clock says the time. The page now works a line's time out once, when the line reaches it, instead of at every drawing. The DMs and voice notes you send have a time too, from your own clock.
+
+**A DM kept for someone who's away says so on the message itself** (`rrc.waiting`). The ⏳ was a line written once, gone when the conversation was opened again, delivered or not. It's now on the message, still there after leaving the conversation or a refresh, and goes by itself once it's delivered. Only for DMs kept by your own Stump, not by another one.
+
+**A kept DM shows when it was written**, not when it was delivered: one that waited three hours looked new. Its 72 hours count from then too, on the Stump's own count, whatever the admin does to its date. Kept on the SD card across a restart, it shows when it was delivered, as before: the Stump can't tell how long it was off.
+
+Tests: `tests/mp/sealed_dm.py`, `tests/pc/pc_sealed_dm_test.py`.
+
 ## 1.0.0-beta.148
 **The DMs you sent are still there after a refresh or a login on another browser** (`rrc.keep_sent`, `rrc_ui.py`; Rodrigo's bench, 24 Dec: after a login from the phone to the Mac and back, only the DMs received were there). The Stump kept a DM for its reader only. Now the page also gives it a copy sealed to your own key, which it can't read, kept with the DMs you received and by the same rules: one queue of 60, the oldest out first, and 72 hours. Not on plain HTTP, where there's no key to seal with, nor for voice notes.
 

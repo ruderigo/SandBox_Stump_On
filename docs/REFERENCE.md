@@ -673,6 +673,13 @@ Every command and reply is in
 - **What the page checks** (1.0.0-beta.147): a sealed DM signed by someone
   else than the name it came under isn't shown, and the same sealed DM
   received twice shows once.
+- **Kept DMs and time** (1.0.0-beta.149): the Stump counts, the reader's
+  clock says the time. A kept DM's `"age"` counts from when it was written,
+  not delivered (one kept on the SD card across a restart: from its
+  delivery, since the Stump can't tell how long it was off). `/rrc/poll`
+  says which of the DMs you sent still wait for their reader: `"held"`,
+  `{id: "ram" or "sd"}`; the page shows ⏳ on them until they're delivered.
+  Kept by another Stump: not known here, so not shown.
 - **DMs you sent** (1.0.0-beta.148): with each DM the page sends a copy
   sealed to your own key (`/msg bob ...`, a line break, `e2e1:...`), kept in
   your box with the DMs received (`"to"`: who it went to; `"s"`: whether it

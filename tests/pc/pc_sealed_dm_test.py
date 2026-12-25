@@ -165,6 +165,17 @@ const URL = process.argv[2];
   await alice.page.waitForTimeout(1000);
   out.alice_held_lines = await alice.page.evaluate(() => Array.from(document.querySelectorAll("#log p")).map((e) => e.textContent).slice(-2));
   out.held_on_stump = await alice.page.evaluate(async () => (await fetch("/rrc/key?nick=bob")).status);
+  // Said on the message itself: still there after leaving the thread; its time is alice's clock's (1.0.0-beta.149)
+  const mark = () => alice.page.evaluate(() => { const p = Array.from(document.querySelectorAll("#log p.dm")).pop(); return p ? [p.textContent, (p.querySelector(".t") || {}).textContent, !!p.querySelector(".held")] : null; });
+  out.mark = await mark();
+  out.clock = await alice.page.evaluate(() => { const d = new Date(), h = (x) => ("0" + x).slice(-2); return [h(d.getHours()) + ":" + h(d.getMinutes()), h(new Date(d - 60000).getHours()) + ":" + h(new Date(d - 60000).getMinutes())]; });
+  await alice.page.waitForTimeout(3000);
+  await alice.page.evaluate(() => { const real = Date.now; Date.now = () => real() + 185000; openDM("nobody"); openDM("bob"); });
+  out.mark_later = await mark();
+  await alice.page.reload();
+  await alice.page.waitForFunction(() => (window.dmThreads["bob"] || []).some((m) => m.secure), null, { timeout: 20000 }).catch(() => {});
+  await alice.page.evaluate(() => openDM("bob"));
+  out.mark_reload = await mark();
   // bob is back, in the same browser
   const bob2 = await bob.ctx.newPage();
   bob2.on("pageerror", (e) => { out.errors = (out.errors || []).concat("bob2: " + e.message); });
@@ -175,6 +186,8 @@ const URL = process.argv[2];
   out.bob_after = await bob2.evaluate(() => Object.keys(window.dmThreads).map((k) => dmThreads[k].map((m) => ({ from: k, body: m.body, secure: !!m.secure }))).flat());
   await alice.page.waitForFunction(() => document.getElementById("e2es").dataset.kind === "ok", null, { timeout: 10000 }).catch(() => {});
   out.status_after = await status(alice.page);
+  await alice.page.waitForFunction(() => !document.querySelector("#log .held"), null, { timeout: 10000 }).catch(() => {});
+  out.mark_after = await mark();
   console.log("OUT" + JSON.stringify(out));
   await browser.close();
   process.exit(0);
@@ -225,6 +238,12 @@ const URL = process.argv[2];
           and "bob" in out["status_waiting"][1], out.get("status_waiting"))
     check("... her DM is sealed with the key she remembers and kept (in memory: propagation is off)",
           any("⏳" in l and "bob" in l for l in out.get("alice_held_lines", [])), out.get("alice_held_lines"))
+    mark, later, again, after = [out.get(k) or ["", "", None] for k in ("mark", "mark_later", "mark_reload", "mark_after")]
+    check("... the ⏳ is on the message, which has a time: alice's own clock", mark[2] is True and "cake is ready" in mark[0]
+          and mark[1] in out.get("clock", []), (mark, out.get("clock")))
+    check("... three minutes later, the thread left and opened again: the ⏳ still there, the same time", later[2] is True and later[1] == mark[1], (mark, later))
+    check("... and after a refresh", again[2] is True and "cake is ready" in again[0] and again[1] in out.get("clock", []), again)
+    check("... delivered: the ⏳ goes by itself, the thread left open", after[2] is False and "cake is ready" in after[0] and after[1] == again[1], after)
     check("bob back in the same browser: it arrives from alice, opened, secure",
           any(m["secure"] and m["from"] == "alice" and m["body"] == "back soon? the cake is ready" for m in out.get("bob_after", [])), out.get("bob_after"))
     check("... and alice's thread goes back to 🔒 by itself", (out.get("status_after") or [""])[0] == "ok", out.get("status_after"))
