@@ -673,6 +673,19 @@ Every command and reply is in
 - **What the page checks** (1.0.0-beta.147): a sealed DM signed by someone
   else than the name it came under isn't shown, and the same sealed DM
   received twice shows once.
+- **Here, away, gone** (1.0.0-beta.151): someone in a browser is away (🌙)
+  after 2 quiet minutes, or as soon as their page closes (`POST /rrc/bye`);
+  gone after 30 minutes, 30 s after their page closed, or on logging out.
+  Away, they're listed and written to as before, and the DM says it waits
+  (`"held"`: `"away"`). Back within 72 hours, a guest has their nick (unless
+  taken) and room again. `/rrc/poll` gives everyone on the Stump, whatever
+  their room: `"people"`, `[nick, room, away]`; `"users"` is unchanged. Apps
+  and LoRa: as before, gone after 5 quiet minutes.
+- **The key of someone who left** is kept up to 72 hours (the last 48
+  people): what they sent can still be checked, on any device, and the
+  thread keeps its 🔒. `/rrc/key` says `"gone": true`. Someone who left
+  another Stump and with whom someone here writes: the same, and a DM to
+  them waits there.
 - **A new nick, across Stumps** (1.0.0-beta.150): the Stumps where someone
   writes with that person are told at once (`[NICK] rod rodrigo`, titled
   `#main`, which an older Stump drops). The contact, its key and the

@@ -169,6 +169,15 @@ const [S, H, PW, PW2] = process.argv.slice(2);
   await g.page.click("#pop a.pv");
   await g.page.waitForSelector("#register", { timeout: 15000 }).catch(() => {});
   out.g_back = await g.page.evaluate(() => !!document.getElementById("register"));
+  // The guest gone, Lune logs in on yet another browser: the guest's DM still opens (1.0.0-beta.151)
+  const d = await open("d", S);
+  await login(d.page, PW2);
+  await d.page.waitForSelector("#log", { timeout: 30000 }).catch(() => {});
+  await d.page.waitForFunction((n) => window.dmThreads && (dmThreads[n] || []).filter((m) => m.secure).length > 1, out.g_nick, { timeout: 20000 }).catch(() => {});
+  await d.page.evaluate((n) => openDM(n), out.g_nick);
+  await d.page.waitForFunction(() => document.getElementById("e2es").dataset.kind === "ok", null, { timeout: 10000 }).catch(() => {});
+  out.d_thread = await d.page.evaluate((n) => (window.dmThreads[n] || []).map((m) => [m.nick, m.body, !!m.secure]), out.g_nick);
+  out.d_status = await d.page.evaluate(() => [document.getElementById("e2es").dataset.kind, document.getElementById("e2es").textContent]);
   // 7. Plain HTTP (a browser that doesn't take the certificate stays there): the guest only.
   const h = await open("h", H, "/rrc?plain=1");
   out.http = await h.page.evaluate(() => ({ guest: !!document.querySelector("form[action='/portal/guest']"),
@@ -211,6 +220,10 @@ const [S, H, PW, PW2] = process.argv.slice(2);
     check("... with both halves of the conversation: the DM received and the one she sent", out.get("c_thread") == [
           [out.get("g_nick"), "hello from a guest", True], ["Lune", "hello back", True]], out.get("c_thread"))
     check("... and the page left open on /profile goes back to the portal", out.get("b_back") is True, out.get("b_back"))
+    check("the guest gone, Lune on another browser again: his DM still opens", out.get("d_thread") == [
+          [out.get("g_nick"), "hello from a guest", True], ["Lune", "hello back", True]], out.get("d_thread"))
+    check("... the thread keeps its padlock, and says he left", (out.get("d_status") or [""])[0] == "ok"
+          and any(w in out["d_status"][1] for w in ("parti", "left", "se fue")), out.get("d_status"))
     check("the guest's 'create a profile': back to the portal", out.get("g_back") is True, out.get("g_back"))
     check("on plain HTTP: the guest only", out.get("http") == {"guest": True, "login": False, "register": False}, out.get("http"))
     check("no errors in the pages", not out.get("errors"), out.get("errors"))

@@ -1220,6 +1220,8 @@ def _visitor(writer, headers, ip, method, path=""):
             u = rrc._users.get(vid)
             if u is None or u.get("nick") != nick:
                 rrc.touch_user(vid, nick=nick)
+            else:
+                rrc.still_here(vid)
             return vid
     v = _cookie(headers, VISITOR_COOKIE)
     pin = _cookie(headers, PORTAL_COOKIE)
@@ -1244,6 +1246,7 @@ def _visitor(writer, headers, ip, method, path=""):
             if len(_seen_visitors) > 500:
                 _seen_visitors.clear()
             _move_in(ip, v)
+        rrc.still_here(v)
         return v
     if method == "GET" and not path.startswith(("/rrc/", "/hello", "/node.json", "/hw.json", "/stumps.json",
                                                  "/files.json", "/billboard.json", "/tools.json")):
@@ -2802,6 +2805,9 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
         # lists these under "Message someone". /names and room
         # counts stay room-only.
         "users": sorted(set(rrc.users_in_room(actual)) | set(rrc.reachable_nicks())),
+        # Everyone on this Stump, whatever their room, and who's away
+        # (1.0.0-beta.151): the page's list. "users" stays as it was, for apps.
+        "people": rrc.people(),
         # Which of those are other Stump nodes (from their
         # stump.node beacons), so the UI can label them.
         "stumps": rrc.stump_nicks(),
@@ -2826,7 +2832,7 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
         # Mandatory: nothing to read before /auth -- the room's
         # name and the rooms list stay, so the client still works,
         # and the topic says why it's empty.
-        payload.update(messages=[], dms=[], users=[],
+        payload.update(messages=[], dms=[], users=[], people=[],
                        topic=i18n.t("rrc_auth_to_read", i18n.get_lang(identifier)))
     await _send(writer, "200 OK", json.dumps(payload), "application/json")
 
@@ -2925,6 +2931,13 @@ async def _r_rrc_key(reader, writer, method, path, headers, ip, identifier, secu
         await _send(writer, "404 Not Found", json.dumps(d), "application/json")
     else:
         await _send(writer, "200 OK", json.dumps(k), "application/json")
+
+
+async def _r_post_rrc_bye(reader, writer, method, path, headers, ip, identifier, secure):
+    # The chat page closed (navigator.sendBeacon; rrc.goodbye).
+    await _read_small_body(reader, min(int(headers.get("content-length", "0")), 300))
+    rrc.goodbye(identifier)
+    await _send(writer, "200 OK", json.dumps({"ok": True}), "application/json")
 
 
 async def _r_post_rrc_send(reader, writer, method, path, headers, ip, identifier, secure):
@@ -3697,6 +3710,8 @@ async def _serve(reader, writer, secure=False):
                 await _r_default(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "GET" and path.startswith("/rrc/poll"):
             await _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier, secure)
+        elif method == "POST" and path == "/rrc/bye":
+            await _r_post_rrc_bye(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "POST" and path.startswith("/rrc/voice"):
             await _r_post_rrc_voice(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "GET" and path.startswith("/rrc/voice"):
