@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.152
+**Stumps that meet on a Wi-Fi introduce themselves at once** (`door._met`, `chain.road_event`; Rodrigo's bench, 25 Dec: qwerty and macOS each listed the other as a person, and macOS's lines were missing from qwerty's `#bavard`). A Stump says it's one 5 seconds after starting, but it knocks on the other Stumps' doors at 15: that first word left with nobody at the door, and the next came half an hour later. It's now said when a Stump answers the knock, one introduction for all who did, and again when one that left comes back. On that Wi-Fi only, nothing on the radio. The lines Stumps send each other (`[ROOM] ...`) no longer show as chat when the sender isn't known yet.
+
+**The whole list between Stumps on Wi-Fi** (`rrc_mesh._tell_people`; approved by Rodrigo, 25 Dec). A Stump told the others only who was in the rooms they share: people in its `#main` were nowhere, and going there looked like leaving. It now sends one list, everyone with their room and 🌙, in place of a list per room: `LaBucheOnS3@LaBuche #lora-mesh`. The other Stumps see who is in your `#main`, never what is said there. Changes are grouped, one list every 30 seconds at most: with ten Stumps and someone moving every 5 seconds, about 15 small messages a minute from each. Never over LoRa, where the lists per room stay as they were. Both Stumps need beta.152.
+
+**Away means not looking** (`rrc.looking`). A phone on its charger goes on asking for news with its screen locked, so it never showed 🌙. The page now says when it isn't on the screen (locked, another app, another tab): away after 2 minutes, and here again as soon as it's back. A DM that reaches a page nobody is looking at keeps its ⏳.
+
+Tests: `tests/mp/whole_list.py` (ten Stumps), `tests/mp/presence.py`, `tests/pc/pc_sealed_dm_test.py`.
+
 ## 1.0.0-beta.151
 **Here, away, gone** (design approved by Rodrigo, 25 Dec; `rrc.is_away`, `rrc.goodbye`, `rrc_ui.presence`). Being quiet isn't being gone: a locked phone was dropped after 5 minutes, while someone who had closed the page stayed listed as long. Someone in a browser is now 🌙 away after 2 quiet minutes, still listed and still written to; gone after 30, or half a minute after closing the page (a refresh doesn't count), or on logging out. A DM to someone away says ⏳ until they've read it. A guest who comes back has their nick and room again. Nothing is said in the rooms, and nothing more goes over LoRa. Apps and people on LoRa come and go as before.
 

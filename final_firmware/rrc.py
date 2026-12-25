@@ -932,9 +932,24 @@ def _is_gone(cid, u, now):
 
 
 def is_away(cid):
-    """In a browser, here, but quiet (or their page just closed)."""
+    """In a browser, here, but quiet or not looking (or their page just closed)."""
     u = _users.get(cid)
-    return bool(u) and _is_browser(cid) and ("bye" in u or steady.s() - u["last_seen"] > AWAY_S)
+    now = steady.s()
+    return bool(u) and _is_browser(cid) and ("bye" in u or now - u["last_seen"] > AWAY_S
+                                             or now - u.get("hid", now) > AWAY_S)
+
+
+def looking(client_id, yes):
+    """Their page asked for news, and is on their screen or not. Not for
+    AWAY_S: away, though it still asks (1.0.0-beta.152) -- a phone on its
+    charger goes on asking with its screen locked."""
+    u = _users.get(client_id)
+    if u is None:
+        return
+    if yes:
+        u.pop("hid", None)
+    elif "hid" not in u:
+        u["hid"] = steady.s()
 
 
 def goodbye(client_id):
@@ -1678,7 +1693,7 @@ def keep_sent(client_id, line, copy, replies):
     return msg["id"]
 
 
-def dms_since(client_id, last_id):
+def dms_since(client_id, last_id, read=True):
     """Private messages for this client newer than last_id.
 
     Also prunes this client's own box on the way -- polling is the one
@@ -1690,7 +1705,7 @@ def dms_since(client_id, last_id):
     message them again -- which might be never.
     """
     _prune_dms(client_id)
-    if client_id in _users:
+    if read and client_id in _users:             # (not read by a page nobody's looking at)
         _users[client_id]["read"] = steady.s()
     return [m for m in _dms.get(client_id, []) if m["id"] > last_id]
 

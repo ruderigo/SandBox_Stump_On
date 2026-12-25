@@ -199,6 +199,16 @@ const URL = process.argv[2];
   await carol.page.reload();
   await alice.page.waitForTimeout(36000);
   out.list_refreshed = await list();
+  // Off the screen (a locked phone), then back: what the page tells the Stump (1.0.0-beta.152)
+  const asked = [];
+  carol.page.on("request", (r) => { if (r.url().includes("/rrc/poll")) asked.push(r.url().includes("hid=1")); });
+  const show = (hidden) => carol.page.evaluate((h) => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+  await carol.page.waitForTimeout(5000); out.asked_seen = asked.splice(0);
+  await show(true); await carol.page.waitForTimeout(5000); out.asked_hidden = asked.splice(0);
+  await show(false); await carol.page.waitForTimeout(1000); out.asked_back = asked.splice(0);
   // (carol's requests go through the test's own hands for e2e.js: Playwright 1.56, GitHub's, then
   // loses what a page sends as it closes -- hers alone, both runs of 25 Dec. No longer from here.)
   await carol.ctx.unroute("**/e2e.js");
@@ -275,6 +285,9 @@ const URL = process.argv[2];
     MOON = "\U0001F319"
     check("carol, in another room: in alice's list, with her room", "carol #salon" in out.get("list_here", []), out.get("list_here"))
     check("... after a refresh too", "carol #salon" in out.get("list_refreshed", []), out.get("list_refreshed"))
+    check("a page off the screen says so as it goes on asking, and says at once it's back",
+          out.get("asked_seen") and not any(out["asked_seen"]) and out.get("asked_hidden") and out["asked_hidden"][-1] is True
+          and out.get("asked_back") and out["asked_back"][-1] is False, [out.get(k) for k in ("asked_seen", "asked_hidden", "asked_back")])
     check("their pages closed: away at once, still listed", MOON + " carol #salon" in out.get("list_away", []) and MOON + " bob" in out.get("list_away", []), out.get("list_away"))
     check("... the padlock stays, with the moon", "\U0001F512" in out.get("line_away", "") and MOON in out.get("line_away", ""), out.get("line_away"))
     check("... a DM to bob says it waits", (out.get("mark_away") or ["", "", None])[2] is True and "are you there?" in out["mark_away"][0], out.get("mark_away"))

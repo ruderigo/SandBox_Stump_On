@@ -673,6 +673,16 @@ Every command and reply is in
 - **What the page checks** (1.0.0-beta.147): a sealed DM signed by someone
   else than the name it came under isn't shown, and the same sealed DM
   received twice shows once.
+- **The whole list between Stumps** (1.0.0-beta.152): to a Stump whose beacon
+  has `"wl"` and that a Wi-Fi road reaches, everyone here with their room,
+  `!` for away, instead of a `[NAMES]` list per room:
+  `[PEOPLE] #main rod~3f2a91bc !ann #bavard bob`, titled `#main`, in parts
+  when it's long (`[PEOPLE 1/2]`). When it changes, 30 s apart at least, and
+  every 10 minutes. Never over a radio. Their people are in `/rrc/poll`'s
+  `"people"` as `nick@stump`; `/names` still lists only the shared rooms.
+- **Not on the screen** (1.0.0-beta.152): the chat page adds `&hid=1` to
+  `/rrc/poll` while it isn't on the screen. Two minutes of that and nothing
+  else is away too, and what it's given meanwhile doesn't count as read.
 - **Here, away, gone** (1.0.0-beta.151): someone in a browser is away (🌙)
   after 2 quiet minutes, or as soon as their page closes (`POST /rrc/bye`);
   gone after 30 minutes, 30 s after their page closed, or on logging out.

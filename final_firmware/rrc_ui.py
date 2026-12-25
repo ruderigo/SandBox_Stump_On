@@ -1146,7 +1146,7 @@ function poll(){
   // out the 2s interval.
   if(polling){ pollAgain=true; return; }
   polling=true;
-  fetch('/rrc/poll?room='+encodeURIComponent(room)+'&since='+lastId)
+  fetch('/rrc/poll?room='+encodeURIComponent(room)+'&since='+lastId+(document.hidden?'&hid=1':''))
    .then(function(r){return r.json();})
    .then(function(d){
      if(d.room && d.room!==room){
@@ -1375,6 +1375,9 @@ function schedulePoll(){
   setTimeout(pollLoop, pollDelay+jitter);
 }
 function pollLoop(){ poll(); schedulePoll(); }
+
+// Back on the screen: said at once, with what came meanwhile (1.0.0-beta.152).
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) poll(); });
 
 // The page closes: the Stump is told, and lets them go half a minute later
 // (rrc.goodbye; 1.0.0-beta.151). Not when it's to open another of the
