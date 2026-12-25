@@ -158,6 +158,32 @@ check("... for someone without one: \"-\"", sent() == [(H, "[KEY] nobody -")])
 for i in range(60):
     rrc_mesh._from_stump(OTHER, other, "[KEY?] alice", R)
 check("... a flood of questions: a few answers only", len(sent()) <= 21)
+sent()
+# A new nick (1.0.0-beta.150): told where someone writes with them, and followed
+web('/rrc/send', b'/nick alicia', A, 'POST')
+out = [(x[1].hex(), x[2], x[3]) for x in Q]
+check("alice's new nick: told to the Stumps where someone writes with her", (H, "[NICK] alice alicia", rrc_mesh.KEY_TITLE) in out
+      and not [o for o in out if o[0] == '77' * 16], out)
+sent()
+web('/rrc/send', b'/nick alice', A, 'POST')
+check("... and the next one", (H, "[NICK] alicia alice") in sent())
+web('/rrc/send', ('/msg Rod@LaBuche ' + sealed_for(rod, 60)).encode(), A, 'POST')
+rrc_mesh._remote_dm_lines(H)
+n0 = len(rrc.since("wifi-mesh", 0))
+rrc_mesh._from_stump(H, peer, "[NICK] Rod Rodrigo", R, rrc_mesh.KEY_TITLE)
+s, d = web('/rrc/key?nick=Rodrigo@LaBuche', who=A)
+check("Rod is Rodrigo now, on LaBuche: the same contact, his key known at once", s.startswith('200') and d["pub"] == rod.hex(), (s, d))
+check("... the old name gone, the pages told, nothing in a room", web('/rrc/key?nick=Rod@LaBuche', who=A)[1].get("gone") is True
+      and web('/rrc/poll?room=main&since=0', who=A)[1]["renamed"].get("Rod@LaBuche") == "Rodrigo@LaBuche"
+      and len(rrc.since("wifi-mesh", 0)) == n0)
+check("... what was sent isn't sent again", rrc_mesh._remote_dm_lines(H) == [])
+web('/rrc/send', ('/msg Rodrigo@LaBuche ' + sealed_for(rod, 61)).encode(), A, 'POST')
+check("... the next DM goes to the new name", [l[:20] for l in rrc_mesh._remote_dm_lines(H)] == ["[DM>Rodrigo] <alice>"])
+for bad in ("[NICK] Rodrigo", "[NICK] Rodrigo a b", "[NICK] Rodrigo <b>", "[NICK] nobody else"):
+    rrc_mesh._from_stump(H, peer, bad, R)
+rrc_mesh._from_stump(OTHER, other, "[NICK] Rodrigo stolen", R)
+check("a malformed one, or from another Stump: nothing changes", web('/rrc/key?nick=Rodrigo@LaBuche', who=A)[0].startswith('200'))
+sent()
 for i in range(rrc_mesh.MAX_REMOTE_KEYS + 10):
     rrc_mesh._remote_seen(H, "p%d" % i, "LaBuche")
     rrc_mesh.remote_key("@" + H + ":p%d" % i)

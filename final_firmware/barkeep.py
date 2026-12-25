@@ -1222,6 +1222,21 @@ def _visitor(writer, headers, ip, method, path=""):
                 rrc.touch_user(vid, nick=nick)
             return vid
     v = _cookie(headers, VISITOR_COOKIE)
+    pin = _cookie(headers, PORTAL_COOKIE)
+    if pin and not _valid_visitor_id(v):
+        # A browser past the portal, without its visitor cookie: known by
+        # the ID its portal cookie carries, or given one -- never by its
+        # address (1.0.0-beta.150; Rodrigo's bench, 24 Dec: two browsers of
+        # one laptop were one guest, a /nick in one renaming the other, and
+        # one's key replacing the other's). Said in the log, once each: it
+        # shouldn't happen.
+        v = pin if _valid_visitor_id(pin) else _new_visitor_id()
+        if v not in _seen_visitors:
+            print("[barkeep] a browser came back without its visitor cookie: "
+                  + ("known by the portal's" if v == pin else "given a new one"))
+        _add_cookie(writer, _visitor_cookie(v))
+        if pin != v:
+            _portal_cookie(writer, v)
     if v and _valid_visitor_id(v):
         guard.net(v, ip)
         if v not in _seen_visitors:
@@ -1236,9 +1251,12 @@ def _visitor(writer, headers, ip, method, path=""):
         # (a client that doesn't keep it stays known by its address). Not
         # made for data requests -- an app polling every 2 s never keeps
         # it, and only pages carry it.
-        writer._stump_set_cookie = (VISITOR_COOKIE + "=" + _new_visitor_id()
-                                    + "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax")
+        writer._stump_set_cookie = _visitor_cookie(_new_visitor_id())
     return ip
+
+
+def _visitor_cookie(vid):
+    return VISITOR_COOKIE + "=" + vid + "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
 
 
 # The greeting (APP_HELLO in config.py, on by default): an app -- a client
@@ -1279,18 +1297,16 @@ def _greeting(identifier, ip):
 
 def _move_in(ip, vid):
     """A browser's first request with its visitor ID: what this address
-    had (its nick, language, credits) moves to it, once -- unless the
-    address is a verified FireFly session (the app, which stays on it)."""
+    had (its language, credits) moves to it, once -- unless the address is
+    a verified FireFly session (the app, which stays on it). Not its nick
+    (1.0.0-beta.150): since the portal a browser is never in the chat under
+    its address, so that nick is someone else's, an app's."""
     try:
         sid = plugins.service_lookup("identity")
         if sid is not None and sid.verified_identity_for(ip):
             return
     except Exception:
         pass
-    old = rrc._users.get(ip)
-    if old is not None and vid not in rrc._users:
-        rrc.touch_user(vid, nick=None if old["nick"] == rrc.default_nick(ip) else old["nick"], room=old.get("room"))
-        rrc.drop_user(ip)
     if ip in i18n._prefs and vid not in i18n._prefs:
         i18n.set_lang(vid, i18n._prefs[ip])
     fserv.move_credits(ip, vid)
@@ -1344,9 +1360,11 @@ def _profile_cookie(writer, tok):
                 if tok else PROFILE_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
 
 
-def _portal_cookie(writer, on):
-    _add_cookie(writer, PORTAL_COOKIE + "=1; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
-                if on else PORTAL_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
+def _portal_cookie(writer, vid):
+    """Past the portal as a guest: the cookie carries the visitor's ID too
+    (1.0.0-beta.150; "1" before). None: back to the portal."""
+    _add_cookie(writer, PORTAL_COOKIE + "=" + vid + "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
+                if vid else PORTAL_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
 
 
 def _log_in(writer, identifier, nick):
@@ -2974,6 +2992,8 @@ async def _r_get_rrc(reader, writer, method, path, headers, ip, identifier, secu
         await _send(writer, "200 OK", rrc_ui.render_portal(
             lang, secure, None if secure else tls.https_redirect(ip, "/rrc")))
         return
+    if _valid_visitor_id(identifier) and _cookie(headers, PORTAL_COOKIE) == "1":
+        _portal_cookie(writer, identifier)        # (from before beta.150: it says who, now)
     user = rrc.touch_user(identifier)
     rec = None if secure else tls.https_redirect(ip, "/rrc/rec")
     # On plain HTTP while this Stump serves HTTPS from your own CA: the
@@ -3236,7 +3256,7 @@ def _leave(writer, headers, identifier):
     if tok:
         profiles.end_session(tok)
         _profile_cookie(writer, None)
-    _portal_cookie(writer, False)
+    _portal_cookie(writer, None)
     rrc.drop_user(identifier)
 
 
@@ -3269,7 +3289,11 @@ async def _r_portal(reader, writer, method, path, headers, ip, identifier, secur
 
     if route == "/portal/guest":
         await _read_small_body(reader, int(headers.get("content-length", "0") or 0))
-        _portal_cookie(writer, True)
+        vid = _cookie(headers, VISITOR_COOKIE)
+        if not _valid_visitor_id(vid):
+            vid = identifier if _valid_visitor_id(identifier) else _new_visitor_id()
+            _add_cookie(writer, _visitor_cookie(vid))
+        _portal_cookie(writer, vid)
         await writer.awrite("HTTP/1.1 303 See Other\r\nLocation: /rrc\r\nSet-Cookie: "
                             + "\r\nSet-Cookie: ".join(writer._stump_set_cookie)
                             + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")

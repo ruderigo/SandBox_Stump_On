@@ -641,6 +641,10 @@ def note_rename(old, new):
     _renames.append((now, old, new))
 
 
+# Told to the other Stumps too, where someone writes with them (rrc_mesh, set by it).
+REMOTE_RENAME = [None]
+
+
 def renames():
     """{old nick: new nick} for recent renames (chains followed: a -> b -> c
     gives a: c)."""
@@ -1800,6 +1804,8 @@ def _handle_core(client_id, room, text, user, lang):
         if client_id not in _hidden:          # (an app's greeting isn't news)
             system(room, ev_rename(old, new))
             note_rename(old, new)
+            if REMOTE_RENAME[0] is not None:
+                REMOTE_RENAME[0](old, new)
         lx = lxmf_of(client_id)
         if lx:
             # Its LoRa side too, now (not at the mesh loop's next turn).

@@ -51,7 +51,7 @@ check("... on plain HTTP: the guest only, no login or register", "Continue as a 
 # 2. A guest, one tap.
 s, ct, b = req('/portal/guest', body=b'x', headers=(V,))
 check("continue as a guest: back to /rrc, past the portal (a cookie)", s.startswith('303')
-      and "Location: /rrc" in LAST_HEAD[0] and any(c.startswith('stump_in=1') for c in cookies()), LAST_HEAD[0])
+      and "Location: /rrc" in LAST_HEAD[0] and any(c.startswith('stump_in=v' + 'e' * 20 + ';') for c in cookies()), LAST_HEAD[0])
 s, ct, b = req('/rrc', headers=(V + '; stump_in=1',), secure=True)
 check("... then /rrc is the chat", "id='log'" in b and "Continue as a guest" not in b, b[:200])
 check("a guest's name is firefly-xxxx", rrc.default_nick('v' + 'e' * 20).startswith('firefly-')
@@ -140,4 +140,49 @@ check("leaving: both cookies cleared", d.get('ok') and any(c.startswith('stump_p
 s, ct, b = req('/profile', headers=(V,), secure=True)
 check("/profile not logged in: a link to the portal, no form posting a password",
       "href='/rrc'" in b and "/profile/login" not in b and "/profile/register" not in b and "name='pw'" not in b, b[-400:])
+# ── Two browsers of one laptop are two guests, whatever cookie is lost (1.0.0-beta.150) ──
+import rrc
+
+
+def jar():
+    return dict(c.split(';')[0].split('=', 1) for c in cookies())
+
+
+def poll(ck=None):
+    return json.loads(req('/rrc/poll?room=main&since=0', headers=('Cookie: ' + ck,) if ck else ())[2])
+
+
+def one():
+    """A new browser through the portal: its cookies."""
+    req('/rrc')
+    j = jar()
+    req('/portal/guest', headers=('Cookie: stump_v=' + j['stump_v'],), method='POST')
+    j.update(jar())
+    return j
+
+
+a, b = one(), one()
+check("the portal's cookie carries the guest's own ID", a['stump_in'] == a['stump_v'] and a['stump_v'] != b['stump_v'], (a, b))
+na, nb = poll('stump_in=' + a['stump_in'])["nick"], poll('stump_in=' + b['stump_in'])["nick"]
+check("both lost their visitor cookie: still two guests, each the one it was",
+      na == rrc.default_nick(a['stump_v']) and nb == rrc.default_nick(b['stump_v']) and na != nb, (na, nb))
+poll('stump_in=' + a['stump_in'])
+check("... and given it again", jar().get('stump_v') == a['stump_v'], cookies())
+req('/rrc/send', body=b'/nick anna', headers=('Cookie: stump_in=' + a['stump_in'],), method='POST')
+check("... a /nick in one leaves the other alone", poll('stump_in=' + a['stump_in'])["nick"] == "anna" and poll('stump_in=' + b['stump_in'])["nick"] == nb)
+got = []
+for i in range(2):          # past the portal before beta.150 ("1"), the visitor cookie gone
+    n = poll('stump_in=1')["nick"]
+    j = jar()
+    got.append((n, j.get('stump_v'), j.get('stump_in')))
+check("past the portal since before this release: each given an ID of its own, in both cookies",
+      got[0][0] != got[1][0] and all(v and v == p and n == rrc.default_nick(v) for n, v, p in got), got)
+req('/rrc', headers=('Cookie: stump_in=1; stump_v=' + a['stump_v'],))
+check("... with its visitor cookie: the portal's is brought up to date", jar().get('stump_in') == a['stump_v'], cookies())
+rrc.touch_user('127.0.0.1', nick='app')
+rrc.touch_user('10.0.0.1', nick='app')
+ip = [u for u in rrc._users if '.' in u and u != '10.0.0.1']
+v = 'v' + '9' * 20
+check("a browser doesn't take over the nick of an app at its address", poll('stump_v=' + v)["nick"] == rrc.default_nick(v), ip)
+
 print('FAILURES:', FAIL)
