@@ -321,7 +321,7 @@ function e2eGive(){
 // A profile's identity was unlocked at the portal and kept in this
 // browser; a guest's is its own (1.0.0-beta.144). A profile whose
 // identity isn't here (another browser cleared it): back to the portal.
-var PROFILE=PROFILE_INIT, REL=REL_INIT, leaving=false;
+var PROFILE=PROFILE_INIT, REL=REL_INIT, leaving=false, I18N_SYNC=I18N_SYNC_INIT;
 function e2eStart(){
   if(!window.E2E) return;
   E2E.supported().then(function(ok){
@@ -673,6 +673,8 @@ function closePop(){
   document.addEventListener('click', closePop);
   document.addEventListener('keydown', function(e){ if(e.key==='Escape') closePop(); });
 })();
+// The Stumps on this Wi-Fi not connected yet (the poll's "arriving").
+var arriving=[];
 function renderStumps(){
   // The other Stumps, together at the bottom of the column (with their
   // DM threads, if any), after the people.
@@ -684,7 +686,8 @@ function renderStumps(){
   lastUsers.concat(Object.keys(dmThreads)).forEach(function(u){
     if(stumps[u] && u!==nick && !seen[u]){ seen[u]=1; names.push(u); }
   });
-  if(names.length===0) return;
+  var coming=arriving.filter(function(n){ return !stumps[n]; });
+  if(names.length===0 && coming.length===0) return;
   var sec=document.createElement('div');
   sec.id='stump-section';
   var hdr=document.createElement('div');
@@ -700,7 +703,24 @@ function renderStumps(){
     d.onclick=function(){ openDM(u); };
     sec.appendChild(d);
   });
+  coming.forEach(function(n){
+    var d=document.createElement('div');
+    d.className='dm-entry coming'; d.textContent='\\u23f3 '+n; d.title=I18N_SYNC.arriving;
+    sec.appendChild(d);
+  });
   box.appendChild(sec);
+}
+// This Stump just started and is meeting the others (arrivals.py): the same
+// loading screen as before the chat, over the page; gone when it's over.
+function syncScreen(list){
+  var el=document.getElementById('sync');
+  if(!list){ if(el){ el.remove(); inp.focus(); } return; }
+  if(!el){
+    el=document.createElement('div'); el.id='sync'; el.className='sync'; el.setAttribute('role','status');
+    document.body.appendChild(el);
+    inp.blur();
+  }
+  syncFill(el, list);
 }
 var inp=document.getElementById('in');
 // The most recent user list from a poll, in each person's own
@@ -980,6 +1000,10 @@ function render(m){
     if(m.id){ p.dataset.mid=m.id; heldMark(p, m.id, m.to||viewingDM); }
     return;
   }
+  if(m.arrival && I18N_SYNC[m.arrival[0]]){
+    line(esc(m.body.charAt(0)==='\\u23f3' ? '\\u23f3 ' : '\\ud83e\\udeb5 ')+esc(I18N_SYNC[m.arrival[0]].replace('{name}', m.arrival[1])),'system');
+    return;
+  }
   if(m.kind==='system'){ labelled(line(esc(m.body),'system'), m.body.charAt(0)); return; }
   if(m.kind==='note'){ line(esc(m.body),'err'); return; }
   if(m.kind==='action'){ line(when(m)+'* <span class="nick">'+esc(m.nick)+'</span> '+esc(m.body),'action'); return; }
@@ -1188,6 +1212,8 @@ function poll(){
      });
      lastId=maxId;
      setHeld(d.held);
+     syncScreen(d.sync);
+     arriving=d.arriving||[];
      if(d.stumps){ stumps={}; d.stumps.forEach(function(n){ stumps[n]=1; }); }
      if(d.hw) setHw(d.hw);
      if(d.node) nodeInfo=d.node;
@@ -1511,7 +1537,8 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False, profile="")
     """
     if lang is None:
         lang = i18n.DEFAULT_LANG
-    script = (SCRIPT
+    script = (SYNC_SCRIPT + SCRIPT
+              .replace("I18N_SYNC_INIT", _js(_sync_words(lang)))
               .replace("REC_URL_INIT", _js(rec_url or ""))
               .replace("I18N_E2E_INIT", _js({k: i18n.t("e2e_" + k, lang)
                                              for k in ("opening", "here", "notmine", "bad", "changed", "code",
@@ -1549,7 +1576,7 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False, profile="")
     return (
         "<!DOCTYPE html>" + theme.html_open() + "<head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-        "<title>RRC — Stump</title><style>" + theme.CSS + STYLE + "</style>"
+        "<title>RRC — Stump</title><style>" + theme.CSS + STYLE + SYNC_STYLE + "</style>"
         "<script>" + theme.startup_script() + "</script></head><body>"
         "<header><b>RRC</b><span id='topic'></span>"
         + _nav_links(lang) + "</header>"
@@ -1692,6 +1719,59 @@ function ready(ok){
 }
 if(PORTAL_SECURE && window.E2E) E2E.supported().then(ready, function(){ ready(false); });
 """
+
+
+def _sync_words(lang):
+    w = {k: i18n.t("sync_" + k, lang) for k in ("title", "wait", "looking", "connected", "arriving")}
+    w["joining"] = i18n.t("arrival_joining", lang)
+    w["up"] = w["connected"]
+    w["connected"] = i18n.t("arrival_connected", lang)
+    return w
+
+
+# The loading screen (arrivals.py, 1.0.0-beta.153): before the welcome page
+# and the chat, and over an open chat when its Stump has just restarted.
+SYNC_SCRIPT = """
+function syncFill(el, list){
+  function add(tag, text, cls){ var x=document.createElement(tag); x.textContent=text; if(cls) x.className=cls; box.appendChild(x); }
+  var key=JSON.stringify(list);
+  if(el.dataset.key===key) return;
+  el.dataset.key=key; el.innerHTML='';
+  var box=document.createElement('div'); el.appendChild(box);
+  add('h1', I18N_SYNC.title); add('p', I18N_SYNC.wait);
+  if(!list.length) add('p', I18N_SYNC.looking, 'sub');
+  list.forEach(function(s){ add('p', (s[1] ? '\\ud83e\\udeb5 ' : '\\u23f3 ')+s[0]+' \\u00b7 '+(s[1] ? I18N_SYNC.up : I18N_SYNC.arriving), 'who'); });
+}
+"""
+SYNC_STYLE = """
+.sync{position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; text-align:center; padding:1.5rem; background:var(--bg);}
+.sync>div{max-width:30rem;}
+.sync .who{margin:.3rem 0;}
+"""
+
+
+def render_sync(lang, rows):
+    """The loading screen alone, before the welcome page or the chat: it asks
+    how it goes, and loads the page again once the chat is open."""
+    w = _sync_words(lang)
+    script = ("var I18N_SYNC=" + _js(w) + ";" + SYNC_SCRIPT + """
+var el=document.getElementById('sync');
+syncFill(el, SYNC_ROWS);
+(function ask(){
+  setTimeout(function(){
+    fetch('/rrc/sync.json').then(function(r){ return r.json(); })
+      .then(function(d){ if(d.ready) location.reload(); else { syncFill(el, d.stumps); ask(); } })
+      .catch(ask);
+  }, 1500);
+})();
+""".replace("SYNC_ROWS", _js(rows)))
+    return ("<!DOCTYPE html>" + theme.html_open() + "<head><meta charset='utf-8'>"
+            "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+            "<noscript><meta http-equiv='refresh' content='5'></noscript>"
+            "<title>RRC — Stump</title><style>" + theme.CSS + SYNC_STYLE + "</style>"
+            "<script>" + theme.startup_script() + "</script></head><body>"
+            "<div id='sync' class='sync' role='status'><div><h1>" + _esc(w["title"]) + "</h1><p>" + _esc(w["wait"])
+            + "</p></div></div><script>" + script + "</script></body></html>")
 
 
 def render_portal(lang=None, secure=True, https_url=None):

@@ -94,6 +94,8 @@ only install plugins you trust.
 | `stump.provide("name", obj)` / `stump.service("name")` | Share an object with other plugins |
 | `stump.hello(prove, check)` | **API 5.** The hello between Stumps (the door, a computer's road to the boards). `prove()` returns up to 64 bytes this Stump shows when it knocks on another Stump's door or answers its knock; `check(ip, proof)` says whether a Stump that showed a proof is taken: `False` refuses it at this door (not learned, its packets dropped) until it passes. Apps, and Stumps from before API 5, say a plain hello and are taken as apps, as before. One pack only |
 | `stump.knock_filter(fn)` | **API 5.** `fn(card)`: whether to knock on the Stump whose `STUMP?` answer is `card` (`name`, `lxmf`, `release`, `door`...). One pack only |
+| `stump.ready()` | **API 6.** Whether this Stump has met the others on its Wi-Fi and its chat is open; `True` 30 s after a start at the latest. A bot that speaks by itself should wait for it |
+| `stump.stumps()` | **API 6.** The other Stumps known: `[{"name", "lxmf", "tag", "arriving"}]`. `tag` ends their bots' names (`Bavard-k7q2`); `arriving`: seen on this Wi-Fi, not connected yet |
 | `stump.auto_open(fn)` | **API 5.** `fn(room)`: whether `#wifi-mesh` (a Stump in no chain, with Stumps on its Wi-Fi) and `#lora-mesh` (a radio reachable) open by themselves. One pack only |
 | `stump.mesh_out(fn, priority=50)` | **API 2.** `fn(dest_hex, text, title)` for each LXMF message the Stump sends to a person's app (never to another Stump); return `None`, or a new `(text, title)` |
 | `stump.on_announce("nomadnetwork", ("node",), fn)` | **API 3.** `fn(dest_hex, app_data)` for each announce of that kind heard |
@@ -311,6 +313,9 @@ file; it also warns about calls that would hold the node
 - **4** (1.0.0-beta.61): `stump.post()`, and posting paced by BarKeep
   (a rolling minute with a short queue; it was a fixed minute, the rest
   dropped).
+- **5** (1.0.0-beta.125): `stump.hello()`, `stump.knock_filter()`,
+  `stump.auto_open()`.
+- **6** (1.0.0-beta.153): `stump.ready()`, `stump.stumps()`.
 
-A plugin that uses them says `STUMP_API = 2`, `3` or `4` (and `"stump_api"`
+A plugin that uses them says `STUMP_API = 2` to `6` (and `"stump_api"`
 in its pack); older firmware refuses it instead of failing at start.

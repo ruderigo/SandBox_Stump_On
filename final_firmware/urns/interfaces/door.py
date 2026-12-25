@@ -110,6 +110,11 @@ class DoorInterface(UDPInterface):
             if len(self.peers) >= MAX_PEERS:
                 del self.peers[min(self.peers, key=lambda k: self.peers[k][1])]
             log("Door: " + ip + " is at the door", LOG_NOTICE)
+            try:
+                import discovery
+                discovery.look_soon()
+            except Exception:
+                pass
             self.peers[ip] = [_resolve_addr(ip, self.listen_port), now]
         else:
             p[1] = now

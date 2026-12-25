@@ -99,6 +99,19 @@ def gate_ok(message):
     return False
 
 
+def says_stump(app_data):
+    """True when an LXMF announce says its sender is a Stump ("s", beside
+    "z" below). The announce is signed: one can only say it of oneself."""
+    try:
+        b0 = app_data[0]
+        if (0x90 <= b0 <= 0x9f) or b0 == 0xdc:
+            d = umsgpack.unpackb(app_data)
+            return isinstance(d, list) and len(d) > 4 and isinstance(d[4], dict) and d[4].get("s") == 1
+    except Exception:
+        pass
+    return False
+
+
 def reads_packed(app_data):
     """True when an LXMF announce says its sender reads packed text:
     [name, cost, functions, tag, {"z": version}]."""
@@ -582,6 +595,7 @@ class LXMRouter:
         self.delivery_destination = None
         self.delivery_identity = None
         self.display_name = None
+        self.is_stump = False       # its announce says so (1.0.0-beta.153)
         self.stamp_cost = None      # what this node's announce asks for (None: no stamps)
 
         self._delivery_callback = None
@@ -675,8 +689,13 @@ class LXMRouter:
         if self.display_name:
             dn = self.display_name.encode("utf-8") if isinstance(self.display_name, str) else self.display_name
         data = [dn, self.stamp_cost, []]
+        says = {}
         if PACKED_TEXT[0] and ztext.available():
-            data += [None, {"z": 1}]
+            says["z"] = 1
+        if self.is_stump:
+            says["s"] = 1             # "I'm a Stump", with the name (1.0.0-beta.153)
+        if says:
+            data += [None, says]
         return umsgpack.packb(data)
 
     def send_message(self, destination_hash, content, title="",

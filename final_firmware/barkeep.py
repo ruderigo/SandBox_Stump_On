@@ -19,6 +19,7 @@ except ImportError:
 import os
 import ujson as json
 import uasyncio as asyncio
+import arrivals  # the loading screen, while this Stump meets the others
 import billboard
 import i18n
 import fserv
@@ -2832,6 +2833,11 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
     }
     if hello:
         payload["hello"] = hello
+    if rrc._is_browser(identifier):
+        # (Apps never wait: 1.0.0-beta.153.)
+        if not arrivals.ready():
+            payload["sync"] = arrivals.screen()
+        payload["arriving"] = arrivals.arriving()
     if not _may_read(identifier):
         # Mandatory: nothing to read before /auth -- the room's
         # name and the rooms list stay, so the client still works,
@@ -3004,6 +3010,11 @@ async def _r_get_rrc_rec(reader, writer, method, path, headers, ip, identifier, 
 
 async def _r_get_rrc(reader, writer, method, path, headers, ip, identifier, secure):
     lang = i18n.get_lang(identifier)
+    if not arrivals.ready():
+        # This Stump just started and is meeting the others: everyone waits,
+        # 30 s at most (1.0.0-beta.153).
+        await _send(writer, "200 OK", rrc_ui.render_sync(lang, arrivals.screen()))
+        return
     if not identifier.startswith("p:") and not _cookie(headers, PORTAL_COOKIE):
         # The welcome portal first (1.0.0-beta.144): a guest, log in, register.
         await _send(writer, "200 OK", rrc_ui.render_portal(
@@ -3728,6 +3739,10 @@ async def _serve(reader, writer, secure=False):
             await _r_post_rrc_send(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "GET" and path.startswith("/rrc/rec"):
             await _r_get_rrc_rec(reader, writer, method, path, headers, ip, identifier, secure)
+        elif method == "GET" and path.split("?")[0] == "/rrc/sync.json":
+            # How the start is going (arrivals.py): the loading screen asks.
+            await _send(writer, "200 OK", json.dumps({"ready": arrivals.ready(), "stumps": arrivals.screen()}),
+                        "application/json")
         elif method == "GET" and path.startswith("/rrc"):
             await _r_get_rrc(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "GET" and path.startswith("/lang"):

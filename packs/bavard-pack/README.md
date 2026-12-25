@@ -79,6 +79,10 @@ Bavards that hear each other:
   its numbers there as when alone (1.3: it went quiet, as if broken).
   Set the room `-local` for a load test with every bot's numbers.
 
+Since 1.8 it says nothing until its Stump has met the others on its Wi-Fi
+(the loading screen, 30 seconds at most), and doesn't start with a Bavard
+whose Stump is still arriving. On an older Stump, it starts as before.
+
 ## What it measures
 
 Bavard never works around a guardrail: every line goes through BarKeep's
