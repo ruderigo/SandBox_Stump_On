@@ -1314,6 +1314,12 @@ def _note_stump_beacon(router, app_data, packet):
                 print("[rrc_mesh] a Stump beacon naming an address not its own (%s): ignored"
                       % lxmf_hash.hex()[:8])
             return True
+        if Identity.recall(lxmf_hash) is None:
+            # The key its messages are signed with is this beacon's own,
+            # checked just above: kept for its message address too, whose
+            # announce may come after its first message (1.0.0-beta.153: a
+            # profile was refused as not signed, now and then).
+            Identity.remember(b"\x00" * 32, lxmf_hash, bytes(packet.data[:off]))
         answer = False
         if len(fields) > 4:
             try:
@@ -1739,7 +1745,12 @@ def _let_in(now):
         w = _waiting[h]
         w["in"] = True
         try:
+            from urns.lxmf import LXMessage
             for router, message in w["msgs"]:
+                # Its sender's key came with the introduction: checked now.
+                if LXMessage.check_message(message) is False:
+                    print("[rrc_mesh] a message that waited for %s isn't theirs: dropped" % h[:8])
+                    continue
                 on_message(router, message)
         finally:
             _waiting.pop(h, None)

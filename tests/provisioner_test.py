@@ -22,7 +22,7 @@ _before = P.manifest_candidates(_fw2)
 (_fw2 / '.DS_Store').write_text('x'); (_fw2 / 'urns' / '.lxmf.py.swo').write_text('x')
 check('manifest drops hidden files and folders', P.manifest_candidates(_fw2) == _before,
       sorted(set(P.manifest_candidates(_fw2)) - set(_before)))
-check('api', P.firmware_plugin_api(fw) == 5)
+check('api', P.firmware_plugin_api(fw) == 6)
 check('the firmware zip is named with its release', re.match(r'^Stump-1\.0\.0-beta\.\d+\.zip$', P.firmware_zip_name(fw)) is not None
       and P._is_old_firmware_zip('Stump_Beta_A.zip', P.firmware_zip_name(fw)) and not P._is_old_firmware_zip(P.firmware_zip_name(fw), P.firmware_zip_name(fw)), P.firmware_zip_name(fw))
 # Your own CA's folder (1.0.0-beta.132): ~/Stump CA, a folder Finder shows;

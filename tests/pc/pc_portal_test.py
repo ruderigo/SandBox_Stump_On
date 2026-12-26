@@ -64,7 +64,7 @@ os.makedirs(folder)
 P._pc_copy_firmware(P.STUMP_APP_DIR, folder)
 cfg = open(os.path.join(ROOT, "tests", "config.py"), encoding="utf-8").read()
 cfg += P._pc_config_block({"pc_hotspot_name": "Portal", "pc_heltec": "none"})
-cfg += "\nNODE_NAME = 'Portal'\nPC_HTTP_PORT = %d\nPC_HOTSPOT_IP = '127.0.0.1'\n" % HTTP_PORT
+cfg += "\nNODE_NAME = 'Portal'\nDOOR_KNOCK = False\nPC_HTTP_PORT = %d\nPC_HOTSPOT_IP = '127.0.0.1'\n" % HTTP_PORT
 open(os.path.join(folder, "config.py"), "w", encoding="utf-8").write(cfg)
 ca = os.path.join(work, "ca")
 with contextlib.redirect_stdout(io.StringIO()):

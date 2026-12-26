@@ -168,6 +168,24 @@ rrc_mesh.on_announce(me, o.hash, marked, Packet())
 h = o.hash.hex()
 check("... heard: a Stump at once, never a person in the list", rrc.is_stump(h) and h not in rrc_mesh._reach and "Voisine" not in rrc.reachable_nicks(), rrc.reachable_nicks())
 
+# Its beacon alone gives the key its messages are signed with
+from urns import umsgpack
+ID5 = Identity()
+P5 = Destination.hash(ID5, "lxmf", "delivery")
+
+
+class Beacon:
+    data = ID5.get_public_key() + Identity.full_hash(b"stump.node")[:const.NAME_HASH_LENGTH // 8]
+    receiving_interface = door
+
+
+rrc_mesh._note_stump_beacon(me, umsgpack.packb(["stump", 1, "Cadette", P5, [], {}]), Beacon())
+got = Identity.recall(P5)
+check("a Stump's beacon: its messages can be checked from the first", got is not None and got.get_public_key() == ID5.get_public_key())
+P6 = Destination.hash(Identity(), "lxmf", "delivery")
+rrc_mesh._note_stump_beacon(me, umsgpack.packb(["stump", 1, "Menteuse", P6, [], {}]), Beacon())
+check("... not for an address that isn't its own", Identity.recall(P6) is None and not rrc.is_stump(P6.hex()))
+
 # -- The waiting area ----------------------------------------------------
 class Msg:
     def __init__(self, src, text, ok=False):
@@ -208,8 +226,51 @@ check("... known now: doesn't wait again", P2.hex() not in rrc_mesh._waiting)
 P3 = b"\x78" * 16
 rrc_mesh.on_message(me, Msg(P3, "je suis annonce", ok=True))
 check("someone whose announce is known: in at once", P3.hex() in rrc_mesh._peers)
+
+# ... and the signature of what waited is checked once the key is known
+from urns import umsgpack
+from urns.identity import Identity as _I
+
+
+def wire(signer, text):
+    """A message from p4's address, signed by `signer`."""
+    body = umsgpack.packb([time.time(), b"", text.encode(), {}])
+    part = me.delivery_destination.hash + P4 + body
+    import hashlib
+    return lxmf.LXMessage.unpack_from_bytes(me.delivery_destination.hash + P4 + signer.sign(part + hashlib.sha256(part).digest()) + body)
+
+
+ID4 = Identity()
+p1.display_name = "Odile"
+_odile = p1._get_announce_app_data()
+P4 = Destination.hash(ID4, "lxmf", "delivery")
+good, forged = wire(ID4, "c'est moi"), wire(Identity(), "faux")
+check("(their key isn't known yet)", not good.signature_validated and good.unverified_reason == lxmf.LXMessage.SOURCE_UNKNOWN)
+rrc_mesh.on_message(me, good), rrc_mesh.on_message(me, forged)
+_I.remember(b"\0" * 32, P4, ID4.get_public_key())
+me.peers[P4] = {"name": "Odile"}
+Packet.data = ID4.get_public_key() + bytes(o.name_hash)
+rrc_mesh.on_announce(me, P4, _odile, Packet())
+wait(1)
+check("introduced: theirs comes in, checked; a forged one is dropped", heard("Odile") == ["c'est moi"] and good.signature_validated, heard("Odile"))
+
 for i in range(30):
     for k in range(20):
         rrc_mesh._hold_newcomer(me, Msg(bytes([i + 100]) * 16, "x"), (bytes([i + 100]) * 16).hex())
 check("a flood of newcomers: a bounded wait", len(rrc_mesh._waiting) <= rrc_mesh.WAIT_PEOPLE and all(len(w["msgs"]) <= rrc_mesh.WAIT_LINES for w in rrc_mesh._waiting.values()))
+
+# -- /nick counts as a chat line: said in the room, told to other Stumps ---
+W = 'v' + 'c' * 20
+
+
+def nick(n):
+    return json.loads(req('/rrc/send', body=('/nick ' + n).encode(), headers=('Cookie: stump_v=' + W + '; stump_in=' + W,), method='POST')[2])["replies"]
+
+
+SKIP[0] += 60
+r = [nick("essai%d" % i) for i in range(rrc.CHAT_BURST + 2)]
+check("a few /nick at once: fine; more: slower, please", not any(r[:rrc.CHAT_BURST]) and all(r[rrc.CHAT_BURST:])
+      and rrc.get_user(W)["nick"] == "essai%d" % (rrc.CHAT_BURST - 1), (r, rrc.get_user(W)))
+SKIP[0] += 10
+check("... a moment later, changed again", not nick("carole") and rrc.get_user(W)["nick"] == "carole", rrc.get_user(W))
 print('FAILURES:', FAIL)

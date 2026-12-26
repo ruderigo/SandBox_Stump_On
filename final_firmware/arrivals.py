@@ -173,8 +173,8 @@ def ready():
     (a test, a tool) has nothing to wait for."""
     if _a["t0"] is None or _a["open"] is not None:
         return True
-    if _age() >= OPEN_S:
-        tick()
+    if _age() >= OPEN_S or _a["looks"] >= LOOKS:
+        tick()                          # (nobody to wait for: open now, not at the loop's next turn)
     return _a["open"] is not None
 
 

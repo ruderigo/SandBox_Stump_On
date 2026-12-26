@@ -41,7 +41,7 @@ os.makedirs(folder)
 P._pc_copy_firmware(P.STUMP_APP_DIR, folder)
 cfg = open(os.path.join(ROOT, "tests", "config.py"), encoding="utf-8").read()
 cfg += P._pc_config_block({"pc_hotspot_name": "Sealpc", "pc_heltec": "none"})
-cfg += "\nNODE_NAME = 'Sealpc'\nPC_HTTP_PORT = %d\nPC_HOTSPOT_IP = '127.0.0.1'\n" % PORT
+cfg += "\nNODE_NAME = 'Sealpc'\nDOOR_KNOCK = False\nPC_HTTP_PORT = %d\nPC_HOTSPOT_IP = '127.0.0.1'\n" % PORT
 open(os.path.join(folder, "config.py"), "w", encoding="utf-8").write(cfg)
 url = "http://127.0.0.1:%d" % PORT
 

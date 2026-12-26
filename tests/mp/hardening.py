@@ -79,7 +79,9 @@ rrc_mesh.on_message(FakeRouter(), FakeMsg(U, "hello", False))
 check("hybrid node: an unverifiable sender is ignored", U not in rrc_mesh._peers)
 sid.set_mode("open")
 rrc_mesh.on_message(FakeRouter(), FakeMsg(U, "hello", False))
-check("open node: an unverifiable sender is taken, as LXMF clients do", U in rrc_mesh._peers)
+check("open node: an unverifiable sender waits for its introduction (1.0.0-beta.153)", U not in rrc_mesh._peers and U in rrc_mesh._waiting)
+rrc_mesh._let_in(rrc_mesh.steady.s() + rrc_mesh.WAIT_S + 1)
+check("... then is taken all the same, as LXMF clients do", U in rrc_mesh._peers and U not in rrc_mesh._waiting)
 rrc_mesh._send_queue.clear()
 
 # ── H-03 ────────────────────────────────────────────────────────────

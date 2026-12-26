@@ -469,6 +469,24 @@ class LXMessage:
             self.state = LXMessage.FAILED
 
     @staticmethod
+    def check_message(message):
+        """The signature of a message whose sender wasn't known when it came,
+        now that they may be: True, False (not theirs), or None (still not
+        known, or checked before)."""
+        todo = getattr(message, "_to_check", None)
+        ident = Identity.recall(message.source_hash) if todo else None
+        if ident is None:
+            return None
+        message._to_check = None
+        try:
+            ok = bool(ident.validate(todo[1], todo[0]))
+        except Exception:
+            ok = False
+        message.signature_validated = ok
+        message.unverified_reason = None if ok else LXMessage.SIGNATURE_INVALID
+        return ok
+
+    @staticmethod
     def unpack_from_bytes(lxmf_bytes):
         """Unpack LXMF message from wire format bytes"""
         DL = LXMessage.DESTINATION_LENGTH
@@ -566,6 +584,7 @@ class LXMessage:
         else:
             message.signature_validated = False
             message.unverified_reason = LXMessage.SOURCE_UNKNOWN
+            message._to_check = (signed_part, signature)      # (check_again, once the key is known)
 
         # (The clock no longer learns from a sender's timestamp:
         # 1.0.0-beta.109, the Stump's time doesn't matter.)

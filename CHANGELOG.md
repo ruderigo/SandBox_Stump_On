@@ -13,6 +13,12 @@
 
 **The waiting area** (`rrc_mesh._hold_newcomer`): a message from someone who was never heard announcing waits, out of the rooms, lists and DMs, until their introduction is in. It's asked for at once; after 30 seconds they come in as `mesh-xxxx`, as before. Nothing is lost, and someone already known never waits.
 
+A signature that couldn't be checked when the message came is checked then: a forged one is dropped (it was taken, on an open Stump).
+
+**A profile no longer gets lost between two Stumps of a chain that just met**, now and then: a Stump's first message was refused as "not signed" when its beacon had come before the introduction of its message address. The beacon's key, already checked, is now kept for both.
+
+**`/nick` counts as a chat line** (Rodrigo, 25 Dec): 3 at once, then one every 2 seconds. Each change is said in the room and told to the Stumps where someone writes with that person, and nothing limited it.
+
 **Packs** (Plugin API 6): `stump.ready()` and `stump.stumps()`. Bavard 1.8 stays quiet until the Stump is ready, and doesn't start a play with a Bavard whose Stump is still arriving.
 
 **`/admin`, starts card:** how long each start took to synchronize, and which Stump was last.
