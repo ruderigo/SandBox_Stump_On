@@ -35,7 +35,7 @@ except ImportError:
 STUMP_VERSION = "Beta A"
 # The exact release (a git tag "v" + this, built and signed by
 # .github/workflows/release.yml, which refuses a tag that doesn't match).
-STUMP_RELEASE = "1.0.0-beta.152"
+STUMP_RELEASE = "1.0.0-beta.153"
 
 # Node-type beacon: a second destination on this node's own identity,
 # aspect "stump.node", so clients can tell a Stump from a person without
@@ -560,6 +560,8 @@ def main():
 
     import announcer          # the interval (/admin, live) and "Announce now"
 
+    router.is_stump = True    # said in its LXMF announce, with its name
+
     async def initial_announce():
         await asyncio.sleep(0.5)
         try:
@@ -711,6 +713,9 @@ def main():
 
     async def run_with_reannounce():
         asyncio.create_task(keepalive.loop())
+        import arrivals
+        arrivals.begin()                 # the web chat waits for the Stumps on this Wi-Fi (30 s at most)
+        asyncio.create_task(arrivals.loop())
         # LXMF stamps (opt-in, /admin): tickets kept on the board, the
         # stamp maker idle unless a contact asks for one.
         try:

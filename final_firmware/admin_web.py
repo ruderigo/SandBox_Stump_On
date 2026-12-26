@@ -4,6 +4,7 @@
 # barkeep's own helpers are reached as B.<name> (barkeep, imported when a
 # page is served: by then it's loaded, so there's no import loop).
 
+import arrivals
 import billboard
 import features
 import fserv
@@ -859,6 +860,22 @@ def _starts_peek(lang):
     return up + (" \u00b7 " + _why(log[-1], lang) if log else "")
 
 
+def _sync_text(s, lang):
+    """How long that start took to find the other Stumps (arrivals.py)."""
+    if not isinstance(s, dict) or not isinstance(s.get("s"), int):
+        return ""
+    n = s.get("n") or 0
+    if s.get("why") == "synced" and n:
+        out = i18n.t("admin_sync_done", lang, s=s["s"], n=n)
+        if s.get("last"):
+            out += i18n.t("admin_sync_last", lang, name=billboard._esc(str(s["last"])))
+    elif s.get("why") == "alone":
+        out = i18n.t("admin_sync_alone", lang)
+    else:
+        out = i18n.t("admin_sync_late", lang, s=s["s"], n=n)
+    return " \u00b7 " + out
+
+
 def _render_admin_starts(lang):
     """The last starts (1.0.0-beta.139): why each run before ended and how
     long it had been up, newest first. A power cut, an unplug or the reset
@@ -867,7 +884,7 @@ def _render_admin_starts(lang):
     st = keepalive.status()
     log = st.get("log") or []
     out = "<h2 class='sub'>" + T("admin_starts_title") + "</h2><p class='sub'>" + \
-          T("admin_starts_up", t=_ago(max(1, int(st["uptime_s"])), lang)) + "</p>"
+          T("admin_starts_up", t=_ago(max(1, int(st["uptime_s"])), lang)) + _sync_text(arrivals.summary(), lang) + "</p>"
     if not log:
         return out + "<p class='sub'>" + T("admin_starts_none") + "</p>"
     rows = ""
@@ -882,6 +899,7 @@ def _render_admin_starts(lang):
             line += " \u00b7 " + T("admin_starts_rescue")
         if rec.get("counted"):
             line += " \u00b7 <b>" + T("admin_starts_counted") + "</b>"
+        line += _sync_text(rec.get("sync"), lang)
         ago = _started_ago(rec, now)
         if ago is not None:
             line += " \u00b7 " + T("admin_starts_ago_least" if board else "admin_starts_ago", t=_ago(ago, lang))

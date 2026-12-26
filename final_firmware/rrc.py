@@ -1865,11 +1865,12 @@ try:
     from config import CHAT_BURST        # lines at once
 except ImportError:
     CHAT_BURST = 3
-_SPEAKING_COMMANDS = ("msg", "m", "w", "me", "topic")
+_SPEAKING_COMMANDS = ("msg", "m", "w", "me", "topic", "nick")
 
 
 def _speaks(text):
-    """True for a line other people will see: a message, or /msg, /me, /topic."""
+    """True for a line other people will see: a message, or /msg, /me, /topic,
+    /nick (said in the room, told to other Stumps: 1.0.0-beta.153)."""
     if not text.startswith("/"):
         return True
     return text[1:].split(" ", 1)[0].lower() in _SPEAKING_COMMANDS

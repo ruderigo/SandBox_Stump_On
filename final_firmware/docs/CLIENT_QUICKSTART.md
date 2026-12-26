@@ -1115,6 +1115,11 @@ Re-pick it from its latest announce rather than keeping a saved one.
 
 ## Telling Stumps from people
 
+Since 1.0.0-beta.153 a Stump also says so in its normal LXMF announce, with
+its name: `"s": 1` in the fifth item, beside `"z"` (packed text), as in
+`[name, stamp_cost, functions, null, {"z": 1, "s": 1}]`. Ignore keys you don't
+know there. The beacon below still says the rest.
+
 Every Stump (CAM) node announces a second destination on its own
 identity, aspect **`stump.node`**, alongside its normal LXMF address.
 Its announce data is a msgpack list:

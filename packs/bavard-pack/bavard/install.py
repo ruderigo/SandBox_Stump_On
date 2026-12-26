@@ -41,7 +41,7 @@ try:
 except ImportError:
     import asyncio
 
-VERSION = "1.7"
+VERSION = "1.8"
 # Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
 # its name, what it does, its license and what it uses, how to use it.
 ABOUT = {
@@ -610,6 +610,8 @@ def _match():
         return
     other = pr[1] if pr[0] == me else pr[0]
     v = _heard.get(other) or ["?"]
+    if _still_arriving(v[0]):
+        return
     _peer.clear()
     _peer.update({"hex": other, "nick": v[0], "asked": now})
     _note("duet", "asking %s (%s)" % (v[0], other[:8]))
@@ -771,7 +773,23 @@ async def _partner_lines():
 
 # ── the clock ────────────────────────────────────────────────────────
 
+def _stump_ready():
+    """The Stump has met its neighbours (plugin API 6; an older Stump can't
+    say, and nothing waits)."""
+    f = getattr(_api[0], "ready", None)
+    return f is None or f()
+
+
+def _still_arriving(nick):
+    """That Bavard's Stump is seen on the Wi-Fi but not connected yet: its
+    first lines would be lost (1.8). Its name ends with its Stump's tag."""
+    f = getattr(_api[0], "stumps", None)
+    return f is not None and any(s["arriving"] and str(nick).endswith("-" + s["tag"]) for s in f())
+
+
 async def _tick():
+    if not _stump_ready():
+        return                      # quiet while the Stump starts (1.8)
     if not _st.get("hello"):
         # Walking in: the others hear it at once (the regular announce is
         # minutes away), so a partner whose Bavard restarted starts over now.

@@ -166,7 +166,7 @@ def begin():
     log = list(d.get("log") or [])
     if d.get("running") or d.get("at") is not None:
         log.append({"why": why, "up": d.get("up"), "mode": d.get("mode") or "normal",
-                    "crash": d.get("crash"), "counted": counted, "at": d.get("t0u")})
+                    "crash": d.get("crash"), "counted": counted, "at": d.get("t0u"), "sync": d.get("sync")})
     log = log[-LOG_N:]
     _st["log"] = log
     if short >= 2 * RESCUE_AFTER:
@@ -184,7 +184,7 @@ def begin():
     last = last if short else None
     _st.update(mode=mode, short=short, t0=_now(), last=last, stable=False)
     _save({"running": True, "stable": False, "planned": False, "short": short, "mode": mode,
-           "crash": None, "last": last, "at": _now(), "log": log, "up": 0,
+           "crash": None, "last": last, "at": _now(), "log": log, "up": 0, "sync": None,
            "t0u": clock()[0] if clock()[1] else None})
     import steady
     _st["up_saved"] = 0
@@ -226,6 +226,16 @@ def log():
     """The last LOG_N starts, oldest first: why each run before it ended
     and how long it had been up (at least)."""
     return list(_st.get("log") or [])
+
+
+def note_sync(s):
+    """How long this start took to find the other Stumps (arrivals.py):
+    kept with the start, for /admin's starts card (1.0.0-beta.153)."""
+    if _st["t0"] is None:
+        return
+    d = _load()
+    d["sync"] = s
+    _save(d)
 
 
 def note_crash(text):

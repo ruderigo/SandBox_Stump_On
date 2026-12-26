@@ -99,6 +99,19 @@ def gate_ok(message):
     return False
 
 
+def says_stump(app_data):
+    """True when an LXMF announce says its sender is a Stump ("s", beside
+    "z" below). The announce is signed: one can only say it of oneself."""
+    try:
+        b0 = app_data[0]
+        if (0x90 <= b0 <= 0x9f) or b0 == 0xdc:
+            d = umsgpack.unpackb(app_data)
+            return isinstance(d, list) and len(d) > 4 and isinstance(d[4], dict) and d[4].get("s") == 1
+    except Exception:
+        pass
+    return False
+
+
 def reads_packed(app_data):
     """True when an LXMF announce says its sender reads packed text:
     [name, cost, functions, tag, {"z": version}]."""
@@ -456,6 +469,24 @@ class LXMessage:
             self.state = LXMessage.FAILED
 
     @staticmethod
+    def check_message(message):
+        """The signature of a message whose sender wasn't known when it came,
+        now that they may be: True, False (not theirs), or None (still not
+        known, or checked before)."""
+        todo = getattr(message, "_to_check", None)
+        ident = Identity.recall(message.source_hash) if todo else None
+        if ident is None:
+            return None
+        message._to_check = None
+        try:
+            ok = bool(ident.validate(todo[1], todo[0]))
+        except Exception:
+            ok = False
+        message.signature_validated = ok
+        message.unverified_reason = None if ok else LXMessage.SIGNATURE_INVALID
+        return ok
+
+    @staticmethod
     def unpack_from_bytes(lxmf_bytes):
         """Unpack LXMF message from wire format bytes"""
         DL = LXMessage.DESTINATION_LENGTH
@@ -553,6 +584,7 @@ class LXMessage:
         else:
             message.signature_validated = False
             message.unverified_reason = LXMessage.SOURCE_UNKNOWN
+            message._to_check = (signed_part, signature)      # (check_again, once the key is known)
 
         # (The clock no longer learns from a sender's timestamp:
         # 1.0.0-beta.109, the Stump's time doesn't matter.)
@@ -582,6 +614,7 @@ class LXMRouter:
         self.delivery_destination = None
         self.delivery_identity = None
         self.display_name = None
+        self.is_stump = False       # its announce says so (1.0.0-beta.153)
         self.stamp_cost = None      # what this node's announce asks for (None: no stamps)
 
         self._delivery_callback = None
@@ -675,8 +708,13 @@ class LXMRouter:
         if self.display_name:
             dn = self.display_name.encode("utf-8") if isinstance(self.display_name, str) else self.display_name
         data = [dn, self.stamp_cost, []]
+        says = {}
         if PACKED_TEXT[0] and ztext.available():
-            data += [None, {"z": 1}]
+            says["z"] = 1
+        if self.is_stump:
+            says["s"] = 1             # "I'm a Stump", with the name (1.0.0-beta.153)
+        if says:
+            data += [None, says]
         return umsgpack.packb(data)
 
     def send_message(self, destination_hash, content, title="",

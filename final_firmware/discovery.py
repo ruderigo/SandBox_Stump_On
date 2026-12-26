@@ -306,7 +306,16 @@ async def watch_loop():
 # take the chain's place. DOOR_KNOCK = False in config.py turns it off.
 
 KNOCK_EVERY_S = 60      # how often the Stumps on this Wi-Fi are asked for and knocked on
-KNOCK_FIRST_S = 15      # after the start: the Wi-Fi joined, the door open
+KNOCK_FIRST_S = 5       # after the start: the Wi-Fi joined, the door open (15 before 1.0.0-beta.153)
+KNOCK_SOON_S = (5, 8)   # then again, for the Stumps that weren't up yet; every KNOCK_EVERY_S after
+KNOCK_GAP_S = 10        # a stranger at the door: asked for sooner, but not more often than this
+_look = {"soon": False, "at": -999}
+
+
+def look_soon():
+    """Someone new is at the door: maybe a Stump that just came."""
+    _look["soon"] = True
+
 KNOCK_WAIT_S = 2.0      # how long the answers to one question are listened for
 _knocked = {}           # ip -> {"name", "lxmf", "at"}: Stumps whose doors were knocked on
 _stumps = {}            # ip -> steady.s(): every address that answered "STUMP?" as a Stump (beta.126)
@@ -432,6 +441,12 @@ async def knock_round(door, me, sock=None, wait_s=KNOCK_WAIT_S):
             if not isinstance(c, dict) or c.get("stump") != 1:
                 continue
             _stumps[ip] = steady.s()            # a Stump, whether or not it has a door to knock on
+            try:
+                import arrivals
+                if _knock_ok(c):
+                    arrivals.answered(c)
+            except Exception as e:
+                print("[arrivals]", e)
             if c.get("door") != door.listen_port:
                 continue
             if not _knock_ok(c):
@@ -454,7 +469,11 @@ async def knock_round(door, me, sock=None, wait_s=KNOCK_WAIT_S):
 async def knock_loop():
     """Knocks on the doors on this Wi-Fi for as long as the Stump runs."""
     import uasyncio as asyncio
+    import arrivals
+    if _door() is None or not lan_ip() or not knock_wanted():
+        arrivals.nobody_to_ask()          # no Wi-Fi joined, or a chain: the chat opens at once
     await asyncio.sleep(KNOCK_FIRST_S)
+    turn = 0
     while True:
         try:
             door = _door()
@@ -462,10 +481,20 @@ async def knock_loop():
             if door is not None and me and knock_wanted():
                 if hasattr(door, "forget_quiet"):
                     door.forget_quiet()       # a computer's road: boards that went away
+                _look["soon"], _look["at"] = False, steady.s()
                 await knock_round(door, me)
+                arrivals.looked()
+            else:
+                arrivals.nobody_to_ask()
         except Exception as e:
             print("[discovery] knock:", e)
-        await asyncio.sleep(KNOCK_EVERY_S)
+        wait = KNOCK_SOON_S[turn] if turn < len(KNOCK_SOON_S) else KNOCK_EVERY_S
+        turn += 1
+        t0 = steady.s()
+        while steady.s() - t0 < wait:
+            await asyncio.sleep(1)
+            if _look["soon"] and steady.s() - _look["at"] >= KNOCK_GAP_S:
+                break
 
 
 def caps():

@@ -1314,6 +1314,12 @@ def _note_stump_beacon(router, app_data, packet):
                 print("[rrc_mesh] a Stump beacon naming an address not its own (%s): ignored"
                       % lxmf_hash.hex()[:8])
             return True
+        if Identity.recall(lxmf_hash) is None:
+            # The key its messages are signed with is this beacon's own,
+            # checked just above: kept for its message address too, whose
+            # announce may come after its first message (1.0.0-beta.153: a
+            # profile was refused as not signed, now and then).
+            Identity.remember(b"\x00" * 32, lxmf_hash, bytes(packet.data[:off]))
         answer = False
         if len(fields) > 4:
             try:
@@ -1357,10 +1363,22 @@ def _note_stump_beacon(router, app_data, packet):
 
 def on_announce(router, dest, app_data, packet):
     if _note_stump_beacon(router, app_data, packet):
+        _let_in_soon(_beacon_of(packet))
         return
     if not _is_person(router, dest, packet):
         return
     h = dest.hex()
+    try:
+        from urns.lxmf import says_stump
+        if app_data and says_stump(app_data):
+            # A Stump, said with its name: never listed as a person, nor as
+            # "mesh-xxxx", while its beacon is on its way (1.0.0-beta.153).
+            _new_stump(h)
+            _let_in_soon(h)
+            return
+    except Exception as e:
+        print("[rrc_mesh] announce mark:", e)
+    _let_in_soon(h)
     now = steady.s()
     name = None
     try:
@@ -1680,6 +1698,87 @@ def _answer_now():
             pass
 
 
+# ── The waiting area (1.0.0-beta.153) ──
+# A message from someone never heard announcing says neither their name nor
+# whether it's a Stump: they came in as "mesh-xxxx", and a Stump's lines
+# showed as a person's. It waits here, out of the rooms, lists and DMs, until
+# their introduction is in (asked for at once), WAIT_S at most: some apps
+# never send one, and then come in as before. Nothing is lost short of a
+# flood. Someone already known never waits, nor what this Stump only relays.
+WAIT_S = 30
+WAIT_PEOPLE = 16
+WAIT_LINES = 8
+_waiting = {}              # LXMF hex -> {"at", "msgs": [(router, message)], "in"}
+
+
+def _hold_newcomer(router, message, h):
+    """True if this message waits."""
+    if (getattr(message, "signature_validated", True) or h in _peers or h in _reach or h in _was
+            or rrc.is_stump(h)):
+        return False
+    w = _waiting.get(h)
+    if w is None:
+        if len(_waiting) >= WAIT_PEOPLE:
+            return False                 # a flood: as before, no one is kept out
+        w = _waiting[h] = {"at": steady.s(), "msgs": [], "in": False}
+        try:
+            from urns.transport import Transport
+            Transport.request_path(message.source_hash)
+        except Exception as e:
+            print("[rrc_mesh] introduction not asked:", e)
+    if w["in"]:
+        return False
+    if len(w["msgs"]) < WAIT_LINES:
+        w["msgs"].append((router, message))
+    return True
+
+
+def _let_in_soon(h):
+    """Introduced: what waited comes in at the next pass."""
+    w = _waiting.get(h)
+    if w is not None:
+        w["at"] = -WAIT_S                # (arrivals.loop, within a second or two)
+
+
+def _let_in(now):
+    for h in [h for h, w in _waiting.items() if now - w["at"] >= WAIT_S]:
+        w = _waiting[h]
+        w["in"] = True
+        try:
+            from urns.lxmf import LXMessage
+            for router, message in w["msgs"]:
+                # Its sender's key came with the introduction: checked now.
+                if LXMessage.check_message(message) is False:
+                    print("[rrc_mesh] a message that waited for %s isn't theirs: dropped" % h[:8])
+                    continue
+                on_message(router, message)
+        finally:
+            _waiting.pop(h, None)
+
+
+def _new_stump(h):
+    """A Stump said it's one: as with its beacon, minus what only that says."""
+    if rrc.is_stump(h):
+        return
+    rrc.mark_stump(h)
+    _lb_release(h)
+    if h in _reach:
+        _reach.pop(h)
+        rrc.drop_reachable(h)
+
+
+def _beacon_of(packet):
+    """The LXMF address a Stump's beacon speaks for (checked when it was noted)."""
+    try:
+        from urns import const
+        from urns.identity import Identity
+        from urns.destination import Destination
+        ident = Identity.truncated_hash(bytes(packet.data[:const.KEYSIZE // 8]))
+        return Destination.hash(ident, "lxmf", "delivery").hex()
+    except Exception:
+        return ""
+
+
 def on_message(router, message):
     """Call this from the LXMF delivery callback in example_node.py."""
     try:
@@ -1694,6 +1793,8 @@ def on_message(router, message):
         if not getattr(message, "signature_validated", True) and _strict():
             print("[rrc_mesh] ignored a message from %s: its sender can't be verified yet "
                   "(no announce heard), and this node isn't open" % dest_hash_hex[:8])
+            return
+        if _hold_newcomer(router, message, dest_hash_hex):
             return
         _note_proof(dest_hash_hex, message)
         # A /msg, /nick or voice note left at a propagation node can reach

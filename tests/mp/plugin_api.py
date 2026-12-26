@@ -98,7 +98,7 @@ barkeep.plugin_posts_reset()
 r_ = [api_.post('now %d' % i, room_, wait=False) for i in range(7)]
 check('wait=False: over the budget refused at once, nothing queued', r_ == [True] * 6 + [False]
       and 'crier' not in barkeep._plugin_queue, r_)
-check('plugin API 5 (the seams between Stumps, M1.6)', plugins.API_VERSION == 5)
+check('plugin API 6 (stump.ready, stump.stumps)', plugins.API_VERSION == 6)
 # A bot's name carries this Stump's tag (1.0.0-beta.62): two Stumps' bots tell apart.
 rrc.NODE['lxmf'] = 'ab' * 16
 t1 = rrc.bot_nick('Bavard'); rrc.NODE['lxmf'] = 'cd' * 16; t2 = rrc.bot_nick('Bavard')

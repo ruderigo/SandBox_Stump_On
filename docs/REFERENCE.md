@@ -673,6 +673,14 @@ Every command and reply is in
 - **What the page checks** (1.0.0-beta.147): a sealed DM signed by someone
   else than the name it came under isn't shown, and the same sealed DM
   received twice shows once.
+- **The loading screen** (1.0.0-beta.153, `arrivals.py`): after a start,
+  `/rrc` waits for the Stumps that answered `STUMP?` on its Wi-Fi: until each
+  is connected (its beacon heard, a Wi-Fi road to it), nobody is there after
+  two looks, or 30 s. `GET /rrc/sync.json`: `{"ready", "stumps": [[name,
+  connected]]}`. For browsers only, `/rrc/poll` adds `"sync"` (the same list)
+  while it waits, and `"arriving"`: Stumps seen, not connected yet. Apps and
+  LoRa never wait. Those answers aren't signed, so they give a name with an
+  hourglass and at most 30 s of wait, nothing else.
 - **The whole list between Stumps** (1.0.0-beta.152): to a Stump whose beacon
   has `"wl"` and that a Wi-Fi road reaches, everyone here with their room,
   `!` for away, instead of a `[NAMES]` list per room:

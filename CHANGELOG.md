@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.0.0-beta.153
+**A loading screen while a Stump meets the others** (`arrivals.py`; design approved by Rodrigo, 24 and 25 Dec). People could enter the chat before their Stump had found its neighbours, and run into errors. After a start, the welcome page and the chat now wait: "This Stump is synchronizing with its neighbours", with each Stump by name, ⏳ then 🪵. It opens by itself when every Stump that answered on its Wi-Fi is connected, when nobody is there (about 14 s), or after 30 seconds at most. A chat already open shows the same screen over it, then goes on, what was being typed included. In French, English and Spanish.
+
+**Only the browser's chat waits.** Apps, LoRa and everything a Stump relays go on: two FireFlies too far apart write to each other through a Stump while its screen is up (tested). Home, files, billboard, tools and `/admin` stay open.
+
+**Stumps find each other sooner** (`discovery.knock_loop`): the first look around is after 5 seconds instead of 15, then twice more in the next 20, and when someone new is at the door. Three computer Stumps started together were connected in 11 to 12 seconds. After a power cut, a board can still hold its introductions for about a minute: the chat opens at 30 seconds with that Stump ⏳.
+
+**A Stump that comes later** is in the list with ⏳, then 🪵, with a line in `#main` for each: "LaBuche is joining, synchronizing…", "LaBuche is connected." One that comes and goes is said once an hour.
+
+**A Stump says it's one along with its name** (`"s"` in its LXMF announce). It could be listed as a person until its beacon came.
+
+**The waiting area** (`rrc_mesh._hold_newcomer`): a message from someone who was never heard announcing waits, out of the rooms, lists and DMs, until their introduction is in. It's asked for at once; after 30 seconds they come in as `mesh-xxxx`, as before. Nothing is lost, and someone already known never waits.
+
+A signature that couldn't be checked when the message came is checked then: a forged one is dropped (it was taken, on an open Stump).
+
+**A profile no longer gets lost between two Stumps of a chain that just met**, now and then: a Stump's first message was refused as "not signed" when its beacon had come before the introduction of its message address. The beacon's key, already checked, is now kept for both.
+
+**`/nick` counts as a chat line** (Rodrigo, 25 Dec): 3 at once, then one every 2 seconds. Each change is said in the room and told to the Stumps where someone writes with that person, and nothing limited it.
+
+**Packs** (Plugin API 6): `stump.ready()` and `stump.stumps()`. Bavard 1.8 stays quiet until the Stump is ready, and doesn't start a play with a Bavard whose Stump is still arriving.
+
+**`/admin`, starts card:** how long each start took to synchronize, and which Stump was last.
+
+Tests: `tests/mp/arrivals.py`, `tests/pc/pc_arrivals_test.py`.
+
 ## 1.0.0-beta.152
 **Stumps that meet on a Wi-Fi introduce themselves at once** (`door._met`, `chain.road_event`; Rodrigo's bench, 25 Dec: qwerty and macOS each listed the other as a person, and macOS's lines were missing from qwerty's `#bavard`). A Stump says it's one 5 seconds after starting, but it knocks on the other Stumps' doors at 15: that first word left with nobody at the door, and the next came half an hour later. It's now said when a Stump answers the knock, one introduction for all who did, and again when one that left comes back. On that Wi-Fi only, nothing on the radio. The lines Stumps send each other (`[ROOM] ...`) no longer show as chat when the sender isn't known yet.
 

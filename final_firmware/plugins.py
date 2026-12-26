@@ -34,7 +34,7 @@ try:
 except ImportError:
     import json
 
-API_VERSION = 5
+API_VERSION = 6
 
 # In-house plugins: the only ones loaded in safe mode, and the only ones
 # allowed a gate priority below 20 (the access-control band).
@@ -331,6 +331,23 @@ class Api:
         its Wi-Fi) and #lora-mesh (a radio reachable) open by themselves."""
         import rrc
         self._seam(rrc.AUTO_OPEN, 0, fn, "the rooms that open by themselves")
+
+    def ready(self):
+        """Whether this Stump has found the other Stumps on its Wi-Fi and its
+        chat is open (arrivals.py, API 6). True at the latest 30 s after it
+        started."""
+        import arrivals
+        return arrivals.ready()
+
+    def stumps(self):
+        """The other Stumps known: [{"name", "lxmf", "tag", "arriving"}] (API 6).
+        "tag": what its bots' names end with ("Bavard-k7q2"). "arriving": seen
+        on this Wi-Fi, not connected yet."""
+        import arrivals, discovery, rrc
+        return [{"name": v["name"], "lxmf": h, "tag": rrc.nick_tag(h), "arriving": arrivals.is_arriving(h)}
+                for h, v in list(discovery._known.items())] + \
+               [{"name": e["name"], "lxmf": h, "tag": rrc.nick_tag(h), "arriving": True}
+                for h, e in list(arrivals._seen.items()) if e["up"] is None and h not in discovery._known]
 
     def provide(self, service, obj):
         _services[service] = (self.name, obj)
