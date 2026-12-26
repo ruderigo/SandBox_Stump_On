@@ -1143,6 +1143,25 @@ function renderDMSidebar(){
   });
 }
 
+// The Stump restarted under this page: its message ids start again from 1.
+// The page went on asking for what came after its last one, and new messages
+// stayed hidden until the ids had passed it (Rodrigo's bench, 26 Dec: three
+// DMs of five). It starts over, and what it already shows is known by no id:
+// a new message with the same one isn't it. True when that just happened
+// (1.0.0-beta.155).
+var bootId=null;
+function newBoot(b){
+  if(!b || b===bootId) return false;
+  var first=bootId===null;
+  bootId=b;
+  if(first) return false;
+  setHeld({});
+  Array.prototype.forEach.call(log.querySelectorAll('p[data-mid]'), function(p){ delete p.dataset.mid; });
+  Object.keys(dmThreads).forEach(function(t){ dmThreads[t].forEach(function(m){ m.id=0; }); });
+  lastId=0; lastIdBeforeDM=viewingDM ? 0 : null; dmSeen={}; seenAt={}; seenN=0;
+  return true;
+}
+
 function openDM(sender){
   // Only remember lastId the FIRST time DM view is entered (not on
   // every switch between two open threads) -- so #main round-trips
@@ -1170,9 +1189,12 @@ function poll(){
   // out the 2s interval.
   if(polling){ pollAgain=true; return; }
   polling=true;
+  var asked=bootId;
   fetch('/rrc/poll?room='+encodeURIComponent(room)+'&since='+lastId+(document.hidden?'&hid=1':''))
    .then(function(r){return r.json();})
    .then(function(d){
+     // The Stump restarted since: this answer was cut at the old id, asked again.
+     if(newBoot(d.boot) || (asked && asked!==bootId)){ pollAgain=true; return; }
      if(d.room && d.room!==room){
        room=d.room; lastId=0;
        if(!viewingDM){ log.innerHTML=''; }
@@ -1319,6 +1341,7 @@ function send(text){
   })
    .then(function(r){return r.json();})
    .then(function(d){
+     newBoot(d.boot);
      // A successful /msg is answered with your own DM line, "[DM] <you>:
      // text", the same in every language (rrc.dm_line); anything else is
      // a failure to show as is ("⊖ name", usage...). Before, the reply to a line typed in

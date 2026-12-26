@@ -859,6 +859,11 @@ is the highest message `id` you already have.
   relayed from another Stump of the chain. Ignore any other key you
   don't know.
 - `messages` and `dms` share one id sequence — one `since` covers both.
+- `boot` (since 1.0.0-beta.155; in the answer to `POST /rrc/send` too):
+  another value each time the Stump starts. Message ids start again from 1
+  then. When it changes: forget every id you kept, and poll again with
+  `since=0`; otherwise you miss what's written until the ids have passed
+  your old one, or take a new message for one you have.
 - `users` is the people in your room **plus** mesh peers reachable by
   DM only (see RRC over LXMF) and, on a chain, people on the other
   Stumps as `nick@thatstump` — i.e. everyone you can `/msg`.

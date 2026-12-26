@@ -88,12 +88,25 @@ const { chromium } = require("playwright");
   out.coming = await p.evaluate(() => Array.from(document.querySelectorAll("#stump-section .coming")).map((e) => e.textContent));
   out.over = await p.evaluate(() => !!document.getElementById("sync"));
   // The Stump restarts under an open chat: the same screen, over it, then the chat as it was
+  console.log("BEFORE " + await p.evaluate(() => window.nick));
+  await p.waitForFunction(() => document.getElementById("log").innerText.includes("ligne 14"), null, { timeout: 20000 }).catch(() => {});
+  await p.waitForFunction(() => Object.values(window.dmThreads).flat().length > 0, null, { timeout: 10000 }).catch(() => {});
+  out.old_id = await p.evaluate(() => window.lastId);
   await p.fill("#in", "half a sent");
   console.log("RESTART");
   await p.waitForSelector("#sync .who", { timeout: 40000 }).catch(() => {});
   out.again = await p.evaluate(() => (document.getElementById("sync") || {}).innerText || "");
   await p.waitForFunction(() => !document.getElementById("sync"), null, { timeout: 45000 }).catch(() => {});
   out.after = await p.evaluate(() => [!!document.getElementById("sync"), (document.getElementById("in") || {}).value]);
+  // What was written since the restart shows, once each, without a refresh (1.0.0-beta.155)
+  await p.waitForTimeout(4000);
+  const seen = () => p.evaluate(() => ({ dms: Object.values(window.dmThreads).flat().map((m) => m.body),
+    log: document.getElementById("log").innerText, id: window.lastId }));
+  out.since = await seen();
+  await p.fill("#in", "/msg " + await p.evaluate(() => Object.keys(window.dmThreads)[0]) + " ma reponse");
+  await p.press("#in", "Enter");
+  await p.waitForTimeout(5000);
+  out.mine = await seen();
   out.errors = errors;
   await b.close();
   console.log("OUT" + JSON.stringify(out));
@@ -135,6 +148,11 @@ def start():
 def get(path):
     with urllib.request.urlopen("http://%s:%d%s" % (IP, PORT, path), timeout=10) as r:
         return r.read().decode("utf-8", "replace")
+
+
+def say(text):
+    with urllib.request.urlopen("http://%s:%d/rrc/send" % (IP, PORT), data=text.encode(), timeout=10) as r:
+        return json.loads(r.read())
 
 
 def up(secs=60):
@@ -206,16 +224,27 @@ try:
         up()
         js = os.path.join(ROOT, "tests", "arborist", "_arrivals_tmp.js")
         open(js, "w").write(JS)
-        lines = []
+        lines, guest, wrote = [], "", []
         try:
             n = subprocess.Popen(["node", js, "http://%s:%d" % (IP, PORT)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                  cwd=os.path.dirname(js))
             for l in n.stdout:
                 lines.append(l)
+                if l.startswith("BEFORE "):
+                    guest = l.split()[1]
+                    say("/msg %s avant" % guest)
+                    for i in range(15):
+                        say("ligne %d" % i)
                 if l.strip() == "RESTART":
                     stump.kill()
                     stump.wait()
                     stump = start()
+                    up()
+                    for _ in range(40):              # (the page's guest is known again once it has asked)
+                        if guest in json.loads(get("/rrc/poll?room=main&since=0"))["users"]:
+                            break
+                        time.sleep(0.5)
+                    wrote = [say("/msg %s apres 1" % guest), say("dans la salle"), say("/msg %s apres 2" % guest)]
             n.wait(timeout=60)
         finally:
             os.remove(js)
@@ -228,6 +257,11 @@ try:
         check("... then the Stump that never came is in the list, with its hourglass", out.get("coming") == ["⏳ LaBuche"] and out.get("over") is False, out)
         check("a restart under an open chat: the same screen over it", "LaBuche" in out.get("again", ""), out.get("again"))
         check("... then the chat as it was, what was being typed too", out.get("after") == [False, "half a sent"], out.get("after"))
+        since, mine = out.get("since") or {}, out.get("mine") or {}
+        check("(the page had counted further than the Stump has since its restart)", out.get("old_id", 0) > 15, (out.get("old_id"), since))
+        check("written since the restart: the DMs show, once each, after the one from before", since.get("dms") == ["avant", "apres 1", "apres 2"], (since, wrote))
+        check("... the room's line too, once", since.get("log", "").count("dans la salle") == 1, since)
+        check("... then a DM sent from the page: once", mine.get("dms") == ["avant", "apres 1", "apres 2", "ma reponse"], mine)
 finally:
     for p in procs:
         try:
