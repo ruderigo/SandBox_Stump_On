@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.154
+**An app's key is kept when it leaves, like a browser's** (`rrc._past`; Rodrigo's bench, 26 Dec: the padlock went when the phone moved to another Stump). It was forgotten after 5 quiet minutes, and the other Stumps, asking again, were told there was none. It's now kept up to 72 hours: the thread keeps its 🔒, and a DM sent meanwhile waits, sealed, until the app is back with its key. Kept under the key's own address, not the app's place on the Wi-Fi, which someone else may have the next day.
+
+**LoRa preferred is LoRa** (said by Rodrigo, 26 Dec): someone whose app prefers LoRa isn't shown as sealed because of their Wi-Fi key, on Wi-Fi or not. As before; now tested. Sealed DMs to apps over LoRa are the next step.
+
 ## 1.0.0-beta.153
 **A loading screen while a Stump meets the others** (`arrivals.py`; design approved by Rodrigo, 24 and 25 Dec). People could enter the chat before their Stump had found its neighbours, and run into errors. After a start, the welcome page and the chat now wait: "This Stump is synchronizing with its neighbours", with each Stump by name, ⏳ then 🪵. It opens by itself when every Stump that answered on its Wi-Fi is connected, when nobody is there (about 14 s), or after 30 seconds at most. A chat already open shows the same screen over it, then goes on, what was being typed included. In French, English and Spanish.
 
