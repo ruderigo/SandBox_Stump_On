@@ -268,6 +268,7 @@ def nick(n):
 
 
 SKIP[0] += 60
+rrc.CHAT_EVERY, rrc.CHAT_BURST = 2, 3          # (the tests' config turns the limit off)
 r = [nick("essai%d" % i) for i in range(rrc.CHAT_BURST + 2)]
 check("a few /nick at once: fine; more: slower, please", not any(r[:rrc.CHAT_BURST]) and all(r[rrc.CHAT_BURST:])
       and rrc.get_user(W)["nick"] == "essai%d" % (rrc.CHAT_BURST - 1), (r, rrc.get_user(W)))
