@@ -505,6 +505,16 @@ def rooms_line(room, count, topic_text):
     return "#" + room + " ·" + str(count) + ("  " + topic_text if topic_text else "")
 _next_id = [1]
 
+
+def _new_boot():
+    import os
+    return "".join("%02x" % b for b in os.urandom(4))
+
+
+# Another one at each start, in every poll: the ids above start again from 1
+# then, and a page left open has to know (1.0.0-beta.155).
+BOOT = [_new_boot()]
+
 # client_id -> list of {"id","ts","nick","body","kind"} addressed to
 # that client only. Direct messages are kept per RECIPIENT rather than
 # in a room, because that is what makes them private: a room is a
@@ -1749,6 +1759,7 @@ def reset():
     _lora_invited.clear()
     LORA_LOCKED[0] = False
     _next_id[0] = 1
+    BOOT[0] = _new_boot()
 
 
 # ---------------------------------------------------------------------

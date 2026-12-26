@@ -2822,6 +2822,8 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
         "node": rrc.NODE,
         # Its release: a page opened before an update loads itself again.
         "rel": (rrc.NODE_INFO or {}).get("release"),
+        # Another one after each restart: message ids start again from 1.
+        "boot": rrc.BOOT[0],
         # Logged into a registered profile (profiles.py)?
         "registered": identifier.startswith("p:"),
         # Whether this Stump has this browser's public key (sealed DMs):
@@ -2982,7 +2984,7 @@ async def _r_post_rrc_send(reader, writer, method, path, headers, ip, identifier
     room = user["room"] if rrc.room_exists(user["room"]) else rrc.DEFAULT_ROOM
     text, copy = rrc.split_copy(text)     # (a DM's copy for its sender, sealed to them)
     replies, new_room = rrc.handle_input(identifier, room, text)
-    out = {"replies": replies, "room": new_room}
+    out = {"replies": replies, "room": new_room, "boot": rrc.BOOT[0]}
     if copy:
         sent_id = rrc.keep_sent(identifier, text, copy, replies)
         if sent_id is not None:

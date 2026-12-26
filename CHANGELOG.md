@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.155
+**An open chat page shows what's written after a Stump restarts** (Rodrigo's bench, 26 Dec, on qwerty: three DMs of five stayed hidden until a refresh; cause found by Team FireFly Android). A Stump numbers its messages from 1 again when it starts. A page left open kept its old count, asked only for what came after it, and hid the rest, in rooms too, without a word. `/rrc/poll` and `/rrc/send` now carry `"boot"`, another value at each start: when it changes, the page starts its count over. What it already shows stays, and is no longer mistaken for a new message with the same number (its ⏳, its time, its voice note).
+
+Apps can use `"boot"` the same way (`CLIENT_QUICKSTART.md`).
+
 ## 1.0.0-beta.154
 **An app's key is kept when it leaves, like a browser's** (`rrc._past`; Rodrigo's bench, 26 Dec: the padlock went when the phone moved to another Stump). It was forgotten after 5 quiet minutes, and the other Stumps, asking again, were told there was none. It's now kept up to 72 hours: the thread keeps its 🔒, and a DM sent meanwhile waits, sealed, until the app is back with its key. Kept under the key's own address, not the app's place on the Wi-Fi, which someone else may have the next day.
 
