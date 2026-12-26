@@ -974,7 +974,7 @@ def _heard_again(u):
         del u["bye"]
 
 
-# People in a browser who left: their public key, so that the sealed DMs
+# People who left (in a browser, or an app that gave its key): their public key, so that the sealed DMs
 # they sent can still be checked (on another device too), and that one can
 # be sealed for their return; and their nick and room, theirs again if they
 # come back and nobody took the name. cid -> {"nick", "room", "pub", "addr",
@@ -983,7 +983,15 @@ _past = {}
 
 
 def _remember(cid, u, back=True):
-    if not _is_browser(cid) or not (u.get("pub") or (back and u["nick"] != default_nick(cid))):
+    if not _is_browser(cid):
+        # An app: its key too (1.0.0-beta.154; it went after 5 quiet minutes,
+        # the padlock with it). Under the key's own address, never the
+        # app's: someone else may have that one tomorrow. Its nick and room
+        # aren't given back, as before: it says its name when it returns.
+        if _is_lxmf(cid) or not u.get("pub"):
+            return
+        cid, back = "a:" + u["addr"], False
+    elif not (u.get("pub") or (back and u["nick"] != default_nick(cid))):
         return
     now = steady.s()
     for k in [k for k, p in _past.items() if now - p["at"] > DM_TTL_SECONDS]:
@@ -1001,6 +1009,7 @@ def _past_key(nick=None, addr=None, cid=None):
     best = None
     for k, p in _past.items():
         if (p["pub"] and steady.s() - p["at"] <= DM_TTL_SECONDS
+                and (addr is not None or _prefer.get(p["addr"]) != "lora")   # (LoRa preferred: LoRa it is)
                 and (k == cid or (nick is not None and p["nick"].lower() == nick.lower())
                      or (addr is not None and p["addr"] == addr))
                 and (best is None or p["at"] >= best["at"])):
@@ -1570,6 +1579,7 @@ def set_key(client_id, pub_hex):
     u["pub"] = pub_hex.lower()
     u["addr"] = _lxmf_address(pub).hex()
     _past.pop(client_id, None)
+    _past.pop("a:" + u["addr"], None)
     _deliver_held(client_id, u["addr"])
     return True
 
@@ -1581,8 +1591,17 @@ def key_of(nick=None, addr=None):
     if nick is not None:
         cid = find_client_by_nick(nick)
         u = _users.get(cid) if cid is not None else None
-        if cid is None or (u is not None and not u.get("pub")):
-            return _past_key(nick=nick) if cid is None else _past_key(cid=cid)
+        if cid is None:
+            return _past_key(nick=nick)
+        if u is None or not u.get("pub"):
+            # An app that left the Wi-Fi, still heard over Reticulum: listed
+            # by its LXMF address, the one its key was kept under. Or back
+            # (/hello says who it is) and about to give its key again.
+            lx = cid if _is_lxmf(cid) else lxmf_of(cid)
+            p = _past.get("a:" + lx) if lx else None
+            if p is not None and (lx == cid or p["nick"] == u["nick"]):
+                return _past_key(cid="a:" + lx)
+            return _past_key(cid=cid)
     else:
         u = None
         for v in _users.values():

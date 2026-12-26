@@ -155,6 +155,56 @@ check("an app, someone on LoRa: never away", not rrc.is_away('10.0.0.7') and not
 SKIP[0] += rrc.USER_TIMEOUT
 poll(A)
 check("... gone after five quiet minutes, as before", '10.0.0.7' not in rrc._users and 'ab' * 16 not in rrc._users)
+
+# An app's key is kept when it leaves, like a browser's (1.0.0-beta.154,
+# Rodrigo's bench, 26 Dec: the padlock went when the phone changed Stump)
+IDP = Identity()
+PUB, LX = IDP.get_public_key().hex(), rrc._lxmf_address(IDP.get_public_key()).hex()
+APP = '10.0.0.8'
+
+
+def app_in(at):
+    rrc.link_same(at, LX)
+    rrc.touch_user(at, nick='phone')
+    return rrc.prove_key(at, PUB, IDP.sign(("stump-key:" + rrc.key_challenge(at)).encode()).hex())
+
+
+def phone_key():
+    return web('/rrc/key?nick=phone', who=A)
+
+
+check("an app gives its key", app_in(APP) and phone_key()[1].get("pub") == PUB)
+SKIP[0] += rrc.USER_TIMEOUT + 5
+poll(A)
+check("the app left: its key still known, said to be gone's", APP not in rrc._users
+      and phone_key()[1].get("pub") == PUB and phone_key()[1].get("gone") is True, phone_key())
+S = sealed(IDP)
+d = say(A, '/msg phone ' + S + '\n' + sealed(IDA))
+check("... a DM to it waits, sealed", d.get("held") == "ram", d)
+import rrc_mesh
+check("... another Stump asking is told the key, not that there's none", rrc_mesh._key_text('phone') == "[KEY] phone " + rrc._b64(data=IDP.get_public_key()),
+      rrc_mesh._key_text('phone'))
+rrc.set_reachable(LX, 'phone')
+check("... still heard over Reticulum: its key all the same", phone_key()[1].get("pub") == PUB, phone_key())
+rrc.touch_user(APP, nick='visitor')
+check("someone else at its address, under another name: not given its key", web('/rrc/key?nick=visitor', who=A)[0].startswith('404'))
+rrc.drop_user(APP)
+rrc.set_prefer(LX, "lora")
+check("LoRa preferred: LoRa it is, no padlock for a Wi-Fi key", phone_key()[0].startswith('404'), phone_key())
+rrc.drop_reachable(LX)
+check("... nor when it isn't heard", phone_key()[0].startswith('404'), phone_key())
+check("... what it signed can still be checked", web('/rrc/key?addr=' + LX, who=A)[0].startswith('200'))
+rrc.set_prefer(LX, "wifi")
+check("back, at another address: its key, its DM, not gone any more", app_in('10.0.0.9') and "gone" not in phone_key()[1]
+      and [m["body"] for m in rrc.dms_since('10.0.0.9', 0)].count(S) == 1, phone_key())
+rrc.set_reachable(LX, 'phone')
+rrc.set_prefer(LX, "lora")
+check("here on Wi-Fi, LoRa preferred: LoRa it is", rrc.find_client_by_nick('phone') == LX and phone_key()[0].startswith('404'), phone_key())
+rrc.set_prefer(LX, "wifi")
+rrc.drop_reachable(LX)
+rrc.drop_user('10.0.0.9')
+SKIP[0] += rrc.DM_TTL_SECONDS + 5
+check("72 hours later: forgotten", phone_key()[0].startswith('404'), phone_key())
 for i in range(80):
     v = 'v%020x' % i
     rrc.touch_user(v, nick='n%d' % i)

@@ -703,7 +703,8 @@ Every command and reply is in
   people): what they sent can still be checked, on any device, and the
   thread keeps its 🔒. `/rrc/key` says `"gone": true`. Someone who left
   another Stump and with whom someone here writes: the same, and a DM to
-  them waits there.
+  them waits there. An app that gave its key: the same since 1.0.0-beta.154,
+  unless it prefers LoRa (`/hello`): its DMs go over LoRa, on Wi-Fi or not.
 - **A new nick, across Stumps** (1.0.0-beta.150): the Stumps where someone
   writes with that person are told at once (`[NICK] rod rodrigo`, titled
   `#main`, which an older Stump drops). The contact, its key and the
