@@ -155,7 +155,9 @@ def scenario(url, where):
                           cwd=os.path.join(ROOT, "tests", "arborist"), text=True,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     out, alice, first = {}, "", []
-    threading.Timer(240, js.kill).start()
+    guard = threading.Timer(240, js.kill)
+    guard.daemon = True                  # (it must not keep the test running once it's over)
+    guard.start()
     for l in js.stdout:
         if l.startswith("ALICE "):
             alice = l.split()[1]
@@ -170,6 +172,7 @@ def scenario(url, where):
             js.stdin.write("go\n"), js.stdin.flush()
         elif l.startswith("RESULT "):
             out = json.loads(l[7:])
+            break                        # (node waits on its stdin: it never ends by itself)
         elif "rror" in l:
             print(l.rstrip()[:300])
     check("the pages ran, no error", out and not out.get("crash") and not out.get("errors"), out)
