@@ -211,4 +211,15 @@ for i in range(80):
     rrc._users[v]["pub"], rrc._users[v]["addr"] = 'ff' * 64, '%032x' % i
     rrc.drop_user(v)
 check("the ones who left: bounded", len(rrc._past) == rrc.MAX_PAST, len(rrc._past))
+
+# -- The other Stumps, listed whatever the room (1.0.0-beta.157) ---------
+rrc.create_room('wifi-mesh')
+say(A, 'still here')
+S1 = 'ab' * 16
+rrc.mark_stump(S1)
+rrc.touch_user(S1, nick='Voisine', room='wifi-mesh')
+d1, d2 = poll(A), poll(A, 'wifi-mesh')
+check("a Stump in #wifi-mesh: listed from #main too", 'Voisine' in d1["stumps"] and 'Voisine' in d1["users"], (d1["stumps"], d1["users"]))
+check("... and once in its own room", d2["users"].count('Voisine') == 1, d2["users"])
+check("... not in #main's own list (/names, its count)", 'Voisine' not in rrc.users_in_room('main') and 'Voisine' in rrc.users_in_room('wifi-mesh'))
 print('FAILURES:', FAIL)

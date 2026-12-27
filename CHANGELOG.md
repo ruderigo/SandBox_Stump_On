@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.0-beta.157
+**Every Stump is listed again, whatever the room** (Rodrigo's bench, 27 Dec). Since beta.153 a Stump that says it's one in its announce was listed only from the room it sits in (`#wifi-mesh`). It was connected all along, only not shown. The chat's list of users now has every known Stump, for the page and the apps. `/names` and the rooms' counts are as before.
+
 ## 1.0.0-beta.156
 **Sealed DMs between a browser and the apps on LoRa** (E5, `letters.py`; Rodrigo, 25 and 26 Dec). Until now a DM between a browser and an app on LoRa could be read by the Stump.
 - **To the app:** the page seals with the key in the app's own announce. The Stump passes it on as one Reticulum packet it can't open, and the app gets an ordinary LXMF message from the writer's own address, with a signature it checks itself. FireFly, Sideband or any LXMF app.
