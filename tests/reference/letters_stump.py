@@ -41,7 +41,7 @@ def seal(to, text):
 
 async def main():
     asyncio.create_task(rns.run())
-    said, seen = False, 0
+    said, proved, seen = False, False, 0
     while True:
         await asyncio.sleep(0.5)
         for h in list(rrc._reachable):
@@ -49,7 +49,6 @@ async def main():
                 said = True
                 for t in ("x" * letters.MAX_TEXT, "deux"):
                     letters.queue(h, {"nick": "alice", "body": seal(Identity.recall(bytes.fromhex(h)), t), "t0": rrc._steady_ms()})
-        had = len(letters._out)
         await letters.run()
         for m in rrc.dms_since(A, seen):
             seen = m["id"]
@@ -61,9 +60,9 @@ async def main():
             print("ALICE OPENED", v[2].decode(), ok, len(v), flush=True)
             ph = Identity.full_hash(b"\x00" + raw[:16] + b"\x00" + raw[16:])
             print("PROOF", letters.prove(A, ph.hex(), alice.sign(ph).hex()), flush=True)
-        if said and not letters._out:
+        if said and not proved and not letters._out:
             print("ALL PROVED", flush=True)
-            said = None
+            proved = True
 
 
 asyncio.run(main())
