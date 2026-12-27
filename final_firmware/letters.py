@@ -1,0 +1,270 @@
+"""Sealed DMs to and from the apps on LoRa (1.0.0-beta.156, E5).
+
+A sealed DM is an LXMF message in its propagated form: the reader's address,
+then the sealed source, signature and text. What follows the address is
+byte for byte what Reticulum carries in one packet to that address. So:
+
+- out: a DM a browser sealed for someone on LoRa leaves as that packet. The
+  app gets an ordinary LXMF message from the writer's own address; this
+  Stump never opens it. The app's proof says it arrived.
+- in: a person in a browser has an LXMF address too (their key's). Their
+  browser signs an announce for it; this Stump gives it to an app they write
+  with, takes the packets for that address, and hands them over sealed. The
+  browser signs the proof once it has opened one, so the app says
+  "delivered" when it was, and not before.
+
+Nothing here is announced to everyone: an address is told to the app that
+needs it, once (INTRO_S), or to whoever asks for a path to it.
+"""
+import rrc
+import steady
+import guard
+from urns import const
+from urns.packet import Packet
+from urns.transport import Transport
+
+ADDR = 16
+MAX_DATA = const.ENCRYPTED_MDU + 1 + 32 + 16 + 32   # sealed bytes one packet holds
+MIN_DATA = 32 + 16 + 16 + 32
+MAX_TEXT = const.ENCRYPTED_MDU - ADDR - 64 - 16     # UTF-8 bytes of text in it (the page cuts there)
+MAX_APP_DATA = 80
+MAX_ADDRS = 48                   # browser people whose address is held
+MAX_OUT = 64                     # DMs on their way to LoRa
+MAX_PROOFS = 64                  # packets whose proof a browser may still sign
+PROOF_S = 120                    # ... for this long
+INTRO_S = 6 * 3600               # an app is told an address again after this
+INTRO_GAP_S = 1.5                # the announce first, then the message
+FAR_GAP_S = 4                    # ... to an app on another Stump's radio
+FAR = [None]                     # rrc_mesh: asks that Stump to tell its app, at once
+ASK_S = 12                       # the writer's address asked of their Stump: waited for
+RETRY_S = (40, 80, 160)          # no proof: the same packet again
+MAX_TRIES = 10                   # ... in all, over 72 h (each time the app is heard again)
+
+_addrs = {}                      # address (bytes) -> Held
+_told = {}                       # (address, app) -> [when, the announce told]
+_proofs = {}                     # packet hash hex -> (interface, address, when)
+_out = []                        # {"to", "from", "body", "t0", "tries", "next", "asked"}
+
+
+class _Raw:
+    """A packet's destination, for bytes already sealed (or signed)."""
+    type = const.DEST_SINGLE
+
+    def __init__(self, h, identity=None):
+        self.hash = h
+        self.identity = identity
+
+    def encrypt(self, data):
+        return data
+
+
+class Held:
+    """The address of someone in a browser. The key is theirs: this Stump
+    passes on what comes for it, and can't open or answer it."""
+    type = const.DEST_SINGLE
+
+    def __init__(self, h):
+        self.hash = h
+        self.ann = b""
+        self.at = 0
+
+    def announce(self, on=None, path_response=False):
+        Packet(_Raw(self.hash), self.ann, const.PKT_ANNOUNCE,
+               context=const.CTX_PATH_RESPONSE if path_response else const.CTX_NONE,
+               context_flag=const.FLAG_UNSET, attached_interface=on, create_receipt=False).send()
+
+    def elsewhere(self, packet, emitted):
+        """This key announces itself from somewhere else, later: an app holds
+        the same identity, and its messages go there now."""
+        return bytes(packet.data) != self.ann and emitted > int.from_bytes(self.ann[79:84], "big")
+
+    def receive(self, packet):
+        if packet.packet_type != const.PKT_DATA or packet.context != const.CTX_NONE:
+            return                      # (a link can't be opened here: only the browser has the key)
+        if not MIN_DATA <= len(packet.data) <= MAX_DATA:
+            return
+        addr = self.hash.hex()
+        if not guard.allow("letter", addr, every=1, burst=20):
+            return
+        ph = packet.packet_hash.hex()
+        now = steady.s()
+        for k in [k for k, p in _proofs.items() if now - p[2] > PROOF_S]:
+            _proofs.pop(k)
+        while len(_proofs) >= MAX_PROOFS:
+            _proofs.pop(min(_proofs, key=lambda k: _proofs[k][2]))
+        _proofs[ph] = (packet.receiving_interface, addr, now)
+        body = rrc.SEALED_PREFIX + rrc._b64(data=self.hash + bytes(packet.data))
+        cid = rrc.holder_of(addr)
+        if cid is not None:
+            rrc.send_dm("", None, body, cid=cid)
+        else:
+            rrc.hold_sealed("", addr, body)
+
+
+def give(cid, ann_hex):
+    """The announce a browser signed for its own address, kept. Only for the
+    key it has proven here (rrc.prove_key). False if it isn't one."""
+    u = rrc._users.get(cid)
+    if not u or not u.get("pub") or not rrc._is_browser(cid):
+        return False
+    try:
+        ann = bytes.fromhex(ann_hex)
+    except (ValueError, TypeError):
+        return False
+    addr = bytes.fromhex(u["addr"])
+    if not 148 <= len(ann) <= 148 + MAX_APP_DATA or ann[:64].hex() != u["pub"] or ann[64:74] != rrc._LXMF_NAME:
+        return False
+    h = _addrs.get(addr)
+    if h is None:
+        while len(_addrs) >= MAX_ADDRS:
+            _addrs.pop(min(_addrs, key=lambda k: _addrs[k].at))
+        h = _addrs[addr] = Held(addr)
+    h.ann, h.at = ann, steady.s()
+    return True
+
+
+def prove(cid, ph, sig_hex):
+    """The proof of a message a browser opened, on its way to the app that
+    sent it. The browser signs the packet's hash, worked out by itself."""
+    p = _proofs.get(str(ph).lower())
+    u = rrc._users.get(cid)
+    if p is None or not u or u.get("addr") != p[1]:
+        return False
+    try:
+        sig = bytes.fromhex(sig_hex)
+    except (ValueError, TypeError):
+        return False
+    if len(sig) != 64:
+        return False
+    _proofs.pop(str(ph).lower())
+    Packet(_Raw(bytes.fromhex(ph)[:ADDR]), sig, const.PKT_PROOF, attached_interface=p[0],
+           create_receipt=False).send()
+    return True
+
+
+def _road(to):
+    """The interface the way to `to` goes by, or None: all of them."""
+    e = Transport.path_table.get(to)
+    return e[const.IDX_PT_RECV_IF] if e is not None else None
+
+
+def introduce(addr_hex, to_hex):
+    """Tells an app the address (and so the key) of someone here, if it
+    hasn't been told lately. True if it was just told."""
+    addr, to = bytes.fromhex(addr_hex), bytes.fromhex(to_hex)
+    now = steady.s()
+    h = _addrs.get(addr)
+    raw = h.ann if h is not None else None
+    e = None
+    if h is None:
+        # Someone on another Stump: their announce as it came from there.
+        e = Transport.path_table.get(addr)
+        raw = Transport.get_cached(e[const.IDX_PT_ANNOUNCE]) if e is not None else None
+    if raw is None:
+        return False
+    was = _told.get((addr, to))
+    if was is not None and was[1] == raw and now - was[0] < INTRO_S:
+        return False
+    while len(_told) >= 4 * MAX_ADDRS:
+        _told.pop(min(_told, key=lambda k: _told[k][0]))
+    _told[(addr, to)] = [now, raw]
+    if h is not None:
+        h.announce(on=_road(to))
+        w = Transport.path_table.get(to)
+        if w is not None and w[const.IDX_PT_HOPS] > 1 and FAR[0] is not None:
+            # On another Stump's radio. That one would pass the announce on
+            # after a pause, and within the 2 % cap: the message came first,
+            # from someone the app couldn't check.
+            FAR[0](w[const.IDX_PT_NEXT_HOP], addr_hex, to_hex)
+    else:
+        Transport._enqueue_path_response(addr, raw, e, _road(to))
+        Transport._service_announce_table()
+    return True
+
+
+def queue(to_hex, m):
+    """A sealed DM from someone's box (rrc._dms), for a person on LoRa."""
+    while len(_out) >= MAX_OUT:
+        _out.pop(0)
+    _out.append({"to": to_hex, "from": m["nick"], "body": m["body"], "t0": m["t0"], "tries": 0, "next": 0, "asked": 0})
+
+
+def heard(h):
+    """An app was heard again: what it never proved goes to it once more."""
+    now = steady.s()
+    for x in _out:
+        if x["to"] == h and x["tries"] > len(RETRY_S) and x["next"] is None:
+            x["next"] = now
+
+
+def _arrived(x):
+    if x in _out:
+        _out.remove(x)
+        rrc._was_delivered(x["body"])
+
+
+def _writer(x):
+    """The address of who wrote it, by the name here; None: not known (yet)."""
+    k = rrc.key_of(nick=x["from"]) if "@" not in x["from"] else rrc.remote_key(x["from"])[0]
+    return k["addr"] if k else None
+
+
+def _ready(x, now):
+    """Whether the app can check who wrote it: told their address, or never
+    going to be (it then shows the message as from someone it can't check)."""
+    a = _writer(x)
+    if a is not None:
+        ab = bytes.fromhex(a)
+        if ab in _addrs or Transport.path_table.get(ab) is not None:
+            return introduce(a, x["to"])
+    if "@" in x["from"] and (x["asked"] == 0 or now - x["asked"] < ASK_S):
+        if x["asked"] == 0:
+            x["asked"] = now or 1
+        if a is not None:
+            Transport.request_path(bytes.fromhex(a))
+        return None
+    return False
+
+
+async def run():
+    """Sends what's due (from rrc_mesh.poll_loop)."""
+    import uasyncio as asyncio
+    from urns.identity import Identity
+    now = steady.s()
+    for x in list(_out):
+        if x not in _out or x["next"] is None or x["next"] > now:
+            continue
+        if rrc._age_s(x["t0"]) > rrc.DM_TTL_SECONDS or x["tries"] >= MAX_TRIES:
+            _out.remove(x)
+            continue
+        to = bytes.fromhex(x["to"])
+        ident = Identity.recall(to)
+        n = x["tries"]
+        if ident is None or not Transport.has_path(to):
+            # Asked for a few times, then it waits for the app to be heard:
+            # each question is airtime.
+            Transport.request_path(to)
+            x["tries"], x["next"] = n + 1, now + RETRY_S[n] if n < len(RETRY_S) else None
+            continue
+        told = _ready(x, now)
+        if told is None:
+            continue                     # their Stump was asked for the writer's address: next pass
+        if told:
+            w = Transport.path_table.get(to)
+            await asyncio.sleep(FAR_GAP_S if w is not None and w[const.IDX_PT_HOPS] > 1 else INTRO_GAP_S)
+        data = rrc._b64(text=x["body"][len(rrc.SEALED_PREFIX):])[ADDR:]
+        if len(data) > MAX_DATA:
+            print("[letters] a sealed DM for %s doesn't fit one packet: dropped" % x["to"][:8])
+            _out.remove(x)
+            continue
+        p = Packet(_Raw(to, ident), data)
+        p.send()
+        if p.receipt is not None:
+            p.receipt.set_timeout(PROOF_S)
+            p.receipt.set_delivery_callback(lambda r, x=x: _arrived(x))
+        x["tries"] = n + 1
+        x["next"] = now + RETRY_S[n] if n < len(RETRY_S) else None      # (None: when it's heard again)
+        await asyncio.sleep(0.03)
+
+
+Transport.held_destinations = _addrs

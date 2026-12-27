@@ -17,6 +17,7 @@ import rrc
 import guard
 import i18n
 import plugins
+import letters
 
 MAX_MESH_PEERS = 20
 # How long a mesh peer counts as present -- in the room, reachable by
@@ -404,7 +405,15 @@ def _known_name(router, h):
             return e["name"]
     except Exception:
         pass
-    return None
+    # Else the name in the last announce this Stump checked, kept with its
+    # key across a restart (1.0.0-beta.156): a new one relayed by radio waits
+    # its turn, and a known Stump showed as "mesh-xxxx" for minutes.
+    try:
+        from urns.identity import Identity
+        data = Identity.recall_app_data(bytes.fromhex(h))
+        return (router._parse_display_name(data) or None) if data else None
+    except Exception:
+        return None
 
 
 def _fix_nick(router, h, p):
@@ -885,6 +894,7 @@ _was = {}                 # dest hash hex -> (the room it was in, when it went q
 
 
 def _still_here(h):
+    letters.heard(h)
     p = _peers.get(h)
     if p is not None and not p.get("stump"):
         p["last_seen"] = steady.s()
@@ -1413,6 +1423,8 @@ def on_announce(router, dest, app_data, packet):
                 rrc.note_rename(old, new)
     r["last_seen"] = now
     _still_here(h)                      # in a room: an announce of its own keeps it there (1.0.0-beta.79)
+    if rrc.holder_of(h) == h:
+        rrc._deliver_held(h, h)         # sealed DMs kept for them, sent by LoRa (1.0.0-beta.156)
     if len(_reach) > MAX_REACHABLE:
         idle = sorted((k for k in _reach if k not in _peers), key=lambda k: _reach[k]["last_seen"])
         for k in idle[:len(_reach) - MAX_REACHABLE]:
@@ -1537,16 +1549,18 @@ def _deliver_reach_dms(router, h, r):
     if not dms:
         return
     lines = []
-    if not r["hinted"]:
+    if not r["hinted"] and any(not rrc.is_sealed(m) for m in dms):
         # They've never talked to this node: say what this is and how
         # to answer, once.
         lines.append(i18n.t("dm_hint", i18n.get_lang(h)))
         r["hinted"] = True
     for m in dms:
-        if "audio" not in m:
-            lines.append(rrc.dm_line(m["nick"], m["body"]))
         if m["id"] > r["last_dm_id"]:
             r["last_dm_id"] = m["id"]
+        if rrc.is_sealed(m):
+            letters.queue(h, m)           # as it is, from its writer's own address (1.0.0-beta.156)
+        elif "audio" not in m:
+            lines.append(rrc.dm_line(m["nick"], m["body"]))
     if lines:
         _send_queue.append((router, bytes.fromhex(h), "\n".join(lines)))
     _send_queue.extend(_voice_items(router, bytes.fromhex(h), dms))
@@ -1797,6 +1811,7 @@ def on_message(router, message):
         if _hold_newcomer(router, message, dest_hash_hex):
             return
         _note_proof(dest_hash_hex, message)
+        letters.heard(dest_hash_hex)
         # A /msg, /nick or voice note left at a propagation node can reach
         # the chat hours after it was sent; acting on it then would surprise
         # everyone. Tell the sender instead.
@@ -1932,6 +1947,7 @@ def on_message(router, message):
             return
 
         replies, new_room = _handle(dest_hash_hex, peer, text)
+        _introduce(dest_hash_hex, text)
 
         if new_room:
             peer["room"] = new_room
@@ -1952,6 +1968,20 @@ def on_message(router, message):
 
     except Exception as e:
         print("[rrc_mesh] on_message error:", e)
+
+
+def _introduce(h, text):
+    """An app wrote "/msg bob ..." to this Stump: it's told bob's own
+    address, once, so what follows can go to him sealed (1.0.0-beta.156)."""
+    bits = text.split(None, 2)
+    if len(bits) < 3 or bits[0].lower() not in ("/msg", "/m", "/w"):
+        return
+    try:
+        k = rrc.key_of(nick=bits[1])
+        if k and not k.get("via"):
+            letters.introduce(k["addr"], h)
+    except Exception as e:
+        print("[rrc_mesh] introduce:", e)
 
 
 FIELD_AUDIO = 7           # LXMF.FIELD_AUDIO
@@ -2339,7 +2369,9 @@ def _flush_to_peer(router, dest_hash_hex, peer):
     # UI and vice versa, and nobody else on the mesh or in the room
     # sees it.
     for m in dms:
-        if "audio" not in m:
+        if not stump and rrc.is_sealed(m):
+            letters.queue(dest_hash_hex, m)
+        elif "audio" not in m:
             lines.append(rrc.dm_line(m["nick"], m["body"]))
         if m["id"] > peer.get("last_dm_id", 0):
             peer["last_dm_id"] = m["id"]
@@ -2701,7 +2733,41 @@ def _nick_line(h, who, line):
 
 def _key_text(nick):
     k = rrc.key_of(nick=nick)
-    return "[KEY] %s %s" % (nick, rrc._b64(data=bytes.fromhex(k["pub"])) if k else "-")
+    # On LoRa: said first, so their page cuts a long text (1.0.0-beta.156;
+    # a Stump before it skips the line).
+    return ("[KEYVIA] %s lora\n" % nick if k and k.get("via") else "") + "[KEY] %s %s" % (
+        nick, rrc._b64(data=bytes.fromhex(k["pub"])) if k else "-")
+
+
+def _intro_far(next_hop, addr_hex, to_hex):
+    """The Stump an app is reached through (its transport identity) is asked
+    to tell that app the address of someone here: "[KEYTO] <address> <app>"
+    (letters.introduce; a Stump before 1.0.0-beta.156 skips the line)."""
+    from urns.identity import Identity
+    if _the_router[0] is None:
+        return
+    for h in list(rrc._stumps):
+        i = Identity.recall(bytes.fromhex(h))
+        if i is not None and i.hash == next_hop:
+            _send_item((_the_router[0], bytes.fromhex(h), "[KEYTO] %s %s" % (addr_hex, to_hex), KEY_TITLE))
+            return
+
+
+letters.FAR[0] = _intro_far
+
+
+def _far_by_addr(addr):
+    """Someone on another Stump, by their address: of those whose key was asked for."""
+    for cid, e in _rkeys.items():
+        if e["pub"] and cid in _remote and rrc._lxmf_address(bytes.fromhex(e["pub"])).hex() == addr:
+            r = rrc._reachable.get(cid)
+            if r is not None:
+                return {"nick": r["nick"], "pub": e["pub"], "addr": addr}
+    return None
+
+
+rrc.REMOTE_BY_ADDR[0] = _far_by_addr
+rrc.REMOTE_VIA[0] = lambda cid: (_rkeys.get(cid) or {}).get("via")
 
 
 def _key_line(router, h, line):
@@ -2715,6 +2781,14 @@ def _key_line(router, h, line):
             _wrote(h, nick)
             _send_queue.append((router, bytes.fromhex(h), _key_text(nick)))
             _answer_now()
+    elif bits[0] == "[KEYTO]" and len(bits) == 3:
+        if (rrc._is_lxmf(bits[1]) and rrc._is_lxmf(bits[2]) and guard.allow("keyto", h, every=2, burst=20)
+                and rrc.lora_key(bits[2]) is not None):
+            letters.introduce(bits[1], bits[2])
+    elif bits[0] == "[KEYVIA]" and len(bits) == 3:
+        e = _rkeys.get("@" + h + ":" + bits[1].lower())
+        if e is not None:
+            e["said"] = bits[2] == "lora"
     elif bits[0] == "[KEY]" and len(bits) == 3:
         e = _rkeys.get("@" + h + ":" + bits[1].lower())
         if e is None:
@@ -2732,6 +2806,7 @@ def _key_line(router, h, line):
             e["open"] = False                  # (they left: their key still is theirs)
             return
         e["pub"], e["at"], e["open"] = pub, steady.s(), False
+        e["via"] = e.pop("said", False)
 
 
 def _sealed_in(router, h, frm, to, body):
@@ -2744,7 +2819,7 @@ def _sealed_in(router, h, frm, to, body):
     _speaks_keys(h)
     cid = rrc.holder_of(addr)
     if cid is not None:
-        rrc.send_dm(frm, rrc._users[cid]["nick"], body)
+        rrc.send_dm(frm, rrc.nick_of(cid), body, cid=cid)
         return
     rrc.hold_sealed(frm, addr, body)
     if router is not None and rrc.key_of(nick=to) is not None:
@@ -3662,6 +3737,9 @@ async def poll_loop(router):
                 _doing("the chat bridge: lines for " + (peer.get("nick") or dest_hash_hex[:8]))
                 _flush_to_peer(router, dest_hash_hex, peer)
                 await _drain("the chat bridge: a message out to " + (peer.get("nick") or dest_hash_hex[:8]))
+            if not _lora_waits():
+                _doing("the chat bridge: sealed messages out")
+                await letters.run()
 
             _doing("the chat bridge: a memory clean-up")
             t0 = time.ticks_ms()

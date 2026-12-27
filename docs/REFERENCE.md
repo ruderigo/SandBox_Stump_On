@@ -670,6 +670,20 @@ Every command and reply is in
   while the answer is on its way.
 - **A key comes with its proof** (1.0.0-beta.147): the browser signs the
   Stump's challenge (`GET /rrc/key?me=1`) and posts `<key> <signature>`.
+- **Sealed DMs with apps on LoRa** (1.0.0-beta.156, `letters.py`). The key of
+  someone on LoRa is the one in their app's announce; `/rrc/key` then says
+  `"via": "lora", "max": 287`, and the page cuts a longer text in pieces. A
+  sealed DM leaves as one Reticulum packet: the app gets an ordinary LXMF
+  message from the writer's own address, and its proof ends the ⏳. No proof:
+  sent again after 40, 80 and 160 s, then each time the app is heard, for 72
+  hours. The browser signs an announce for its own address (the third word it
+  posts to `/rrc/key`); an app is told it only when it needs it. What an app
+  sends to that address is handed to the browser sealed, which posts
+  `<packet hash> <signature>` to `/rrc/proof` once it opened it: the app's
+  proof. Between Stumps: `[KEYVIA] nick lora` before a `[KEY]` answer, and
+  `[KEYTO] <address> <app>`: tell your app this address, at once.
+- `GET /rrc/key?nick=...&n=<32 random hex>` adds `"sig"`: this Stump's
+  signature over `stump-key-of:<n>:<nick>:<pub>`, by the key in `/hello`.
 - **What the page checks** (1.0.0-beta.147): a sealed DM signed by someone
   else than the name it came under isn't shown, and the same sealed DM
   received twice shows once.

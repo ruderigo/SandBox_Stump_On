@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0-beta.156
+**Sealed DMs between a browser and the apps on LoRa** (E5, `letters.py`; Rodrigo, 25 and 26 Dec). Until now a DM between a browser and an app on LoRa could be read by the Stump.
+- **To the app:** the page seals with the key in the app's own announce. The Stump passes it on as one Reticulum packet it can't open, and the app gets an ordinary LXMF message from the writer's own address, with a signature it checks itself. FireFly, Sideband or any LXMF app.
+- **From the app:** it answers to that address. The Stump hands the packet to the browser as it came; the browser opens it, checks who signed it, files it in their conversation, and signs the receipt: the app says "delivered" when it was opened.
+- ⏳ on a message sent by radio until the app's receipt comes. Without one it's sent again three times, then when the app is heard again, for 72 hours.
+- **Long messages** (over 287 bytes) go in pieces, one after the other (Rodrigo, 26 Dec).
+- **LoRa preferred is LoRa, on Wi-Fi or not, and now with its 🔒.**
+- **Across Stumps** too, when the app is on another Stump's radio.
+- **Light on the radio:** a person's address is told only to the app that needs it, once in 6 hours. An app that writes `/msg nick ...` to the Stump is told nick's address, so what follows can be sealed.
+- Not yet: voice notes, and a browser on plain HTTP (not secure, as before).
+
+**The 2 % cap on relayed announces applies on the Heltec** (from PR #171). It's worked out from the radio's bitrate, which its interfaces never gave: the cap was off. It now comes from the radio's settings (SF, bandwidth, coding rate). Its wait was also wrong on a board, whose numbers are too coarse for today's date in fractions of a second. An announce over the cap now waits its turn for the radio, as in Reticulum, instead of being lost there when the Wi-Fi had already taken it. After a restart a Stump now knows the others by the names it had kept, instead of `mesh-xxxx` until their next announce. The flood protection of PR #171 isn't in this release.
+
+**Key answers signed by the Stump**, when asked with a random number: `GET /rrc/key?nick=...&n=...` adds `"sig"` (`docs/REFERENCE.md`). For the apps, on plain HTTP.
+
 ## 1.0.0-beta.155
 **An open chat page shows what's written after a Stump restarts** (Rodrigo's bench, 26 Dec, on qwerty: three DMs of five stayed hidden until a refresh; cause found by Team FireFly Android). A Stump numbers its messages from 1 again when it starts. A page left open kept its old count, asked only for what came after it, and hid the rest, in rooms too, without a word. `/rrc/poll` and `/rrc/send` now carry `"boot"`, another value at each start: when it changes, the page starts its count over. What it already shows stays, and is no longer mistaken for a new message with the same number (its ⏳, its time, its voice note).
 

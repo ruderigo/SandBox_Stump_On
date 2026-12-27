@@ -858,6 +858,9 @@ is the highest message `id` you already have.
   like; don't offer it as a DM contact. `"via"` (hex) marks a line
   relayed from another Stump of the chain. Ignore any other key you
   don't know.
+- A browser's sealed DM to someone on LoRa doesn't come from the Stump
+  (1.0.0-beta.156): it's an ordinary LXMF message from the writer's own
+  address, whose announce comes just before. Answer to that address.
 - `messages` and `dms` share one id sequence — one `since` covers both.
 - `boot` (since 1.0.0-beta.155; in the answer to `POST /rrc/send` too):
   another value each time the Stump starts. Message ids start again from 1

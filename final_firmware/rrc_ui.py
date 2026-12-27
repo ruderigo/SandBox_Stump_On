@@ -315,7 +315,11 @@ function e2eGive(){
   giving=true;
   fetchRetry('/rrc/key?me=1').then(function(r){ return r.json(); })
    .then(function(d){ return E2E.prove(ME, d.challenge); })
-   .then(function(s){ return fetchRetry('/rrc/key',{method:'POST',body:E2E.hex(ME.pub)+' '+s}); })
+   .then(function(s){
+     // With it, the announce of this person's own address, for the apps on
+     // LoRa they write with (1.0.0-beta.156, letters.py).
+     return E2E.announce(ME, nick).then(function(a){
+       return fetchRetry('/rrc/key',{method:'POST',body:E2E.hex(ME.pub)+' '+s+' '+a}); }); })
    .catch(function(){}).then(function(){ giving=false; });
 }
 // A profile's identity was unlocked at the portal and kept in this
@@ -395,8 +399,12 @@ function e2eSigner(who, h){
 // is a repeat. (A refresh reads the same ids.) Known by its last 32 bytes,
 // the seal's own check, decoded: base64 can be written in two ways.
 function e2eTwice(raw, m){
-  var seen={}, tail, was;
+  var tail;
   try{ tail=btoa(atob(raw.slice(raw.indexOf(':')+1)).slice(-32)); }catch(e){ return false; }
+  return e2eSeen(tail, m);
+}
+function e2eSeen(tail, m){
+  var seen={}, was;
   try{ seen=JSON.parse(localStorage.getItem('e2e-seen')||'{}'); }catch(e){}
   was=seen[tail];
   if(was!==undefined && was!==m.id){
@@ -413,6 +421,52 @@ function e2eTwice(raw, m){
     try{ localStorage.setItem('e2e-seen', JSON.stringify(seen)); }catch(e){}
   }
   return false;
+}
+// A sealed DM an app sent by radio to this person's own address
+// (1.0.0-beta.156): the Stump can't say who wrote it. Opened, it says; the
+// signature is checked, it goes in their thread, and the app is told it was
+// opened. Their key not known yet: tried again, and said meanwhile.
+var strangers=[];
+function e2eStranger(m, raw, held){
+  if(!ME){ strangers.push([m, raw, 0]); return; }
+  var who=null, from='';
+  E2E.open(ME, raw, function(h){
+    from=h;
+    return e2eKeyBy('addr='+h).then(function(k){
+      if(k){ who=k.nick; return E2E.unhex(k.pub); }
+      return e2eByAddr(h).then(function(p){ if(!p) return null; who=p.who; return p.pub; });
+    });
+  }).then(function(r){
+    if(!r) return;
+    if(Date.now()-(m.at||0)<120000){
+      E2E.receipt(ME, raw).then(function(p){ return fetchRetry('/rrc/proof',{method:'POST',body:p}); }).catch(function(){});
+    }
+    if(held){
+      dmThreads[held]=(dmThreads[held]||[]).filter(function(x){ return x!==m; });
+      if(!dmThreads[held].length && viewingDM!==held){ delete dmThreads[held]; delete dmUnread[held]; }
+    }
+    if(e2eSeen(r.id, m)) return;
+    Object.keys(dmThreads).concat(lastUsers).forEach(function(n){ if(n.toLowerCase()===who.toLowerCase()) who=n; });
+    m.nick=who; m.body=r.text; m.sealed=m.secure=true;
+    e2eFile(m, who);
+    if(e2eChanged(who, E2E.hex(r.pub))) e2eNote(who, I18N_E2E.changed.replace('{nick}', who));
+  }).catch(function(e){
+    if(!/key unknown/.test(String(e && e.message))) return;
+    strangers.push([m, raw, Date.now(), held||'mesh-'+from.slice(0,4)]);
+    if(!held){ m.nick='mesh-'+from.slice(0,4); m.body=I18N_E2E.stranger; e2eFile(m, m.nick); }
+  });
+}
+function e2eFile(m, who){
+  adoptThread(who);
+  (dmThreads[who]=dmThreads[who]||[]).push(m);
+  if(viewingDM===who) render(m); else dmUnread[who]=(dmUnread[who]||0)+1;
+  renderDMSidebar();
+}
+function e2eStrangers(){
+  var now=Date.now();
+  strangers.splice(0).forEach(function(s){
+    if(ME && now-s[2]>10000) e2eStranger(s[0], s[1], s[3]); else strangers.push(s);
+  });
 }
 var unopened=[];
 // Sealed DMs whose signer's key wasn't known yet: opened once it is
@@ -1224,6 +1278,7 @@ function poll(){
        if(m.id<=lastId || dmSeen[m.id]) return;
        dmSeen[m.id]=1;
        stamp(m);
+       if(!m.nick && String(m.body).indexOf('e2e1:')===0){ e2eStranger(m, m.body); return; }
        var th=m.to||m.nick;        // (m.to: a DM you sent, kept for you: rrc.keep_sent)
        adoptThread(th);
        var box=dmThreads[th]=dmThreads[th]||[];
@@ -1233,6 +1288,7 @@ function poll(){
        else if(!m.to){ dmUnread[th]=(dmUnread[th]||0)+1; }
      });
      lastId=maxId;
+     if(strangers.length) e2eStrangers();
      setHeld(d.held);
      syncScreen(d.sync);
      arriving=d.arriving||[];
@@ -1256,7 +1312,7 @@ function poll(){
      e2eDraw();
      if(d.rooms) setRooms(d.rooms, room, d.users); else renderDMSidebar();
      if(d.topic!==undefined) document.getElementById('topic').textContent=d.topic?('— '+d.topic):'';
-     if(d.nick && d.nick!==nick){ nick=d.nick; }
+     if(d.nick && d.nick!==nick){ nick=d.nick; e2eGive(); }     // (its announce says the name)
      renderProfile();
      onPollOk();
    })
@@ -1316,7 +1372,7 @@ function send(text){
   var directMsgMatch=(!isDMReply) && text.match(/^\\/(?:msg|m|w)\\s+(\\S+)\\s+([\\s\\S]+)/i);
   var outgoing=isDMReply ? ('/msg '+viewingDM+' '+text) : text;
   // Sealed when this browser can and the Stump knows the recipient's key.
-  var prep=Promise.resolve({out:outgoing, secure:false});
+  var prep=Promise.resolve({out:outgoing, secure:false}), rest='', gone=false;
   if(ME && (isDMReply || directMsgMatch)){
     var to0=isDMReply ? viewingDM : directMsgMatch[1], txt0=isDMReply ? text : directMsgMatch[2].trim();
     outgoing='/msg '+to0+' '+txt0;                 // (/m and /w too: one form to add the copy to)
@@ -1326,6 +1382,12 @@ function send(text){
       var pub=k ? k.pub : e2eRemembered(to0);
       if(!pub) return {out:outgoing, secure:false};
       var changed=k ? e2eChanged(k.nick, k.pub) : false;
+      // On LoRa: one packet each. A longer text goes in pieces, one after
+      // the other (Rodrigo, 26 Dec).
+      if(k && k.via==='lora' && k.max){
+        var first=E2E.pieces(txt0, k.max)[0];
+        if(first && first!==txt0){ rest=txt0.slice(txt0.indexOf(first)+first.length).trim(); txt0=first; }
+      }
       return E2E.seal(ME, E2E.unhex(pub), txt0).then(function(s){
         return {out:'/msg '+to0+' '+s, secure:true, changed:changed ? k.nick : null};
       });
@@ -1353,7 +1415,8 @@ function send(text){
      var sent=(d.replies||[]).some(function(t){ return t.indexOf(mineTag)===0; });
      if(isDMReply || directMsgMatch){
        var target=isDMReply ? viewingDM : directMsgMatch[1];
-       var msgBody=isDMReply ? text : directMsgMatch[2].trim();
+       var msgBody=rest ? txt0 : (isDMReply ? text : directMsgMatch[2].trim());
+       gone=sent;
        // The server matches the name case-insensitively; resolving it
        // against the names this page knows keeps "/msg BOB" and Bob's
        // replies in one thread.
@@ -1395,7 +1458,11 @@ function send(text){
      poll();
    })
    .catch(function(){ line(esc(I18N_NOT_SENT),'err'); })
-   .then(function(){ setBusy(false); });
+   .then(function(){
+     setBusy(false);
+     if(rest && gone) send('/msg '+to0+' '+rest);
+     else if(rest && !inp.value) inp.value=rest;        // (the first piece didn't leave: nor this one)
+   });
 }
 
 inp.addEventListener('keydown',function(e){
@@ -1566,7 +1633,7 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False, profile="")
               .replace("I18N_E2E_INIT", _js({k: i18n.t("e2e_" + k, lang)
                                              for k in ("opening", "here", "notmine", "bad", "changed", "code",
                                                        "secure", "insecure", "waiting", "asking", "gone", "other",
-                                                       "held_ram", "held_sd", "held_away", "away", "left")}))
+                                                       "held_ram", "held_sd", "held_away", "held_lora", "stranger", "away", "left")}))
               .replace("PROFILE_INIT", _js(profile or ""))
               .replace("REL_INIT", _js((rrc.NODE_INFO or {}).get("release") or ""))
               .replace("ROOM_INIT", _js(room))

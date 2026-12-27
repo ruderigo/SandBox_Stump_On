@@ -69,6 +69,7 @@ MAX_MESSAGE_LEN = 400
 # which cut the last). The Stumps carry it without being able to open it.
 SEALED_PREFIX = "e2e1:"
 SEALED_MAX_LEN = 1900
+LORA_SEALED = 5 + (16 + 464 + 2) // 3 * 4      # a sealed text that fits one LoRa packet (letters.MAX_DATA)
 MAX_NICK_LEN = 16
 MSG_HEAD_MAX = 5 + MAX_NICK_LEN * 2 + 2   # "/msg <nick>@<stump> " (1.0.0-beta.147: only "/msg <nick> " was foreseen)
 MAX_ROOM_NAME_LEN = 20
@@ -236,6 +237,10 @@ def ev_rename(old, new):
 
 def ev_topic(room, text):
     return "✎ #" + room + " " + text
+
+
+def is_sealed(m):
+    return "audio" not in m and str(m["body"]).startswith(SEALED_PREFIX)
 
 
 def dm_line(author, body):
@@ -1432,12 +1437,35 @@ def sealed_to(body):
     return raw[:16].hex() if len(raw) >= 16 else None
 
 
+def lora_key(cid):
+    """The public key (hex) of someone on LoRa, from their app's announce;
+    None: not heard yet, or a Stump (it answers by itself, unsealed)."""
+    if not _is_lxmf(cid) or is_stump(cid) or (cid not in _users and cid not in _reachable):
+        return None
+    try:
+        from urns.identity import Identity
+        i = Identity.recall(bytes.fromhex(cid))
+        return i.get_public_key().hex() if i is not None else None
+    except Exception:
+        return None
+
+
 def holder_of(addr):
-    """The visitor here whose browser holds the key for addr, or None."""
+    """The visitor here who holds the key for addr, or None: a browser, an
+    app on Wi-Fi, or (1.0.0-beta.156) someone on LoRa -- LoRa first for
+    someone who prefers it."""
+    lora = lora_key(addr) is not None
+    if lora and _prefer.get(addr) == "lora":
+        return addr
     for cid, u in _users.items():
         if u.get("addr") == addr:
             return cid
-    return None
+    return addr if lora else None
+
+
+def nick_of(cid):
+    u = _users.get(cid) or _reachable.get(cid)
+    return u["nick"] if u else None
 
 
 # A kept DM is as old as when it was written, not as when it's delivered
@@ -1478,19 +1506,20 @@ def _hold_sealed(from_nick, addr, body):
 
 
 def _deliver_held(client_id, addr):
-    """What waited for this browser's key goes to its inbox."""
-    u = _users.get(client_id)
-    if not u:
+    """What waited for this browser's key goes to its inbox (or, for someone
+    on LoRa heard again, on its way to them)."""
+    nick = nick_of(client_id)
+    if not nick:
         return
     for h in _held.pop(addr, []):
         if _age_s(h["t0"]) <= DM_TTL_SECONDS:
-            send_dm(h["from"], u["nick"], h["body"], t0=h["t0"])
+            send_dm(h["from"], nick, h["body"], t0=h["t0"], cid=client_id)
             _was_delivered(h["body"])
     try:
         import propagation
         for who, lxm in propagation.take_sealed(bytes.fromhex(addr)):
             body = SEALED_PREFIX + _b64(data=lxm)
-            send_dm(who, u["nick"], body, t0=_sd_since.pop(body[-SEAL_TAIL:], None))
+            send_dm(who, nick, body, t0=_sd_since.pop(body[-SEAL_TAIL:], None), cid=client_id)
             _was_delivered(body)
     except Exception as e:
         print("[rrc] sealed DMs on the SD card not delivered:", e)
@@ -1555,6 +1584,9 @@ def prove_key(client_id, pub_hex, sig_hex):
 # Someone on another Stump ("rod@LaBuche"): their key is asked of that Stump
 # when it's needed (rrc_mesh.remote_key), set by it.
 REMOTE_KEY = [None]
+REMOTE_VIA = [None]              # is that contact on LoRa, as their Stump said?
+REMOTE_BY_ADDR = [None]          # an address (hex) -> {"nick", "pub", "addr"}, of those it has asked for
+LORA_TEXT = 287                  # letters.MAX_TEXT
 
 
 def remote_key(nick):
@@ -1571,6 +1603,8 @@ def remote_key(nick):
     if pub is None:
         return None, state
     out = {"nick": _reachable[cid]["nick"], "pub": pub, "addr": _lxmf_address(bytes.fromhex(pub)).hex()}
+    if REMOTE_VIA[0] is not None and REMOTE_VIA[0](cid):
+        out["via"], out["max"] = "lora", LORA_TEXT      # (their Stump said they're on LoRa)
     if _reachable[cid].get("gone"):
         out["gone"] = True
     return out, "ok"
@@ -1603,6 +1637,11 @@ def key_of(nick=None, addr=None):
         u = _users.get(cid) if cid is not None else None
         if cid is None:
             return _past_key(nick=nick)
+        pub = lora_key(cid)
+        if pub is not None:
+            # On LoRa: the key in their app's announce. "via" and "max": one
+            # packet holds that much text (UTF-8 bytes); the page cuts there.
+            return {"nick": nick_of(cid), "pub": pub, "addr": cid, "via": "lora", "max": LORA_TEXT}
         if u is None or not u.get("pub"):
             # An app that left the Wi-Fi, still heard over Reticulum: listed
             # by its LXMF address, the one its key was kept under. Or back
@@ -1619,7 +1658,14 @@ def key_of(nick=None, addr=None):
                 u = v
                 break
     if not u or not u.get("pub"):
-        return _past_key(addr=str(addr).lower()) if nick is None else None
+        if nick is not None:
+            return None
+        addr = str(addr).lower()
+        pub = lora_key(addr)
+        if pub is not None:
+            return {"nick": nick_of(same_web(addr) or addr), "pub": pub, "addr": addr, "via": "lora", "max": LORA_TEXT}
+        far = REMOTE_BY_ADDR[0](addr) if REMOTE_BY_ADDR[0] is not None else None
+        return far or _past_key(addr=addr)
     return {"nick": u["nick"], "pub": u["pub"], "addr": u["addr"]}
 
 
@@ -1628,9 +1674,10 @@ def has_key(client_id):
     return bool(u and u.get("pub"))
 
 
-def send_dm(from_nick, to_nick, body, audio=None, t0=None):
+def send_dm(from_nick, to_nick, body, audio=None, t0=None, cid=None):
     """Queues a private message. Returns (ok, error_or_recipient_nick).
     t0: when it was written (steady ms), for one that was kept.
+    cid: whose box, when it's known better than by a nick (a sealed DM).
 
     Delivered by polling, same as room messages -- the recipient picks
     it up on their next cycle. Bounded per recipient as a safety valve
@@ -1643,7 +1690,8 @@ def send_dm(from_nick, to_nick, body, audio=None, t0=None):
     body = _clean(body, SEALED_MAX_LEN if str(body).startswith(SEALED_PREFIX) else MAX_MESSAGE_LEN)
     if not body:
         return False, "nothing to send"
-    cid = find_client_by_nick(to_nick)
+    if cid is None:
+        cid = find_client_by_nick(to_nick)
     if cid is None:
         return False, "no one here called '%s' -- /names shows who is" % to_nick
     user = _users.get(cid) or _reachable.get(cid)
@@ -1712,6 +1760,8 @@ def keep_sent(client_id, line, copy, replies):
            "t0": _steady_ms(), "to": to, "s": body.lstrip().startswith(SEALED_PREFIX)}
     if _last_held[0] is not None and _last_held[0] == body.strip():
         msg["w"], msg["wk"] = _last_held[1], _last_held[0][-SEAL_TAIL:]     # (its reader isn't here: waiting)
+    elif msg["s"] and _is_lxmf(cid):
+        msg["w"], msg["wk"] = "lora", body.strip()[-SEAL_TAIL:]             # (on its way by radio: their app's proof ends it)
     elif cid is not None and is_away(cid):
         msg["w"], msg["wc"] = "away", cid
     _last_held[:] = [None, None]
@@ -2128,7 +2178,10 @@ def _handle_core(client_id, room, text, user, lang):
                 return [i18n.t("e2e_bad_seal", lang)], None
             cid = holder_of(addr)
             if cid is not None:
-                target = _users[cid]["nick"]
+                if _is_lxmf(cid) and len(body) > LORA_SEALED:
+                    return [i18n.t("e2e_too_long_lora", lang, n=LORA_TEXT)], None
+                ok, info = send_dm(user["nick"], nick_of(cid), body, cid=cid)
+                return [dm_line(user["nick"], body)] + (_lora_notice(client_id, "dm", info) if _is_lxmf(cid) else []), None
             elif "@" in target:
                 # Someone on another Stump (1.0.0-beta.147): there as it is,
                 # sealed; that Stump gives it to whoever holds the key.
