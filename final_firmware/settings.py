@@ -28,7 +28,7 @@ WEIGHT_MAX = 99
 
 # Applied to the running Stump at once; the others need a restart.
 LIVE = ("CREDITS_ENABLED", "CREDIT_WEIGHTS", "AUTH_MODE", "FEATURES", "LIBRARIAN", "PC_STORAGE_MB",
-        "PC_KEEP_AWAKE", "REANNOUNCE_INTERVAL", "LXMF_STAMPS", "STAMPS", "DEFAULT_LANG")
+        "PC_KEEP_AWAKE", "REANNOUNCE_INTERVAL", "LXMF_STAMPS", "STAMPS", "DEFAULT_LANG", "VOICE_LORA")
 
 # A computer's "card": the sd/ folder, PC_STORAGE_MB in size (never more
 # than the disk has free). Uploads fill it to fserv.MAX_SD_RATIO, then the
@@ -137,6 +137,11 @@ def current():
         out["STAMPS"] = stamps.mode()
     except ImportError:
         out["STAMPS"] = "closed" if g("STAMPS", "hybrid") == "closed" else "hybrid"
+    try:
+        import rrc
+        out["VOICE_LORA"] = rrc.VOICE_LORA[0]
+    except ImportError:
+        out["VOICE_LORA"] = g("VOICE_LORA", "codec2")
     if on_computer():
         out["LOCAL_DISCOVERY"] = bool(g("LOCAL_DISCOVERY", True))
     out.update(_storage_now())          # (no {**d} on the board's MicroPython)
@@ -262,8 +267,11 @@ def parse_air_form(fields):
         return None, "announce_min"
     if mins < 1 or mins > 1440:
         return None, "announce_min"
-    return {"REANNOUNCE_INTERVAL": mins * 60, "LXMF_STAMPS": bool(fields.get("lxmf_stamps")),
-            "STAMPS": "closed" if fields.get("stamps") == "closed" else "hybrid"}, None
+    out = {"REANNOUNCE_INTERVAL": mins * 60, "LXMF_STAMPS": bool(fields.get("lxmf_stamps")),
+           "STAMPS": "closed" if fields.get("stamps") == "closed" else "hybrid"}
+    if fields.get("voice_lora") in ("codec2", "opus", "off"):        # (1.0.0-beta.158)
+        out["VOICE_LORA"] = fields["voice_lora"]
+    return out, None
 
 # -- writing config.py ------------------------------------------------------
 
@@ -411,6 +419,9 @@ def apply(changes):
                 pass
         except ImportError:
             later.append("STAMPS")
+    if "VOICE_LORA" in changed:
+        import rrc
+        rrc.set_voice_lora(changed["VOICE_LORA"])
     if "DEFAULT_LANG" in changed:
         import i18n
         if changed["DEFAULT_LANG"] in i18n.LANGUAGES:

@@ -21,8 +21,18 @@ rns.setup_interfaces()
 router = LXMRouter(identity=rns.identity)
 dest = router.register_delivery_identity(rns.identity, display_name=NAME)
 print("ME " + dest.hexhash, flush=True)
-router.register_delivery_callback(lambda m: print("IN " + json.dumps(
-    {"from": m.source_hash.hex(), "text": m.content_as_string(), "ok": bool(m.signature_validated)}), flush=True))
+
+
+def got(m):
+    f = getattr(m, "fields", None) or {}
+    if f:                                # a voice note, or a piece of one (1.0.0-beta.158)
+        print("VOICE " + json.dumps({"from": m.source_hash.hex(), "text": m.content_as_string(), "ok": bool(m.signature_validated),
+                                     "audio": f.get(7), "of": f.get(0xFC)}, default=lambda b: bytes(b).hex()), flush=True)
+        return
+    print("IN " + json.dumps({"from": m.source_hash.hex(), "text": m.content_as_string(), "ok": bool(m.signature_validated)}), flush=True)
+
+
+router.register_delivery_callback(got)
 router.register_announce_callback(lambda h, name: print("HEARD %s %s" % (h.hex(), name), flush=True))
 cmds = []
 
@@ -43,6 +53,11 @@ async def drive():
             try:
                 if c == "announce":
                     router.announce()
+                elif c.startswith("voice "):          # a Codec 2 note in two pieces, as a FireFly would
+                    for i in range(2):
+                        router.send_message(bytes.fromhex(c.split()[1]), "\u266a %d/2" % (i + 1), fields={
+                            7: [4, bytes(6 * 25)], 0xFB: "vn", 0xFC: [77, i, 2, 4]})
+                        await asyncio.sleep(2)
                 elif c.startswith("write "):
                     _, to, text = c.split(" ", 2)
                     m = router.send_message(bytes.fromhex(to), json.loads(text))

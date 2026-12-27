@@ -77,6 +77,7 @@ TESTS = [
     ("whole_list", "assert", []),
     ("loading_screen", "assert", []),
     ("lora_sealed", "assert", []),
+    ("sealed_notes", "assert", []),
     ("wild_rooms", "assert", []),
     ("stump_road", "assert", []),
     ("seams", "assert", []),

@@ -69,7 +69,8 @@ MAX_MESSAGE_LEN = 400
 # which cut the last). The Stumps carry it without being able to open it.
 SEALED_PREFIX = "e2e1:"
 SEALED_MAX_LEN = 1900
-LORA_SEALED = 5 + (16 + 464 + 2) // 3 * 4      # a sealed text that fits one LoRa packet (letters.MAX_DATA)
+LORA_PIECE = 16 + 464                          # sealed bytes that fit one LoRa packet, address included (letters.MAX_DATA)
+LORA_SEALED = 5 + (LORA_PIECE + 2) // 3 * 4    # ... as text
 MAX_NICK_LEN = 16
 MSG_HEAD_MAX = 5 + MAX_NICK_LEN * 2 + 2   # "/msg <nick>@<stump> " (1.0.0-beta.147: only "/msg <nick> " was foreseen)
 MAX_ROOM_NAME_LEN = 20
@@ -441,7 +442,11 @@ def send_voice(client_id, to_nick, mode, audio):
     no = mods.total_refusal(client_id, lang)
     if no:
         return ["✗ " + no]
+    no = voice_plan(target, lang).get("no")
+    if no:
+        return [no]
     label = voice_label_ms(ms)
+    cid = find_client_by_nick(target)
     ok, info = send_dm(user["nick"], target, label, audio=[mode, audio, ms])
     if not ok:
         if _bot_answers(user, target, lang):
@@ -449,7 +454,236 @@ def send_voice(client_id, to_nick, mode, audio):
         return [no_such(target)]
     recent.append(now)
     _voice_sent[client_id] = recent
+    _voice_open(client_id, info, cid, s=False)
     return [dm_line(user["nick"], label)]
+
+
+# ---- Sealed voice notes (1.0.0-beta.158; Rodrigo, 25 and 27 Dec) ----
+# The browser seals a note as it seals a text: an LXMF message, its sound in
+# LXMF's own audio field. Two ways to carry it, neither of which opens it:
+#   whole:  one sealed message (up to VOICE_MAX_BYTES), to a browser or an
+#           app on Wi-Fi, here or on another Stump. Its box has it as any
+#           note, "audio" [0, the sealed bytes, ms] and "sv": 1.
+#   pieces: to someone on LoRa, whose app only takes one packet at a time
+#           from an address no Stump can answer for: each a sealed message
+#           of its own, numbered inside. letters.py sends them.
+# How long it is, the sender's page says: the reader's checks it.
+# What may go by radio is the admin's to say (VOICE_LORA): "codec2" (about
+# 13 s of airtime for 15 s of voice), "opus" (about 70 s) or "off".
+VOICE_LORA_MODES = ("codec2", "opus", "off")
+VOICE_LORA = ["codec2"]
+VOICE_PIECES = 64              # in one note
+VOICE_HELD_BYTES = 400000      # notes kept in memory for readers who aren't here
+REMOTE_VOICE = [None]          # rrc_mesh: what a note to someone on another Stump may be
+_voice_out = {}                # client_id -> their last note, while its pieces and copy come
+
+
+def set_voice_lora(v):
+    VOICE_LORA[0] = v if v in VOICE_LORA_MODES else "codec2"
+
+
+try:
+    from config import VOICE_LORA as _v
+    set_voice_lora(_v)
+except ImportError:
+    pass
+
+
+def voice_plan(nick, lang="en"):
+    """What a note to nick may be: {"mode": LXMF's audio mode}, with "lora":
+    True when it goes by radio in pieces; {"no": a sentence}; or {"asking":
+    True}, their Stump was asked."""
+    cid = find_client_by_nick((nick or "").lstrip("~"))
+    how = {}
+    if _is_lxmf(cid) and not is_stump(cid):
+        how = {"lora": True, "voice": VOICE_LORA[0]}
+    elif str(cid or "").startswith("@") and REMOTE_VOICE[0] is not None:
+        how = REMOTE_VOICE[0](cid)
+    if how.get("asking"):
+        return {"asking": True}
+    if how.get("no"):
+        return {"no": i18n.t(how["no"], lang)}
+    if how.get("voice") == "off":
+        return {"no": i18n.t("voice_lora_off", lang)}
+    out = {"mode": 4 if how.get("voice") == "codec2" else OPUS_OGG}
+    if how.get("lora"):
+        out["lora"] = True
+    return out
+
+
+def _voice_open(client_id, to, cid, s=True, w=None, wk=None, n=0):
+    while len(_voice_out) >= MAX_USERS:
+        _voice_out.pop(next(iter(_voice_out)))
+    _voice_out[client_id] = {"to": to, "cid": cid, "s": s, "w": w, "wk": wk, "n": n, "at": steady.s()}
+
+
+def _voice_may(client_id, target, ms, lang):
+    """The refusal a sealed note gets before it's looked at, or None."""
+    user = touch_user(client_id)
+    if not VOICE_MIN_MS <= ms <= VOICE_MAX_MS_OPUS:
+        return i18n.t("voice_length", lang)
+    now = steady.s()
+    recent = [t for t in _voice_sent.get(client_id, []) if now - t < 3600]
+    _voice_sent[client_id] = recent
+    if (recent and now - recent[-1] < VOICE_MIN_GAP) or len(recent) >= VOICE_PER_HOUR:
+        return tok_rate(i18n.t("voice_rate", lang))
+    if target.lower() == user["nick"].lower():
+        return i18n.t("msg_self", lang)
+    import mods
+    no = mods.total_refusal(client_id, lang)
+    if no:
+        return "✗ " + no
+    return voice_plan(target, lang).get("no")
+
+
+def _voice_tail(raw):
+    return bytes(raw[-(SEAL_TAIL // 2):]).hex()
+
+
+def send_sealed_voice(client_id, to_nick, ms, raw):
+    """A whole sealed note. Reply lines, as send_voice."""
+    lang = i18n.get_lang(client_id)
+    target = (to_nick or "").lstrip("~")
+    no = _voice_may(client_id, target, ms, lang)
+    if no:
+        return [no]
+    raw = bytes(raw)
+    if not 112 < len(raw) <= VOICE_MAX_BYTES:
+        return [i18n.t("voice_bad", lang)]
+    user, label = _users[client_id], voice_label_ms(ms)
+    where = to = None
+    cid = find_client_by_nick(target)
+    if str(cid or "").startswith("@"):
+        ok, to = send_dm(user["nick"], target, label, audio=[0, raw, ms], sealed=True)
+    elif "@" in target:
+        return [no_such(target)]
+    else:
+        cid, where = put_sealed_voice(user["nick"], raw, ms)
+        to = nick_of(cid) or target
+    _voice_sent[client_id].append(steady.s())
+    _voice_open(client_id, to, cid, w=where, wk=_voice_tail(raw) if where else None)
+    return [dm_line(user["nick"], label)]
+
+
+def put_sealed_voice(from_nick, raw, ms, t0=None):
+    """To whoever holds the key it's sealed to: (their id, None), or kept
+    for them: (None, "sd" or "ram")."""
+    addr = bytes(raw[:16]).hex()
+    cid = holder_of(addr)
+    if cid is not None and not _is_lxmf(cid):
+        send_dm(from_nick, nick_of(cid), voice_label_ms(ms), audio=[0, raw, ms], sealed=True, t0=t0, cid=cid)
+        return cid, None
+    # Nobody here, or on LoRa only by now (whole, it can't go there).
+    try:
+        import propagation
+        if propagation.hold_sealed(bytes.fromhex(addr), raw, "\x01%d\x01%s" % (ms, from_nick)):
+            while len(_sd_since) >= 4 * MAX_DMS_PER_USER:
+                _sd_since.pop(min(_sd_since, key=lambda k: _sd_since[k]))
+            _sd_since[_voice_tail(raw)] = _steady_ms() if t0 is None else t0
+            return None, "sd"
+    except Exception as e:
+        print("[rrc] sealed voice note not kept on the SD card:", e)
+    _held.setdefault(addr, []).append({"from": from_nick, "body": _voice_tail(raw), "ts": unix_now(),
+                                       "t0": _steady_ms() if t0 is None else t0, "audio": [0, raw, ms]})
+    del _held[addr][:-MAX_DMS_PER_USER]
+    while len(_held) > HELD_MAX_ADDRS:
+        del _held[min(_held, key=lambda a: _held[a][0]["ts"] if _held[a] else 0)]
+    notes = sorted([h["t0"], a] for a, b in _held.items() for h in b if "audio" in h)
+    total = sum(len(h["audio"][1]) for b in _held.values() for h in b if "audio" in h)
+    for since, a in notes:
+        if total <= VOICE_HELD_BYTES:
+            break
+        for h in _held[a]:
+            if h["t0"] == since and "audio" in h:
+                total -= len(h["audio"][1])
+                _held[a].remove(h)
+                break
+        if not _held[a]:
+            del _held[a]
+    return None, "ram"
+
+
+def split_pieces(blob):
+    """[sealed piece, ...] from (2 bytes: its length, the piece)..., all to
+    the same address and each fit for one packet; None: not that."""
+    out, i = [], 0
+    while i + 2 <= len(blob):
+        n = blob[i] << 8 | blob[i + 1]
+        p = bytes(blob[i + 2:i + 2 + n])
+        if len(p) != n or not 112 <= n <= LORA_PIECE or p[:16] != bytes(blob[2:18]) or len(out) >= VOICE_PIECES:
+            return None
+        out.append(p)
+        i += 2 + n
+    return out if out and i == len(blob) else None
+
+
+def send_voice_pieces(client_id, to_nick, ms, blob, part):
+    """A sealed note in pieces, for someone on LoRa; a long one comes in
+    several requests (part 0, 1...). Reply lines."""
+    lang = i18n.get_lang(client_id)
+    target = (to_nick or "").lstrip("~")
+    v = _voice_out.get(client_id)
+    if part == 0:
+        no = _voice_may(client_id, target, ms, lang)
+        if no:
+            return [no]
+    elif v is None or v["to"].lower() != target.lower() or steady.s() - v["at"] > 60 or not v["n"]:
+        return [i18n.t("voice_bad", lang)]
+    pieces = split_pieces(blob)
+    if pieces is None or (part and v["n"] + len(pieces) > VOICE_PIECES):
+        return [i18n.t("voice_bad", lang)]
+    user, cid = _users[client_id], find_client_by_nick(target)
+    if cid is None:
+        return [no_such(target)]
+    wk = v["wk"] if part else _voice_tail(pieces[0])
+    if str(cid).startswith("@"):
+        ok, to = send_dm(user["nick"], target, voice_label_ms(ms), audio=[0, bytes(blob), ms], sealed=True, pieces=wk)
+        waits = None
+    else:
+        put_pieces(user["nick"], pieces, wk)
+        to, waits = nick_of(cid), "lora"
+    if part == 0:
+        _voice_sent[client_id].append(steady.s())
+    _voice_open(client_id, to, cid, w=waits, wk=wk, n=(v["n"] if part else 0) + len(pieces))
+    return [dm_line(user["nick"], voice_label_ms(ms))] + ((_lora_notice(client_id, "dm", to) if waits and part == 0 else None) or [])
+
+
+def put_pieces(from_nick, pieces, group):
+    """Pieces of a note to whoever holds the key: on their way by radio, or,
+    here in a browser by now, as sealed DMs their page puts together."""
+    addr = pieces[0][:16].hex()
+    cid = holder_of(addr)
+    for p in pieces:
+        body = SEALED_PREFIX + _b64(data=p)
+        if cid is None:
+            hold_sealed(from_nick, addr, body)
+        elif _is_lxmf(cid):
+            import letters
+            letters.queue(cid, {"nick": from_nick, "body": body, "t0": _steady_ms()}, group)
+        else:
+            send_dm(from_nick, nick_of(cid), body, cid=cid)
+
+
+def keep_voice(client_id, ms, raw):
+    """The sender's copy of the note they just sent, sealed to themselves:
+    with their DMs, the same 60 and 72 hours (keep_sent). Its id, or None."""
+    user, v = _users.get(client_id), _voice_out.pop(client_id, None)
+    if (user is None or v is None or _is_lxmf(client_id) or not VOICE_MIN_MS <= ms <= VOICE_MAX_MS_OPUS
+            or not 112 < len(raw) <= VOICE_MAX_BYTES or bytes(raw[:16]).hex() != user.get("addr")):
+        return None
+    _prune_dms(client_id)
+    msg = {"id": _next_id[0], "ts": unix_now(), "nick": user["nick"], "body": voice_label_ms(ms), "kind": "dm",
+           "t0": _steady_ms(), "to": v["to"], "s": v["s"], "audio": [0, bytes(raw), ms], "sv": 1}
+    if v["w"]:
+        msg["w"], msg["wk"] = v["w"], v["wk"]
+    elif v["cid"] is not None and is_away(v["cid"]):
+        msg["w"], msg["wc"] = "away", v["cid"]
+    _next_id[0] += 1
+    box = _dms.setdefault(client_id, [])
+    box.append(msg)
+    _bound_voices(box)
+    _bound_box(box)
+    return msg["id"]
 
 
 def dm_public(m):
@@ -466,6 +700,9 @@ def dm_public(m):
     # "ms" is exact; "secs" is the same length as a number, kept for
     # clients that already read it.
     out["voice"] = {"mode": mode, "bytes": len(audio), "ms": ms, "secs": ms / 1000}
+    if out.pop("sv", None):
+        del out["voice"]["mode"]             # (inside, sealed)
+        out["voice"]["sealed"] = True
     return out
 
 
@@ -1513,11 +1750,21 @@ def _deliver_held(client_id, addr):
         return
     for h in _held.pop(addr, []):
         if _age_s(h["t0"]) <= DM_TTL_SECONDS:
+            if "audio" in h:
+                # (whole: it waits on while they're on LoRa only)
+                if put_sealed_voice(h["from"], h["audio"][1], h["audio"][2], t0=h["t0"])[0] is not None:
+                    _was_delivered(h["body"])
+                continue
             send_dm(h["from"], nick, h["body"], t0=h["t0"], cid=client_id)
             _was_delivered(h["body"])
     try:
         import propagation
-        for who, lxm in propagation.take_sealed(bytes.fromhex(addr)):
+        for who, lxm in propagation.take_sealed(bytes.fromhex(addr), notes=not _is_lxmf(client_id)):
+            if who[:1] == "\x01":                # a voice note (put_sealed_voice)
+                ms, who = who[1:].split("\x01", 1)
+                if put_sealed_voice(who, lxm, int(ms), t0=_sd_since.pop(_voice_tail(lxm), None))[0] is not None:
+                    _was_delivered(_voice_tail(lxm))
+                continue
             body = SEALED_PREFIX + _b64(data=lxm)
             send_dm(who, nick, body, t0=_sd_since.pop(body[-SEAL_TAIL:], None), cid=client_id)
             _was_delivered(body)
@@ -1674,9 +1921,10 @@ def has_key(client_id):
     return bool(u and u.get("pub"))
 
 
-def send_dm(from_nick, to_nick, body, audio=None, t0=None, cid=None):
+def send_dm(from_nick, to_nick, body, audio=None, t0=None, cid=None, sealed=False, pieces=None):
     """Queues a private message. Returns (ok, error_or_recipient_nick).
     t0: when it was written (steady ms), for one that was kept.
+    sealed: its audio is a sealed note; pieces: ... in pieces, their group.
     cid: whose box, when it's known better than by a nick (a sealed DM).
 
     Delivered by polling, same as room messages -- the recipient picks
@@ -1701,27 +1949,35 @@ def send_dm(from_nick, to_nick, body, audio=None, t0=None, cid=None):
            "body": body, "kind": "dm", "t0": _steady_ms() if t0 is None else t0}
     if audio is not None:
         msg["audio"] = audio
+        if sealed:
+            msg["sv"] = 1
+        if pieces:
+            msg["vp"] = pieces
     _next_id[0] += 1
     box = _dms.setdefault(cid, [])
     box.append(msg)
     if audio is not None:
-        # Audio is the heavy part: the newest few per inbox, and a cap on
-        # all of it together (an Opus note can be ~15 KB).
-        voices = [m for m in box if "audio" in m]
-        for old in voices[:-VOICE_PER_RECIPIENT]:
-            box.remove(old)
-        held = [(m["id"], c) for c, b in _dms.items() for m in b if "audio" in m]
-        total = sum(len(m["audio"][1]) for b in _dms.values() for m in b if "audio" in m)
-        for mid, c in sorted(held):
-            if total <= VOICE_TOTAL_BYTES:
-                break
-            for m in _dms[c]:
-                if m["id"] == mid:
-                    total -= len(m["audio"][1])
-                    _dms[c].remove(m)
-                    break
+        _bound_voices(box)
     _bound_box(box)
     return True, user["nick"]
+
+
+def _bound_voices(box):
+    """Audio is the heavy part: the newest few per inbox, and a cap on all
+    of it together (an Opus note can be ~15 KB)."""
+    voices = [m for m in box if "audio" in m]
+    for old in voices[:-VOICE_PER_RECIPIENT]:
+        box.remove(old)
+    held = [(m["id"], c) for c, b in _dms.items() for m in b if "audio" in m]
+    total = sum(len(m["audio"][1]) for b in _dms.values() for m in b if "audio" in m)
+    for mid, c in sorted(held):
+        if total <= VOICE_TOTAL_BYTES:
+            break
+        for m in _dms[c]:
+            if m["id"] == mid:
+                total -= len(m["audio"][1])
+                _dms[c].remove(m)
+                break
 
 
 def _bound_box(box):
@@ -1806,6 +2062,7 @@ def reset():
     del _renames[:]
     _stumps.clear()
     _dms.clear()
+    _voice_out.clear()
     _lora_invited.clear()
     LORA_LOCKED[0] = False
     _next_id[0] = 1

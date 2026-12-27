@@ -187,7 +187,10 @@ def _remote_dm_lines(h):
         if r["h"] != h:
             continue
         for m in rrc.dms_since(cid, r["last_dm"]):
-            lines.append("[DM>%s] <%s> %s" % (r["nick"], m["nick"], m["body"]))
+            if "audio" in m:
+                _voice_far(h, r["nick"], m)
+            else:
+                lines.append("[DM>%s] <%s> %s" % (r["nick"], m["nick"], m["body"]))
             _wrote(h, m["nick"])
             r["last_dm"] = max(r["last_dm"], m["id"])
             if cid not in _remote_sent and len(_remote_sent) >= MAX_REMOTE_SENT:
@@ -1712,6 +1715,9 @@ def _answer_now():
             pass
 
 
+letters.NEXT[1] = _answer_now
+
+
 # ── The waiting area (1.0.0-beta.153) ──
 # A message from someone never heard announcing says neither their name nor
 # whether it's a Stump: they came in as "mesh-xxxx", and a Stump's lines
@@ -1910,6 +1916,9 @@ def on_message(router, message):
         if not peer.get("stump") and rrc.is_stump(dest_hash_hex):
             peer["stump"] = True
         if peer.get("stump"):
+            if (text0.startswith("[DM>") and getattr(message, "signature_validated", False)
+                    and _voice_in(router, dest_hash_hex, peer, message, text0)):
+                return
             if text0:
                 try:
                     t = message.title_as_string() or ""
@@ -1939,6 +1948,7 @@ def on_message(router, message):
             # A voice note (LXMF FIELD_AUDIO). Relayed as a DM when sent as
             # "/msg <nick>" -- the RRC chat itself is text; a note on its
             # own has no recipient here.
+            _introduce(dest_hash_hex, text + " x")
             _answer(router, message.source_hash, head, _voice_from_mesh(dest_hash_hex, text, audio))
             return
 
@@ -1977,8 +1987,10 @@ def _introduce(h, text):
     if len(bits) < 3 or bits[0].lower() not in ("/msg", "/m", "/w"):
         return
     try:
-        k = rrc.key_of(nick=bits[1])
-        if k and not k.get("via"):
+        k = rrc.key_of(nick=bits[1]) if "@" not in bits[1] else rrc.remote_key(bits[1])[0]
+        # (Someone on LoRa too, since 1.0.0-beta.158: their own announce,
+        # as this Stump heard it.)
+        if k and k["addr"] != h:
             letters.introduce(k["addr"], h)
     except Exception as e:
         print("[rrc_mesh] introduce:", e)
@@ -2018,7 +2030,7 @@ def _voice_items(router, dest_hash_bytes, dms):
     audio in FIELD_AUDIO and "[DM] <sender>: ♪ 5.0 s" as its text, which
     is how FireFly shows a note with text under it."""
     return [(router, dest_hash_bytes, rrc.dm_line(m["nick"], m["body"]), "",
-             {FIELD_AUDIO: [m["audio"][0], m["audio"][1]]}) for m in dms if "audio" in m]
+             {FIELD_AUDIO: [m["audio"][0], m["audio"][1]]}) for m in dms if "audio" in m and not m.get("sv")]
 
 
 def _tier_refusal(dest_hash_hex, room, lang):
@@ -2735,7 +2747,8 @@ def _key_text(nick):
     k = rrc.key_of(nick=nick)
     # On LoRa: said first, so their page cuts a long text (1.0.0-beta.156;
     # a Stump before it skips the line).
-    return ("[KEYVIA] %s lora\n" % nick if k and k.get("via") else "") + "[KEY] %s %s" % (
+    # Then the voice notes this Stump's radio takes (1.0.0-beta.158).
+    return ("[KEYVIA] %s lora\n[KEYVOICE] %s %s\n" % (nick, nick, rrc.VOICE_LORA[0]) if k and k.get("via") else "") + "[KEY] %s %s" % (
         nick, rrc._b64(data=bytes.fromhex(k["pub"])) if k else "-")
 
 
@@ -2789,6 +2802,10 @@ def _key_line(router, h, line):
         e = _rkeys.get("@" + h + ":" + bits[1].lower())
         if e is not None:
             e["said"] = bits[2] == "lora"
+    elif bits[0] == "[KEYVOICE]" and len(bits) == 3:
+        e = _rkeys.get("@" + h + ":" + bits[1].lower())
+        if e is not None and bits[2] in rrc.VOICE_LORA_MODES:
+            e["voice"] = bits[2]
     elif bits[0] == "[KEY]" and len(bits) == 3:
         e = _rkeys.get("@" + h + ":" + bits[1].lower())
         if e is None:
@@ -2825,6 +2842,108 @@ def _sealed_in(router, h, frm, to, body):
     if router is not None and rrc.key_of(nick=to) is not None:
         _send_queue.append((router, bytes.fromhex(h), _key_text(to)))
         _answer_now()
+
+
+# ── Voice notes between Stumps (1.0.0-beta.158) ──
+# "[DM>rod] <alice> ♪ 5.0 s" with the sound beside it: LXMF's audio field for
+# a note that isn't sealed, and for a sealed one LXMF's custom fields,
+# ["w" (whole) or "p" (pieces for LoRa), ms, the sealed bytes]. (The text
+# went alone until then, the sender told it was sent.) Only to a Stump whose
+# beacon says it takes them ("vs").
+F_CUSTOM, F_CUSTOM_DATA, SEALED_VOICE = 0xFB, 0xFC, "stump-sv"
+
+
+def _voice_to(cid):
+    """What a note to someone on another Stump may be (rrc.voice_plan)."""
+    r = _remote.get(cid)
+    if r is None:
+        return {}
+    if not _capable(r["h"], "vs"):
+        return {"no": "voice_old_stump"}
+    pub, state = remote_key(cid)
+    if state == "asking":
+        return {"asking": True}
+    e = _rkeys.get(cid) or {}
+    if e.get("via"):
+        return {"lora": True, "voice": e.get("voice", "codec2")}      # that Stump's radio, its admin's rule
+    dest = bytes.fromhex(r["h"])
+    if _chain_iface(dest) is None and _wifi_road(dest) is None:
+        return {"voice": rrc.VOICE_LORA[0]}         # reached by radio only: whole, but the same rule
+    return {}
+
+
+rrc.REMOTE_VOICE[0] = _voice_to
+
+
+def _voice_far(h, to, m):
+    if _the_router[0] is None:
+        return
+    mode, data, ms = m["audio"]
+    if m.get("sv"):
+        fields = {F_CUSTOM: SEALED_VOICE, F_CUSTOM_DATA: ["p" if m.get("vp") else "w", ms, data, m.get("vp") or ""]}
+    else:
+        fields = {FIELD_AUDIO: [mode, data]}
+    _send_queue.append((_the_router[0], bytes.fromhex(h), "[DM>%s] <%s> %s" % (to, m["nick"], m["body"]), "", fields))
+
+
+def _voice_in(router, h, peer, message, text):
+    """A note from another Stump's person. False: not one."""
+    fields = getattr(message, "fields", None) or {}
+    head = text.split("\n")[0]
+    if "] <" not in head or "> " not in head:
+        return False
+    to, rest = head[4:].split("] <", 1)
+    nick, _ = rest.split("> ", 1)
+    kind = fields.get(F_CUSTOM)
+    if isinstance(kind, (bytes, bytearray)):
+        kind = bytes(kind).decode("utf-8", "ignore") if hasattr(kind, "decode") else ""
+    sealed = fields.get(F_CUSTOM_DATA) if kind == SEALED_VOICE else None
+    audio = _audio_field(message) if sealed is None else None
+    if sealed is None and audio is None:
+        return False
+    who = peer["nick"]
+    if rrc.clean_nick(nick) != nick or rrc.clean_nick(to) != to:
+        return True
+    _remote_seen(h, nick, who)
+    _wrote(h, to)
+    frm = nick + "@" + who
+    no = None
+    if sealed is not None:
+        try:
+            what, ms, data = sealed[0], int(sealed[1]), bytes(sealed[2])
+            what = what if isinstance(what, str) else bytes(what).decode()
+        except Exception:
+            return True
+        if not 112 < len(data) <= rrc.VOICE_MAX_BYTES or not rrc.VOICE_MIN_MS <= ms <= rrc.VOICE_MAX_MS_OPUS:
+            return True
+        _speaks_keys(h)
+        if what == "w":
+            rrc.put_sealed_voice(frm, data, ms)
+        elif what == "p":
+            pieces = rrc.split_pieces(data)
+            if pieces is None:
+                return True
+            cid = rrc.holder_of(pieces[0][:16].hex())
+            if cid is not None and rrc._is_lxmf(cid) and rrc.VOICE_LORA[0] == "off":
+                no = "voice_lora_off"
+            else:
+                g = sealed[3] if len(sealed) > 3 else ""
+                g = g if isinstance(g, str) else bytes(g).decode("utf-8")
+                rrc.put_pieces(frm, pieces, h[:8] + g[:24])
+    else:
+        ms = rrc.voice_ms(audio[0], audio[1])
+        if ms is None or len(audio[1]) > rrc.VOICE_MAX_BYTES or not rrc.VOICE_MIN_MS <= ms <= rrc.VOICE_MAX_MS_OPUS:
+            return True
+        cid = rrc.find_client_by_nick(to)
+        if cid is not None and rrc._is_lxmf(cid) and not rrc.is_stump(cid) and rrc.VOICE_LORA[0] == "off":
+            no = "voice_lora_off"
+        elif not rrc.send_dm(frm, to, rrc.voice_label_ms(ms), audio=[audio[0], audio[1], ms])[0]:
+            no = ""
+    if no is not None and router is not None:
+        me = (rrc.NODE or {}).get("name") or "?"
+        _send_queue.append((router, bytes.fromhex(h), "[DM>%s] <%s> %s" % (
+            nick, me, i18n.t(no, i18n.DEFAULT_LANG) if no else rrc.no_such(to))))
+    return True
 
 
 def _line_head(line):
@@ -3616,6 +3735,8 @@ async def _sleep_or_answer(asyncio, secs):
         except asyncio.TimeoutError:
             return
         ev.clear()
+        if letters.NEXT[0] and not _lora_waits():
+            await letters.run()         # a voice note's next piece: the last one arrived
         if _wake[1] <= 0 or not _send_queue:
             continue                    # the next pass takes what's left
         try:

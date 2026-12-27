@@ -164,6 +164,26 @@ const [URL1, URL2] = process.argv.slice(2);
   await bob.waitForTimeout(5000);
   out.once = await bob.evaluate(() => window.oldPage === 1);
   out.refresh_info = await bob.evaluate(() => [Object.keys(dmThreads).map((k) => [k, dmThreads[k].map((m) => [m.id, m.body])]), localStorage.getItem("e2e-seen"), nick, !!ME]);
+  // A voice note from alice to bob, on the other Stump (1.0.0-beta.158): with its sound, sealed
+  await alice.evaluate(() => {
+    const sr = 16000, n = sr * 2, buf = new ArrayBuffer(44 + n * 2), d = new DataView(buf);
+    const s = (o, t) => { for (let i = 0; i < t.length; i++) d.setUint8(o + i, t.charCodeAt(i)); };
+    s(0, "RIFF"); d.setUint32(4, 36 + n * 2, true); s(8, "WAVEfmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+    d.setUint32(24, sr, true); d.setUint32(28, sr * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); s(36, "data"); d.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, Math.sin(i / 5) * 8000, true);
+    sendVoiceFrom(buf, "bob@Secondpc");
+  });
+  await alice.waitForFunction(() => (dmThreads["bob@Secondpc"] || []).some((m) => m.local), null, { timeout: 30000 }).catch(() => {});
+  await bob.waitForFunction(() => (dmThreads["alice@Firstpc"] || []).some((m) => m.voice), null, { timeout: 40000 }).catch(() => {});
+  out.note_sent = await alice.evaluate(() => (dmThreads["bob@Secondpc"] || []).filter((m) => m.local).map((m) => [m.body, m.local.mode, E2E.hex(m.local.bits), !!m.secure]));
+  out.note_got = await bob.evaluate(async () => {
+    const m = (dmThreads["alice@Firstpc"] || []).find((m) => m.voice && !m.to);
+    if (!m) return [Array.from(document.querySelectorAll("#log p")).map((p) => p.textContent).slice(-4)];
+    const sealed = m.voice.sealed, raw = new Uint8Array(await (await fetch("/rrc/voice?id=" + m.id)).arrayBuffer());
+    const v = await openNote(m);
+    return [m.body, v.mode, E2E.hex(v.bits), !!m.secure, sealed, new TextDecoder("latin1").decode(raw).includes("OggS")];
+  }).catch((e) => String(e));
+  out.note_lines = await alice.evaluate(() => Array.from(document.querySelectorAll("#log p")).map((p) => p.textContent).slice(-4));
   // bob takes another nick: alice's conversation follows, padlock and all (1.0.0-beta.150)
   await alice.evaluate(() => openDM("bob@Secondpc"));
   await say(bob, "/nick robert");
@@ -223,6 +243,9 @@ try:
         check("the Stump updated since the page was opened: not reloaded while typing", o.get("typing") == "half a sent", o.get("typing"))
         check("... then loaded again, once", (o.get("reloaded") or [0])[0] is True and str(o["reloaded"][1]).startswith("1.0.0-beta.")
               and o["reloaded"][1] != "1.0.0-beta.1" and o.get("once") is True, (o.get("reloaded"), o.get("once")))
+        n, g = (o.get("note_sent") or [[]])[0], o.get("note_got") or []
+        check("a voice note to bob on the other Stump: its sound whole, sealed, signed by alice", len(n) == 4 and n[1] == 16 and n[3] is True
+              and g[:4] == n and g[4:] == [True, False], (str(n)[:80], str(g)[:200], o.get("note_lines")))
         check("bob takes another nick: alice's conversation goes on under it, with the padlock", o.get("renamed") == ["robert@Secondpc", "ok", True], o.get("renamed"))
         check("... and her next DM reaches him, sealed", o.get("after_rename") == [{"body": "still you", "secure": True, "kind": "dm"}], o.get("after_rename"))
         check("signed by alice under another name: not shown, said whose it is",

@@ -79,6 +79,14 @@ LXMF_STAMPS = False
 # makes them on a computer: python3 provisioner.py --stamp-announces
 STAMPS = "hybrid"
 
+# Voice notes to people on LoRa (1.0.0-beta.158, /admin -> On the air ->
+# Stamps and announcing). For 15 s of voice, on the air at SF8 / 125 kHz:
+#   "codec2"  about 13 s; plays in every LXMF app, in short clips where the
+#             app doesn't put the pieces together
+#   "opus"    about 70 s, a better voice; only apps that put them together
+#   "off"     none: the sender is told
+VOICE_LORA = "codec2"
+
 # Stump OS (1.0.0-beta.87): set by the Raspberry Pi image (pi/), not by
 # hand. ADMIN_CLAIM: with no admin password yet, the first visit to /admin
 # chooses it. STUMP_OS: /admin offers the in-place update and shutting

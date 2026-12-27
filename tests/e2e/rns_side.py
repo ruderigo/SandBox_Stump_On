@@ -43,7 +43,8 @@ elif cmd == "open":
     ok = sender.validate(sig, hashed + hashlib.sha256(hashed).digest())
     p = umsgpack.unpackb(payload)
     print(json.dumps({"dest_ok": dest == lxmf_address(me), "src_ok": src == lxmf_address(sender), "sig_ok": bool(ok),
-                      "text": p[2].decode(), "title": p[1].decode(), "fields": p[3] or {}, "ts": p[0]}))
+                      "text": p[2].decode(), "title": p[1].decode(), "fields": p[3] or {}, "ts": p[0]},
+                     default=lambda b: bytes(b).hex()))
 elif cmd == "seal":
     # A DM sealed by the micro Reticulum for the browser's identity, as
     # LXMF's propagated form: its address, then the sealed rest.

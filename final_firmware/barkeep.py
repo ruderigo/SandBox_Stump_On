@@ -2870,14 +2870,41 @@ async def _r_post_rrc_voice(reader, writer, method, path, headers, ip, identifie
     refused = _voice_gate(identifier, to)
     if not refused and _greeting(identifier, ip) == "required":
         refused = i18n.t("hello_required", i18n.get_lang(identifier))
-    replies = [refused] if refused else rrc.send_voice(identifier, to, mode, audio)
-    await _send(writer, "200 OK", json.dumps({"replies": replies, "room": None}), "application/json")
+    # ?sealed= (1.0.0-beta.158), with ms, its length: "1" a whole sealed note;
+    # "p" its pieces for LoRa (part=0, 1...); "me" the sender's own copy.
+    kind = _query(path, "sealed")
+    out = {"room": None}
+    if kind and not refused:
+        try:
+            ms, part = int(_query(path, "ms") or "0"), int(_query(path, "part") or "0")
+        except ValueError:
+            ms = part = 0
+        if kind == "me":
+            sent = rrc.keep_voice(identifier, ms, audio)
+            replies = []
+            if sent is not None:
+                out["sent_id"], out["held"] = sent, rrc.waiting(identifier).get(sent)
+        elif kind == "p":
+            replies = rrc.send_voice_pieces(identifier, to, ms, audio, part)
+        else:
+            replies = rrc.send_sealed_voice(identifier, to, ms, audio)
+    else:
+        replies = [refused] if refused else rrc.send_voice(identifier, to, mode, audio)
+    out["replies"] = replies
+    await _send(writer, "200 OK", json.dumps(out), "application/json")
 
 
 
 async def _r_get_rrc_voice(reader, writer, method, path, headers, ip, identifier, secure):
     # The audio of a voice note in this client's own inbox, as raw
-    # Codec 2 frames; its mode is in the poll's "voice" object.
+    # Codec 2 frames; its mode is in the poll's "voice" object. Sealed there:
+    # the sealed LXMF message. ?for=<nick>: what a note to them may be
+    # (rrc.voice_plan), asked before recording is encoded.
+    who = _query(path, "for")
+    if who:
+        await _send(writer, "200 OK", json.dumps(rrc.voice_plan(billboard._url_decode(who), i18n.get_lang(identifier))),
+                    "application/json")
+        return
     try:
         m = rrc.find_dm(identifier, int(_query(path, "id") or "-1"))
     except ValueError:
@@ -2888,7 +2915,7 @@ async def _r_get_rrc_voice(reader, writer, method, path, headers, ip, identifier
         await _send(writer, "404 Not Found", "no such voice note", "text/plain")
     else:
         await _send(writer, "200 OK", m["audio"][1],
-                    "audio/ogg" if m["audio"][0] == rrc.OPUS_OGG else "application/octet-stream")
+                    "audio/ogg" if m["audio"][0] == rrc.OPUS_OGG and not m.get("sv") else "application/octet-stream")
 
 
 

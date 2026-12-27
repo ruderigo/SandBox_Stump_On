@@ -29,7 +29,8 @@ MIN_DATA = 32 + 16 + 16 + 32
 MAX_TEXT = const.ENCRYPTED_MDU - ADDR - 64 - 16     # UTF-8 bytes of text in it (the page cuts there)
 MAX_APP_DATA = 80
 MAX_ADDRS = 48                   # browser people whose address is held
-MAX_OUT = 64                     # DMs on their way to LoRa
+MAX_OUT = 160                    # DMs on their way to LoRa (a voice note is several)
+PACE_S = 6                       # a voice note: the next piece on the last one's proof, or after this
 MAX_PROOFS = 64                  # packets whose proof a browser may still sign
 PROOF_S = 120                    # ... for this long
 INTRO_S = 6 * 3600               # an app is told an address again after this
@@ -43,7 +44,9 @@ MAX_TRIES = 10                   # ... in all, over 72 h (each time the app is h
 _addrs = {}                      # address (bytes) -> Held
 _told = {}                       # (address, app) -> [when, the announce told]
 _proofs = {}                     # packet hash hex -> (interface, address, when)
-_out = []                        # {"to", "from", "body", "t0", "tries", "next", "asked"}
+_out = []                        # {"to", "from", "body", "t0", "tries", "next", "asked", "g"}
+NEXT = [False, None]             # a note's next piece may go: [now, rrc_mesh's wake-up]
+_busy = {}                       # app -> [the piece of a note just sent, when]
 
 
 class _Raw:
@@ -182,11 +185,13 @@ def introduce(addr_hex, to_hex):
     return True
 
 
-def queue(to_hex, m):
-    """A sealed DM from someone's box (rrc._dms), for a person on LoRa."""
+def queue(to_hex, m, group=None):
+    """A sealed DM from someone's box (rrc._dms), for a person on LoRa.
+    group: the voice note it's a piece of (rrc.put_pieces)."""
     while len(_out) >= MAX_OUT:
         _out.pop(0)
-    _out.append({"to": to_hex, "from": m["nick"], "body": m["body"], "t0": m["t0"], "tries": 0, "next": 0, "asked": 0})
+    _out.append({"to": to_hex, "from": m["nick"], "body": m["body"], "t0": m["t0"], "tries": 0, "next": 0, "asked": 0,
+                 "g": group})
 
 
 def heard(h):
@@ -200,7 +205,16 @@ def heard(h):
 def _arrived(x):
     if x in _out:
         _out.remove(x)
-        rrc._was_delivered(x["body"])
+        if _busy.get(x["to"], (None,))[0] is x:
+            _busy.pop(x["to"])
+        if x["g"] is None:
+            rrc._was_delivered(x["body"])
+        elif not [y for y in _out if y["g"] == x["g"]]:
+            rrc._was_delivered(x["g"])           # (the note, once all its pieces are)
+        else:
+            NEXT[0] = True                       # (at once: the bridge's pass is every 5 s)
+            if NEXT[1] is not None:
+                NEXT[1]()
 
 
 def _writer(x):
@@ -231,9 +245,16 @@ async def run():
     import uasyncio as asyncio
     from urns.identity import Identity
     now = steady.s()
+    NEXT[0] = False
     for x in list(_out):
         if x not in _out or x["next"] is None or x["next"] > now:
             continue
+        if x["g"] is not None and x["to"] in _busy:
+            # One piece on the air at a time: the radio has one channel, for
+            # the app's proof too, and for everyone else.
+            if steady.s() - _busy[x["to"]][1] < PACE_S:
+                continue
+            _busy.pop(x["to"])
         if rrc._age_s(x["t0"]) > rrc.DM_TTL_SECONDS or x["tries"] >= MAX_TRIES:
             _out.remove(x)
             continue
@@ -259,6 +280,8 @@ async def run():
             continue
         p = Packet(_Raw(to, ident), data)
         p.send()
+        if x["g"] is not None:
+            _busy[x["to"]] = [x, steady.s()]
         if p.receipt is not None:
             p.receipt.set_timeout(PROOF_S)
             p.receipt.set_delivery_callback(lambda r, x=x: _arrived(x))

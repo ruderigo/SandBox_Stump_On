@@ -658,7 +658,9 @@ accepts the certificate (it fetches `/tls-ok` first).
 | GET | `/rrc/poll?room=&since=` | JSON: new messages, DMs, `users`, `stumps`, and `node` (name + LXMF address) |
 | POST | `/rrc/send` | RRC chat line or `/command`, raw text body |
 | POST | `/rrc/voice?to=&mode=` | Voice note DM: an Ogg Opus file (mode 16) or Codec 2 frames (3–9) as the body, up to 16 KB; replies like `/msg` |
-| GET | `/rrc/voice?id=` | A voice note in your own inbox, byte for byte (`audio/ogg` for Opus) |
+| POST | `/rrc/voice?to=&ms=&sealed=1` (or `p`, `me`) | A sealed voice note: whole, in pieces for LoRa, your own copy (docs/REFERENCE.md) |
+| GET | `/rrc/voice?for=` | What a voice note to that person may be: codec, pieces, or why not |
+| GET | `/rrc/voice?id=` | A voice note in your own inbox, byte for byte (`audio/ogg` for Opus; sealed bytes when the poll says `"sealed"`) |
 | GET | `/codec2.wasm` | Codec 2 1.2.0 for the browser (LGPL-2.1) |
 | GET | `/codec2.js` | Its JavaScript glue |
 | GET | `/opus.wasm` | libopus 1.5.2 for the browser (BSD-style licence) |
