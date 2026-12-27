@@ -52,7 +52,7 @@ NOT_PLUGINS = ("urns", "lib", "peripherals", "web", "docs", "third_party", "tool
 # Commands rrc answers itself, and the ones stumpid owns: no other plugin
 # can register these names.
 CORE_COMMANDS = ("help", "nick", "join", "j", "part", "rooms", "names", "who", "topic",
-                 "msg", "m", "w", "me", "clear", "admin", "auth", "whoami", "invite")
+                 "msg", "m", "w", "me", "clear", "key", "people", "admin", "auth", "whoami", "invite")
 RESERVED_FOR = {"admin": "stumpid", "auth": "stumpid", "whoami": "stumpid", "invite": "stumpid"}
 
 STATE_FILE = "plugins_state.json"    # on flash: works without an SD card

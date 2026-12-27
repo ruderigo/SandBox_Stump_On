@@ -6,6 +6,12 @@
 - The same for names: a phone that wrote first showed as `mesh-98cd`, and another Stump as a person, `mesh-2f67`. They now come back under their names, and a Stump as a Stump.
 - Someone who did come in as `mesh-xxxx` takes their name as soon as it's heard, and the two conversations become one. They kept it for good until now.
 
+**Answers from Sideband and NomadNet reach a browser.** Both write in one packet only to an address whose announce has a ratchet key, else over a link (read in their code, reproduced with the official Reticulum 1.6.2 and LXMF 1.3.2), and nobody can answer a link for a browser: every answer was lost, even one word. The page's announce now has one (its own key again: nothing changes in the seal). Up to one packet, about 290 bytes; a longer one still needs a link, and doesn't arrive.
+
+**Asked by Team FireFly Android, for apps on LoRa:**
+- `/key bob`: who bob is, on the Stump's word. His announce, then `[KEY] bob <address> page` (in a browser), `app` (on LoRa), `?` (being asked: again shortly) or `-` (no key, or no way to him). The app can seal from the first message, and to the right person.
+- `/people`: everyone on the Stump, whatever their room, `*` for away, in one message of 900 bytes at most; `[PEOPLE] +12` last when there are more. Only when asked: nothing more on the air by itself.
+
 ## 1.0.0-beta.158
 **Voice notes sealed end to end** (Rodrigo, 25 and 27 Dec). Until now a voice note went unsealed, even in a 🔒 conversation, and one to someone on another Stump arrived without its sound, though its sender was told it was sent.
 - **Between browsers, on one Stump or across Stumps:** the note is sealed and signed like a text DM, and the Stumps can't open it. The browser that plays it checks who signed it and how long it really is.

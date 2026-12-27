@@ -261,14 +261,19 @@
   // -- on LoRa (1.0.0-beta.156, letters.py) --------------------------------
   // The announce of this identity's own LXMF address, signed here: an app
   // told of it can check what this person writes, and write to them. Hex:
-  // key, name hash, 5 random bytes and the time, signature, [name, null, []].
+  // key, name hash, 5 random bytes and the time, ratchet, signature, [name,
+  // null, []]. The ratchet (1.0.0-beta.159) is this same key once more:
+  // Sideband and NomadNet write in one packet only to an address that has
+  // one, else over a link, which nobody can answer here. Nothing changes in
+  // how a message is sealed or opened.
   async function announce(me, nick) {
     var name = (await sha256(enc.encode("lxmf.delivery"))).slice(0, 10), n = enc.encode(String(nick)).slice(0, 64);
     var rnd = root.crypto.getRandomValues(new Uint8Array(10)), t = Math.floor(Date.now() / 1000), i;
     for (i = 9; i > 4; i--) { rnd[i] = t & 255; t = Math.floor(t / 256); }
     var app = cat([new Uint8Array([0x93]), mpBin(n), new Uint8Array([0xc0, 0x90])]);
-    var sig = u8(await C.sign({ name: "Ed25519" }, me.e.privateKey, cat([me.address, me.pub, name, rnd, app])));
-    return hex(cat([me.pub, name, rnd, sig, app]));
+    var ratchet = me.pub.slice(0, 32);
+    var sig = u8(await C.sign({ name: "Ed25519" }, me.e.privateKey, cat([me.address, me.pub, name, rnd, ratchet, app])));
+    return hex(cat([me.pub, name, rnd, ratchet, sig, app]));
   }
   // The proof that a sealed DM which came by radio was opened here: the
   // hash of its packet, worked out from the message itself, and its

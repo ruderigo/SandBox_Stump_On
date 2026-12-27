@@ -28,7 +28,8 @@ rrc.touch_user(A, nick="alice")
 rrc.prove_key(A, pub.hex(), alice.sign(("stump-key:" + rrc.key_challenge(A)).encode()).hex())
 rnd = os.urandom(5) + int(time.time()).to_bytes(5, "big")
 app = umsgpack.packb([b"alice", None, []])
-assert letters.give(A, (pub + rrc._LXMF_NAME + rnd + alice.sign(addr + pub + rrc._LXMF_NAME + rnd + app) + app).hex())
+ratchet = pub[:32]                      # (her own key once more: web/e2e.js, 1.0.0-beta.159)
+assert letters.give(A, (pub + rrc._LXMF_NAME + rnd + ratchet + alice.sign(addr + pub + rrc._LXMF_NAME + rnd + ratchet + app) + app).hex())
 print("ALICE", addr.hex(), flush=True)
 
 

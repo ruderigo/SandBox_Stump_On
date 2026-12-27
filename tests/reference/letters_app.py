@@ -33,7 +33,12 @@ me = router.register_delivery_identity(RNS.Identity(), display_name="Odile")
 
 def answer(to):
     dest = RNS.Destination(RNS.Identity.recall(to), RNS.Destination.OUT, RNS.Destination.SINGLE, "lxmf", "delivery")
-    m = LXMF.LXMessage(dest, me, "bien recu", desired_method=LXMF.LXMessage.OPPORTUNISTIC)
+    # As Sideband (core.py send_message) and NomadNet (Conversation.send) choose:
+    # one packet only to an address that announced a ratchet, else a link, which
+    # a browser's address can't take (1.0.0-beta.159).
+    one = not router.delivery_link_available(to) and RNS.Identity.current_ratchet_id(to) is not None
+    print("METHOD", "packet" if one else "link", flush=True)
+    m = LXMF.LXMessage(dest, me, "bien recu", desired_method=LXMF.LXMessage.OPPORTUNISTIC if one else LXMF.LXMessage.DIRECT)
     m.register_delivery_callback(lambda x: print("DELIVERED", flush=True))
     m.register_failed_callback(lambda x: print("FAILED", flush=True))
     router.handle_outbound(m)
