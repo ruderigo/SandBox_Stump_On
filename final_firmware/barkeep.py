@@ -2809,7 +2809,8 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
         # DM (heard by announce, never messaged) -- the web UI
         # lists these under "Message someone". /names and room
         # counts stay room-only.
-        "users": sorted(set(rrc.users_in_room(actual)) | set(rrc.reachable_nicks())),
+        # And every Stump, whatever the room (1.0.0-beta.157).
+        "users": sorted(set(rrc.users_in_room(actual)) | set(rrc.reachable_nicks()) | set(rrc.stump_nicks())),
         # Everyone on this Stump, whatever their room, and who's away
         # (1.0.0-beta.151): the page's list. "users" stays as it was, for apps.
         "people": rrc.people(),
