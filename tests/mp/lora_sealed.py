@@ -328,6 +328,14 @@ check("a clock set back since: relaying isn't held for hours", Transport._announ
 w2 = WiFiSerialInterface({"name": "H2", "target_host": "192.168.4.3", "target_port": 4242, "bitrate": 0})
 check("a bitrate of 0 in its config still turns the cap off", w2.bitrate == 0 and Transport._announce_airtime_ok(w2, 200))
 
+# After a restart: a Stump's name from its last announce, kept with its key
+far = Identity()
+FAR = rrc._lxmf_address(far.get_public_key())
+put_announce(FAR, ann_of(far, "Childn")[1], AIR)
+R.peers.clear()
+check("a Stump known before a restart: by its name at once, no announce needed", rrc_mesh._known_name(R, FAR.hex()) == "Childn", rrc_mesh._known_name(R, FAR.hex()))
+check("... one never heard: no name", rrc_mesh._known_name(R, "77" * 16) is None)
+
 # Relayed announces over the cap wait their turn on the radio; the Wi-Fi isn't held
 AIR.bitrate, WIFI.bitrate = 3125, 10000000
 Transport.announce_table.clear()

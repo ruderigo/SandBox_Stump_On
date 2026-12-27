@@ -405,7 +405,15 @@ def _known_name(router, h):
             return e["name"]
     except Exception:
         pass
-    return None
+    # Else the name in the last announce this Stump checked, kept with its
+    # key across a restart (1.0.0-beta.156): a new one relayed by radio waits
+    # its turn, and a known Stump showed as "mesh-xxxx" for minutes.
+    try:
+        from urns.identity import Identity
+        data = Identity.recall_app_data(bytes.fromhex(h))
+        return (router._parse_display_name(data) or None) if data else None
+    except Exception:
+        return None
 
 
 def _fix_nick(router, h, p):
