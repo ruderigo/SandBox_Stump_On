@@ -258,6 +258,65 @@
     return u8(await C.decrypt({ name: "AES-CBC", iv: iv }, k.aes, ct));
   }
 
+  // -- on LoRa (1.0.0-beta.156, letters.py) --------------------------------
+  // The announce of this identity's own LXMF address, signed here: an app
+  // told of it can check what this person writes, and write to them. Hex:
+  // key, name hash, 5 random bytes and the time, signature, [name, null, []].
+  async function announce(me, nick) {
+    var name = (await sha256(enc.encode("lxmf.delivery"))).slice(0, 10), n = enc.encode(String(nick)).slice(0, 64);
+    var rnd = root.crypto.getRandomValues(new Uint8Array(10)), t = Math.floor(Date.now() / 1000), i;
+    for (i = 9; i > 4; i--) { rnd[i] = t & 255; t = Math.floor(t / 256); }
+    var app = cat([new Uint8Array([0x93]), mpBin(n), new Uint8Array([0xc0, 0x90])]);
+    var sig = u8(await C.sign({ name: "Ed25519" }, me.e.privateKey, cat([me.address, me.pub, name, rnd, app])));
+    return hex(cat([me.pub, name, rnd, sig, app]));
+  }
+  // The proof that a sealed DM which came by radio was opened here: the
+  // hash of its packet, worked out from the message itself, and its
+  // signature. "<hash> <signature>", hex.
+  async function receipt(me, line) {
+    var raw = unb64(line.slice(PREFIX.length));
+    var h = await sha256(cat([new Uint8Array([0]), raw.slice(0, 16), new Uint8Array([0]), raw.slice(16)]));
+    return hex(h) + " " + hex(await C.sign({ name: "Ed25519" }, me.e.privateKey, h));
+  }
+  // A text in pieces of at most `max` UTF-8 bytes, cut at a space when there's one.
+  function pieces(text, max) {
+    var out = [], cur = "", size = 0;
+    Array.from(String(text)).forEach(function (c) {
+      var n = enc.encode(c).length;
+      if (size + n > max) {
+        var at = cur.lastIndexOf(" ");
+        if (c === " " || at < cur.length / 2) { out.push(cur); cur = ""; }
+        else { out.push(cur.slice(0, at)); cur = cur.slice(at + 1); }
+        size = enc.encode(cur).length;
+      }
+      cur += c; size += n;
+    });
+    if (cur.trim()) out.push(cur);
+    return out.map(function (p) { return p.trim(); }).filter(function (p) { return p; });
+  }
+  // The bytes of the first `k` items of a msgpack list, as a list of k: an
+  // app may add a stamp after LXMF's four, outside what it signed.
+  function mpFirst(b, k) {
+    if ((b[0] & 0xf0) !== 0x90 || (b[0] & 15) <= k) return b;
+    var i = 1, v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    function skip() {
+      var t = b[i++], n, m = 1;
+      if (t <= 0x7f || t >= 0xe0 || t === 0xc0 || t === 0xc2 || t === 0xc3) return;
+      if ((t & 0xe0) === 0xa0) { i += t & 31; return; }
+      if ((t & 0xf0) === 0x90) n = t & 15;
+      else if ((t & 0xf0) === 0x80) { n = t & 15; m = 2; }
+      else if (t === 0xc4 || t === 0xd9) { i += 1 + b[i]; return; }
+      else if (t === 0xc5 || t === 0xda) { i += 2 + v.getUint16(i); return; }
+      else if (t === 0xc6 || t === 0xdb) { i += 4 + v.getUint32(i); return; }
+      else if (t === 0xdc || t === 0xde) { n = v.getUint16(i); i += 2; m = t === 0xde ? 2 : 1; }
+      else { n = { 0xcc: 1, 0xd0: 1, 0xcd: 2, 0xd1: 2, 0xce: 4, 0xd2: 4, 0xca: 4, 0xcf: 8, 0xd3: 8, 0xcb: 8 }[t]; if (!n) throw new Error("msgpack type " + t); i += n; return; }
+      for (var q = n * m; q > 0; q--) skip();
+    }
+    for (var j = 0; j < k; j++) skip();
+    var o = b.slice(0, i); o[0] = 0x90 | k;
+    return o;
+  }
+
   // -- a DM: LXMF, signed, sealed -----------------------------------------
   async function seal(me, toPub, text, ts) {
     var dest = await lxmfAddress(toPub), src = me.address;
@@ -274,16 +333,16 @@
     var raw = unb64(line.slice(PREFIX.length));
     if (!same(raw.slice(0, 16), me.address)) return null;
     var inner = await decryptWith(me, raw.slice(16));
-    var src = inner.slice(0, 16), sig = inner.slice(16, 80), payload = inner.slice(80);
+    var src = inner.slice(0, 16), sig = inner.slice(16, 80), payload = mpFirst(inner.slice(80), 4);
     var pub = await lookup(hex(src));
     if (!pub) throw new Error("sender's key unknown");
     pub = u8(pub);
     if (!same(await lxmfAddress(pub), src)) throw new Error("sender's key doesn't match their address");
-    var hashed = cat([me.address, src, payload]);
+    var hashed = cat([me.address, src, payload]), h = await sha256(hashed);
     var keys = await pubKeys(pub);
-    if (!await C.verify({ name: "Ed25519" }, keys[1], sig, cat([hashed, await sha256(hashed)]))) throw new Error("bad signature");
+    if (!await C.verify({ name: "Ed25519" }, keys[1], sig, cat([hashed, h]))) throw new Error("bad signature");
     var p = mpRead(payload);
-    return { text: dec.decode(u8(p[2])), from: hex(src), ts: p[0], pub: pub };
+    return { text: dec.decode(u8(p[2])), from: hex(src), ts: p[0], pub: pub, id: hex(h) };
   }
   function isSealed(line) { return typeof line === "string" && line.indexOf(PREFIX) === 0; }
 
@@ -356,5 +415,5 @@
                jsSha256: jsSha256, jsPbkdf2: jsPbkdf2, KDF_N: KDF_N,
                isSealed: isSealed, safetyCode: safetyCode, lxmfAddress: lxmfAddress, identityHash: identityHash,
                encryptFor: encryptFor, decryptWith: decryptWith, hex: hex, unhex: unhex, b64: b64, unb64: unb64,
-               mpRead: mpRead };
+               mpRead: mpRead, announce: announce, receipt: receipt, pieces: pieces };
 })(typeof window !== "undefined" ? window : globalThis);

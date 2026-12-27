@@ -76,6 +76,7 @@ class Transport:
     packet_cache = {}           # announce_hash -> raw announce bytes (for path-request answers)
     _cache_order = []           # its hashes, oldest first (a MicroPython dict keeps no order)
     path_states = {}            # dest_hash -> reachability state
+    held_destinations = {}      # addresses of browser people here (letters.py), hash -> Held
     control_destinations = []   # IN PLAIN control dests (e.g. rnstransport.path.request)
     control_hashes = []         # their hashes (special-cased in admission/forwarding)
     discovery_path_requests = {} # dest_hash -> {"requesting_interface", "timeout"}
@@ -456,10 +457,17 @@ class Transport:
             return True
         now = time.time()
         allowed_at = getattr(interface, "_announce_allowed_at", 0)
+        if allowed_at - now > 3600:
+            # The clock was set back since (/admin corrects it): one announce's
+            # wait is minutes at most (SF12), never an hour (1.0.0-beta.156).
+            allowed_at = interface._announce_allowed_at = 0
         if now < allowed_at:
             return False
         tx_time = (pkt_len * 8) / bitrate
-        interface._announce_allowed_at = now + (tx_time / const.ANNOUNCE_CAP)
+        # Whole seconds (1.0.0-beta.156): a board's floats are single
+        # precision, and now + 25.6 s at today's date rounded to a multiple
+        # of 64 or 128 s -- the cap's wait came out 0 or doubled.
+        interface._announce_allowed_at = int(now) + int(tx_time / const.ANNOUNCE_CAP) + 1
         return True
 
     @staticmethod
@@ -617,6 +625,8 @@ class Transport:
         for d in Transport.destinations:
             if d.hash == dest and d.direction == _Dest.IN:
                 return False
+        if dest in Transport.held_destinations:
+            return False
 
         entry = Transport.path_table.get(dest)
         if entry is None:
@@ -1366,6 +1376,8 @@ class Transport:
             if r.sent_at is not None:
                 r.sent_at = _sh(r.sent_at)
         for i in Transport.interfaces:
+            if getattr(i, "_announce_allowed_at", 0):     # the airtime cap's next slot (1.0.0-beta.156)
+                i._announce_allowed_at = _sh(i._announce_allowed_at)
             hw = getattr(i, "hw", None)   # a radio's "since" and "last_rx" (/hw.json, 1.0.0-beta.93)
             if isinstance(hw, dict):
                 for k in ("since", "last_rx"):
@@ -1621,6 +1633,10 @@ class Transport:
                 except Exception as e:
                     log("Local path answer error: " + str(e), LOG_ERROR)
                 return
+        held = Transport.held_destinations.get(dest_hash)
+        if held is not None:
+            held.announce(on=attached_interface, path_response=True)
+            return
         # 2) Transport node with a cached announce -> replay it as a PATH_RESPONSE.
         entry = Transport.path_table.get(dest_hash)
         if Transport.transport_enabled and entry is not None:
@@ -1946,13 +1962,17 @@ class Transport:
         else:
             received_from = dest
 
+        held = Transport.held_destinations.get(dest)
+        if held is not None and held.elsewhere(packet, emitted):
+            Transport.held_destinations.pop(dest, None)
+
         # Don't install a route to one of our OWN destinations (e.g. our own
         # announce echoed back as HDR_2 by a relay).
         from .destination import Destination as _Dest
         is_self = any(
             d.hash == dest and d.direction == _Dest.IN
             for d in Transport.destinations
-        )
+        ) or dest in Transport.held_destinations
 
         # A validated announce proves the destination is reachable right now,
         # route change or not — refresh membership BEFORE the should_add gate.
@@ -2127,6 +2147,10 @@ class Transport:
                             except Exception as e:
                                 log("Proof requested callback error: " + str(e), LOG_ERROR)
                 return True
+        held = Transport.held_destinations.get(packet.destination_hash)
+        if held is not None:
+            held.receive(packet)
+            return True
         # Check active links
         for link in Transport.active_links:
             if link.link_id == packet.destination_hash:

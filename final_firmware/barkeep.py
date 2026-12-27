@@ -2917,11 +2917,19 @@ async def _r_rrc_key(reader, writer, method, path, headers, ip, identifier, secu
     # key, listed once the signature shows it's theirs (1.0.0-beta.147).
     # GET ?nick= or ?addr=: someone's, or 404 -- then the DM goes unsealed,
     # shown as not secure; "asking": their Stump was asked, ask again.
+    # A third word in the POST (1.0.0-beta.156): the announce of its own LXMF
+    # address, signed by the browser, for the apps on LoRa (letters.py).
+    # GET ?nick=...&n=<32 hex>: signed by this Stump, "sig" over
+    # "stump-key-of:<n>:<nick>:<key>", so that an app on plain HTTP can
+    # check nobody swapped the key on the way.
     if method == "POST":
         length = int(headers.get("content-length", "0"))
-        body = await _read_small_body(reader, min(length, 300))
+        body = await _read_small_body(reader, min(length, 900))
         bits = _text(body).split()
-        ok = len(bits) == 2 and rrc.prove_key(identifier, bits[0], bits[1])
+        ok = len(bits) in (2, 3) and rrc.prove_key(identifier, bits[0], bits[1])
+        if ok and len(bits) == 3:
+            import letters
+            letters.give(identifier, bits[2])
         await _send(writer, "200 OK" if ok else "400 Bad Request", json.dumps({"ok": ok}), "application/json")
         return
     if _query(path, "me"):
@@ -2941,8 +2949,24 @@ async def _r_rrc_key(reader, writer, method, path, headers, ip, identifier, secu
         if state in ("asking", "gone"):
             d[state] = True
         await _send(writer, "404 Not Found", json.dumps(d), "application/json")
-    else:
-        await _send(writer, "200 OK", json.dumps(k), "application/json")
+        return
+    n, me = str(_query(path, "n") or "").lower(), rrc.NODE_IDENTITY[0]
+    if me is not None and len(n) == 32 and all(c in "0123456789abcdef" for c in n):
+        if not guard.allow("keysig", ip, every=1, burst=20):      # (a signature each)
+            await _send(writer, "503 Service Unavailable", json.dumps({"error": "busy"}), "application/json")
+            return
+        k["sig"] = me.sign(("stump-key-of:%s:%s:%s" % (n, k["nick"], k["pub"])).encode()).hex()
+    await _send(writer, "200 OK", json.dumps(k), "application/json")
+
+
+async def _r_post_rrc_proof(reader, writer, method, path, headers, ip, identifier, secure):
+    # "<packet hash> <signature>" (hex): this browser opened a sealed DM an
+    # app sent it by radio; the proof goes back to the app (letters.py).
+    body = await _read_small_body(reader, min(int(headers.get("content-length", "0")), 300))
+    bits = _text(body).split()
+    import letters
+    ok = len(bits) == 2 and letters.prove(identifier, bits[0], bits[1])
+    await _send(writer, "200 OK", json.dumps({"ok": ok}), "application/json")
 
 
 async def _r_post_rrc_bye(reader, writer, method, path, headers, ip, identifier, secure):
@@ -3727,6 +3751,8 @@ async def _serve(reader, writer, secure=False):
                 await _r_default(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "GET" and path.startswith("/rrc/poll"):
             await _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier, secure)
+        elif method == "POST" and path == "/rrc/proof":
+            await _r_post_rrc_proof(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "POST" and path == "/rrc/bye":
             await _r_post_rrc_bye(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "POST" and path.startswith("/rrc/voice"):
