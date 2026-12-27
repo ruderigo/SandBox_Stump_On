@@ -22,12 +22,15 @@ router = LXMRouter(identity=rns.identity)
 router.register_delivery_identity(rns.identity, display_name="LaBuche")
 rrc_mesh.install_announce_handler(router)
 A = "v" + "a" * 20
-alice = Identity()
+# A test identity and the stamp the page's code made for it (web/e2e.js
+# stampWork): Reticulum 1.6.2 takes no announce without one.
+alice = Identity.from_bytes(bytes.fromhex("405a56b0c336a77e9ec5d2b7d3c51b60256b2f8df55a507567adf289872630737fe36fe0cdbef3f0b8da839feaf6f174eacd6c4e5493974aa4ed76f8d9b36da7"))
+STAMP = bytes.fromhex("a685947127169aba46930185484b")
 pub, addr = alice.get_public_key(), rrc._lxmf_address(alice.get_public_key())
 rrc.touch_user(A, nick="alice")
 rrc.prove_key(A, pub.hex(), alice.sign(("stump-key:" + rrc.key_challenge(A)).encode()).hex())
 rnd = os.urandom(5) + int(time.time()).to_bytes(5, "big")
-app = umsgpack.packb([b"alice", None, []])
+app = umsgpack.packb([b"alice", None, []]) + b"\xc1\x00" + STAMP + b"\x00\x00"
 ratchet = pub[:32]                      # (her own key once more: web/e2e.js, 1.0.0-beta.159)
 assert letters.give(A, (pub + rrc._LXMF_NAME + rnd + ratchet + alice.sign(addr + pub + rrc._LXMF_NAME + rnd + ratchet + app) + app).hex())
 print("ALICE", addr.hex(), flush=True)

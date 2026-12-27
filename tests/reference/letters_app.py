@@ -21,10 +21,11 @@ open(os.path.join(cfg, "config"), "w").write("""[reticulum]
     forward_port = 5001
 """)
 import RNS, LXMF
-# No stamps: as in door_app.py, this isn't about them.
+# Its own aren't made (a minute of work); alice's is asked for, as Reticulum
+# 1.6.2 does by default (1.0.0-beta.159).
 RNS.Transport.STAMP_DESTINATIONS = False
 RNS.Transport.STAMP_PRS = False
-RNS.Transport.STAMPS_ENFORCED = False
+RNS.Transport.STAMPS_ENFORCED = True
 RNS.Transport.LR_STAMPS_ENFORCED = False
 RNS.Reticulum(cfg)
 router = LXMF.LXMRouter(storagepath=os.path.join(cfg, "lxmf"))

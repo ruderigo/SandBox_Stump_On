@@ -8,6 +8,8 @@
 
 **Answers from Sideband and NomadNet reach a browser.** Both write in one packet only to an address whose announce has a ratchet key, else over a link (read in their code, reproduced with the official Reticulum 1.6.2 and LXMF 1.3.2), and nobody can answer a link for a browser: every answer was lost, even one word. The page's announce now has one (its own key again: nothing changes in the seal). Up to one packet, about 290 bytes; a longer one still needs a link, and doesn't arrive.
 
+**Apps on Reticulum 1.6.2 take a browser's announce.** That version refuses an announce without a stamp (proof of work), and a browser's had none: sealed DMs with such an app failed. The page now makes one, once per identity, in the background, and keeps it: about 3 seconds on a computer. Until it's made, those apps can't answer.
+
 **Asked by Team FireFly Android, for apps on LoRa:**
 - `/key bob`: who bob is, on the Stump's word. His announce, then `[KEY] bob <address> page` (in a browser), `app` (on LoRa), `?` (being asked: again shortly) or `-` (no key, or no way to him). The app can seal from the first message, and to the right person.
 - `/people`: everyone on the Stump, whatever their room, `*` for away, in one message of 900 bytes at most; `[PEOPLE] +12` last when there are more. Only when asked: nothing more on the air by itself.

@@ -711,7 +711,8 @@ Every command and reply is in
 - **The page's announce has a ratchet** (1.0.0-beta.159), its own X25519 key
   again: Sideband and NomadNet write in one packet only to an address that has
   one. Over one packet (about 290 bytes of text) they use a link, which a
-  browser's address can't take.
+  browser's address can't take. It also has a stamp, which Reticulum 1.6.2
+  asks for: made by the page once per identity (`web/e2e.js` `makeStamp`).
 - **From LoRa to LoRa** (1.0.0-beta.158): an app that writes `/msg bob` to the
   Stump is sent bob's own announce when he's on LoRa too, once in 6 hours.
 - `GET /rrc/key?nick=...&n=<32 random hex>` adds `"sig"`: this Stump's
