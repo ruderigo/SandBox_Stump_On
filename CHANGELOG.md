@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.159
+**After a restart, a Stump answers and names the people it knew** (Rodrigo's bench, 27 Dec).
+- A board keeps its routes across a restart, but not the keys. It had the way to a phone on LoRa and not its key: every answer to it was dropped, with nothing said, until the phone announced itself again. The key is now read from the signed announce kept with the route, and its signature is checked again.
+- The same for names: a phone that wrote first showed as `mesh-98cd`, and another Stump as a person, `mesh-2f67`. They now come back under their names, and a Stump as a Stump.
+- Someone who did come in as `mesh-xxxx` takes their name as soon as it's heard, and the two conversations become one. They kept it for good until now.
+
 ## 1.0.0-beta.158
 **Voice notes sealed end to end** (Rodrigo, 25 and 27 Dec). Until now a voice note went unsealed, even in a 🔒 conversation, and one to someone on another Stump arrived without its sound, though its sender was told it was sent.
 - **Between browsers, on one Stump or across Stumps:** the note is sealed and signed like a text DM, and the Stumps can't open it. The browser that plays it checks who signed it and how long it really is.

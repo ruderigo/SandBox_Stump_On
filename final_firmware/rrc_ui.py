@@ -634,7 +634,9 @@ function followRenames(map){
   for(var old in map){
     var nu=map[old];
     if(!nu || nu===old || !dmThreads[old]) continue;
-    dmThreads[nu]=dmThreads[old].concat(dmThreads[nu]||[]);   // (the old name's part came first)
+    // (The old name's part came first, unless its times say otherwise.)
+    var a=dmThreads[old], b=dmThreads[nu]||[];
+    dmThreads[nu]=(a[0] && b[0] && a[0].at && b[0].at && b[0].at<a[0].at) ? b.concat(a) : a.concat(b);
     delete dmThreads[old];
     if(dmUnread[old]){ dmUnread[nu]=(dmUnread[nu]||0)+dmUnread[old]; delete dmUnread[old]; }
     if(viewingDM===old){ viewingDM=nu; if(typeof openDM==='function') openDM(nu); }

@@ -147,6 +147,33 @@ class Identity:
                 return True
         return False
 
+    _route_bad = {}
+
+    @staticmethod
+    def _from_route(dh):
+        """The key and name of someone this node kept a route to across a
+        restart (1.0.0-beta.159): in the announce kept with it, its signature
+        checked again. A board keeps its routes, not its known keys (it has no
+        clean shutdown): it had the way to a phone and not its key, and dropped
+        every answer to it until its next announce."""
+        from .transport import Transport
+        e = Transport.path_table.get(dh)
+        raw = Transport.get_cached(e[const.IDX_PT_ANNOUNCE]) if e is not None else None
+        if raw is None or Identity._route_bad.get(dh) == e[const.IDX_PT_ANNOUNCE]:
+            return False
+        try:
+            from .packet import Packet
+            p = Packet(None, raw)
+            p.unpack()
+            if p.packet_type == const.PKT_ANNOUNCE and p.destination_hash == dh and Identity.validate_announce(p):
+                return True
+        except Exception as x:
+            log("Kept announce not read: " + str(x), LOG_ERROR)
+        if len(Identity._route_bad) > 64:
+            Identity._route_bad.clear()
+        Identity._route_bad[dh] = e[const.IDX_PT_ANNOUNCE]     # (not tried again)
+        return False
+
     @staticmethod
     def recall(target_hash, from_identity_hash=False):
         if from_identity_hash:
@@ -159,7 +186,7 @@ class Identity:
                     return identity
             return None
         else:
-            if target_hash in Identity.known_destinations:
+            if target_hash in Identity.known_destinations or Identity._from_route(target_hash):
                 idata = Identity.known_destinations[target_hash]
                 identity = Identity(create_keys=False)
                 identity.load_public_key(idata[2])
@@ -177,7 +204,7 @@ class Identity:
 
     @staticmethod
     def recall_app_data(destination_hash):
-        if destination_hash in Identity.known_destinations:
+        if destination_hash in Identity.known_destinations or Identity._from_route(destination_hash):
             return Identity.known_destinations[destination_hash][3]
         return None
 
