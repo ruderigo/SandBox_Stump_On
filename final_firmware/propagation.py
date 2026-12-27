@@ -614,15 +614,16 @@ def hold_sealed(recipient, lxm, from_nick):
     return True
 
 
-def take_sealed(recipient):
+def take_sealed(recipient, notes=True):
     """The sealed DMs waiting here for recipient, as (from_nick, lxm),
-    removed from the store."""
+    removed from the store. notes: whole voice notes too (rrc's
+    put_sealed_voice marks them with a first byte 1)."""
     out = []
     for t, e in list(_entries.items()):
         if e[0] != recipient:
             continue
         tags = [p for p in e[1].rsplit("/", 1)[-1].split("_") if p.startswith("e2e")]
-        if not tags:
+        if not tags or (not notes and tags[0][3:5] == "01"):
             continue
         try:
             with open(e[1], "rb") as f:

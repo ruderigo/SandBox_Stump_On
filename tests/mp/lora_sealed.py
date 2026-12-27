@@ -254,6 +254,20 @@ rrc_mesh._introduce(PHONE.hex(), "/msg alice bonjour")
 rrc_mesh._introduce(PHONE.hex(), "/msg alice encore")
 check("an app writes '/msg alice': it's told her address, once", [x.destination_hash for x in out(const.PKT_ANNOUNCE)] == [ALICE])
 
+# From one app on LoRa to another, through the Stump (1.0.0-beta.158): the
+# other's own announce, as it came, so the rest goes to them directly
+paul = Identity()
+PAUL, PANN = ann_of(paul, "Paul")
+put_announce(PAUL, PANN, AIR)
+AIR.sent.clear()
+rrc_mesh._introduce(PHONE.hex(), "/msg Paul bonjour")
+rrc_mesh._introduce(PHONE.hex(), "/msg Paul encore")
+pa = out(const.PKT_ANNOUNCE)
+check("an app writes '/msg Paul', on LoRa too: it's told his address, once, signed by him",
+      [(x.destination_hash, bytes(x.data)) for x in pa] == [(PAUL, PANN)] and "Paul" in rrc.reachable_nicks(), (len(pa), rrc.reachable_nicks()))
+rrc_mesh._introduce(PAUL.hex(), "/msg Paul moi")
+check("... never his own", not [x for x in out(const.PKT_ANNOUNCE)][1:])
+
 # The key answers, signed
 N = "00112233445566778899aabbccddeeff"
 s, d = web('/rrc/key?nick=alice&n=' + N)
@@ -271,7 +285,7 @@ KH = 'ef' * 16
 letters.give(A, ANN.hex())
 Transport.path_table.pop(ALICE, None)
 check("another Stump asks for the phone's key: told it's on LoRa, then the key", rrc_mesh._key_text("Odile") ==
-      "[KEYVIA] Odile lora\n[KEY] Odile " + rrc._b64(data=phone.get_public_key()), rrc_mesh._key_text("Odile"))
+      "[KEYVIA] Odile lora\n[KEYVOICE] Odile codec2\n[KEY] Odile " + rrc._b64(data=phone.get_public_key()), rrc_mesh._key_text("Odile"))
 rrc_mesh._remote_seen(KH, "carol", "Rover")
 rrc_mesh._ask_key("@" + KH + ":carol", steady.s())
 carol = Identity().get_public_key()

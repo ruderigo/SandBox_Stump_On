@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0-beta.158
+**Voice notes sealed end to end** (Rodrigo, 25 and 27 Dec). Until now a voice note went unsealed, even in a 🔒 conversation, and one to someone on another Stump arrived without its sound, though its sender was told it was sent.
+- **Between browsers, on one Stump or across Stumps:** the note is sealed and signed like a text DM, and the Stumps can't open it. The browser that plays it checks who signed it and how long it really is.
+- **To someone on LoRa** (FireFly, Sideband or any LXMF app): sealed, in Codec 2, in numbered pieces of one packet each. The next piece leaves when the last one's receipt is in. An app that puts the pieces together plays one note; another plays each piece (about 1.7 s).
+- **From an app on LoRa:** pieces sent the same way become one note on the page.
+- **Your own notes come back** after a refresh, as your texts do: a copy sealed to you, the same 60 messages and 72 hours.
+- **/admin, On the air:** voice notes to LoRa in **Codec 2** (the default, about 13 s of radio for 15 s of voice at SF8 / 125 kHz), in **Opus** (about 70 s; only for apps that put the pieces together), or **none**: the sender is then told. The setting is that of the Stump whose radio is used. It can't see inside a sealed message, so it guides the chat's own page, not a modified app.
+- To someone on a Stump older than this one: refused, and said, instead of arriving without its sound.
+
+**From one LoRa app to another:** after a first `/msg bob` through the Stump, the app is told bob's own address, so what follows can go to him directly, sealed from the Stump. The first message still isn't.
+
+Not yet: a browser on plain HTTP (not secure, as before). A voice note an app sends through the Stump with `/msg` isn't sealed from it.
+
 ## 1.0.0-beta.157
 **Every Stump is listed again, whatever the room** (Rodrigo's bench, 27 Dec). Since beta.153 a Stump that says it's one in its announce was listed only from the room it sits in (`#wifi-mesh`). It was connected all along, only not shown. The chat's list of users now has every known Stump, for the page and the apps. `/names` and the rooms' counts are as before.
 

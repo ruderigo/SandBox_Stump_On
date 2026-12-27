@@ -48,6 +48,17 @@ check("without the password: refused", s.startswith("403") and stamps.mode() == 
 s, ct, b = admin_page()
 check("closed: what it refused is listed", "Refused (closed)" in b and "Refused without a stamp" in b)
 req('/admin/air', body=b"admin_pass=pw&announce_min=2&stamps=hybrid")
+# Voice notes to LoRa, in the same card (1.0.0-beta.158); a config.py from
+# before it has no such line.
+import rrc
+open("config.py", "w").write("\n".join(l for l in cfg.split("\n") if not l.startswith("VOICE_LORA")))
+s, ct, b = admin_page()
+check("voice notes to LoRa: Codec 2 ticked, Opus and none offered", "name='voice_lora' value='codec2' checked" in b
+      and "name='voice_lora' value='opus'>" in b and "name='voice_lora' value='off'>" in b)
+req('/admin/air', body=b"admin_pass=pw&announce_min=2&stamps=hybrid&voice_lora=off")
+check("... none: at once, and kept in config.py", rrc.VOICE_LORA[0] == "off" and "VOICE_LORA = 'off'" in open("config.py").read(), rrc.VOICE_LORA)
+check("... shown ticked", "name='voice_lora' value='off' checked" in admin_page()[2])
+rrc.set_voice_lora("codec2")
 open("config.py", "w").write(cfg)
 
 # What the stamps did, in words.

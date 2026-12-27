@@ -448,6 +448,8 @@ function e2eStranger(m, raw, held){
     if(e2eSeen(r.id, m)) return;
     Object.keys(dmThreads).concat(lastUsers).forEach(function(n){ if(n.toLowerCase()===who.toLowerCase()) who=n; });
     m.nick=who; m.body=r.text; m.sealed=m.secure=true;
+    if(r.piece && !e2ePiece(m, who, r)) return;
+    if(r.voice) e2eSound(m, r.voice);
     e2eFile(m, who);
     if(e2eChanged(who, E2E.hex(r.pub))) e2eNote(who, I18N_E2E.changed.replace('{nick}', who));
   }).catch(function(e){
@@ -455,6 +457,34 @@ function e2eStranger(m, raw, held){
     strangers.push([m, raw, Date.now(), held||'mesh-'+from.slice(0,4)]);
     if(!held){ m.nick='mesh-'+from.slice(0,4); m.body=I18N_E2E.stranger; e2eFile(m, m.nick); }
   });
+}
+// Voice notes inside sealed DMs (1.0.0-beta.158): whole, or in pieces that
+// came by radio, put together under the first one that came ("\u266a 3/9"
+// until they're all here; Codec 2 plays with what came).
+var pieces={};
+function e2eSound(m, v){
+  m.local={mode:v.mode, bits:v.bits};
+  m.body=E2E.noteLabel(E2E.noteMs(v.mode, v.bits));
+}
+function e2ePiece(m, who, r){
+  var c=r.piece, key=r.from+':'+c.id, g=pieces[key], have, bits, at=0;
+  if(!g){
+    var ks=Object.keys(pieces);
+    if(ks.length>40) delete pieces[ks[0]];
+    g=pieces[key]={m:m, parts:{}, n:c.n, mode:c.mode};
+  }
+  if(c.n!==g.n || c.mode!==g.mode) return false;
+  g.parts[c.i]=c.bits;
+  have=Object.keys(g.parts).map(Number).sort(function(a,b){ return a-b; });
+  if(have.length===g.n || g.mode!==16){
+    bits=new Uint8Array(have.reduce(function(s,i){ return s+g.parts[i].length; }, 0));
+    have.forEach(function(i){ bits.set(g.parts[i], at); at+=g.parts[i].length; });
+    e2eSound(g.m, {mode:g.mode, bits:bits});
+  }
+  if(have.length<g.n) g.m.body='\u266a '+have.length+'/'+g.n;
+  if(g.m===m) return true;
+  if(viewingDM===who) openDM(who);
+  return false;
 }
 function e2eFile(m, who){
   adoptThread(who);
@@ -492,6 +522,12 @@ function e2eOpen(m){
      if(e2eTwice(raw, m)) return;
      if(other){ m.body=I18N_E2E.other.split('{nick}').join(m.nick).replace('{who}', other); return; }
      m.body=r.text;
+     if(r.piece && !e2ePiece(m, thread, r)){
+       var i=(dmThreads[thread]||[]).indexOf(m);
+       if(i>=0) dmThreads[thread].splice(i,1);
+       return;
+     }
+     if(r.voice) e2eSound(m, r.voice);
      if(m.to){ m.secure=!!m.s; return; }
      m.secure=true;
      if(e2eChanged(m.nick, E2E.hex(r.pub))) e2eNote(m.nick, I18N_E2E.changed.replace('{nick}', m.nick));
@@ -900,29 +936,93 @@ function sendVoiceFrom(buf, toNick){
   var to=toNick||viewingDM;
   if(!to) return;
   voiceState(true);
-  var decoded=decodeAny(buf).then(null, function(){ throw 'unreadable'; });
-  Promise.all([decoded, voiceEngine(true)]).then(function(r){
-    var pcm=prepVoice(r[0], VOICE_RATE);
-    if(!pcm){ line(esc(VOICE.length),'local'); voiceState(false); return; }
-    var bits=Opus.encode(pcm);
-    return fetchRetry('/rrc/voice?to='+encodeURIComponent(to)+'&mode='+VOICE_MODE, {method:'POST', body:bits})
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        var mineTag='[DM] <'+nick+'>: ', ok=null;
-        (d.replies||[]).forEach(function(t){ if(ok===null && t.indexOf(mineTag)===0) ok=t; });
-        if(ok!==null){
-          var m={id:0, nick:nick, body:ok.slice(mineTag.length), kind:'dm', at:Date.now(), local:{mode:VOICE_MODE, bits:bits}};
-          var box=dmThreads[to]=dmThreads[to]||[]; box.push(m);
-          if(viewingDM===to) render(m);
-        } else {
-          (d.replies||[]).forEach(function(t){ labelled(line(esc(t),'local'), t.charAt(0)); });
+  var decoded=decodeAny(buf).then(null, function(){ throw 'unreadable'; }), q='/rrc/voice?to='+encodeURIComponent(to);
+  function post(u, body){ return fetchRetry(u, {method:'POST', body:body}).then(function(r){ return r.json(); }); }
+  // Sealed when this browser can and the key is known, as a text (send()).
+  var key=!ME ? Promise.resolve(null) : e2eKeyWait('nick='+encodeURIComponent(to)).then(function(k){
+    if(k && e2eChanged(k.nick, k.pub)) e2eNote(to, I18N_E2E.changed.replace('{nick}', k.nick));
+    var p=k ? k.pub : e2eRemembered(to);
+    return p ? E2E.unhex(p) : null;
+  });
+  // What it may be: the codec, whole or in pieces for the radio, or none.
+  function plan(n){
+    return fetchRetry('/rrc/voice?for='+encodeURIComponent(to)).then(function(r){ return r.json(); }).then(function(d){
+      return d.asking && n<14 ? wait(1500).then(function(){ return plan(n+1); }) : d;
+    });
+  }
+  decoded.then(function(ab){
+    return key.then(function(pub){ return plan(0).then(function(how){
+      if(how.no){ line(esc(how.no),'local'); return; }
+      var mode=how.mode===4 ? 4 : VOICE_MODE, pcm=prepVoice(ab, mode===4 ? 8000 : VOICE_RATE);
+      if(!pcm){ line(esc(VOICE.length),'local'); return; }
+      return voiceEngine(mode===16).then(function(){
+        var note={mode:mode, bits:mode===16 ? Opus.encode(pcm) : Codec2.encode(mode, pcm)}, ms=0, d;
+        if(!pub) d=post(q+'&mode='+mode, note.bits);
+        else{
+          ms=E2E.noteMs(mode, note.bits);
+          d=how.lora ? E2E.sealPieces(ME, pub, note).then(function(ps){ return sendPieces(q+'&sealed=p&ms='+ms, ps, 0); })
+            : E2E.sealNote(ME, pub, note, E2E.noteLabel(ms)).then(function(s){ return post(q+'&sealed=1&ms='+ms, s); });
         }
-        voiceState(false);
+        return d.then(function(d){ return voiceSent(to, note, d, !!pub); });
       });
-  }).catch(function(e){
+    }); });
+  }).then(function(){ voiceState(false); }).catch(function(e){
     // A recording the browser can't decode is not a connection problem.
     line(esc(e==='unreadable' ? VOICE.unreadable : I18N_NOT_SENT),'err');
     voiceState(false);
+  });
+}
+// The pieces, each behind its length, as many as fit in one request.
+function sendPieces(u, ps, part){
+  var n=0, size=0, body, at=0;
+  while(n<ps.length && size+2+ps[n].length<=8000){ size+=2+ps[n].length; n++; }
+  body=new Uint8Array(size);
+  ps.slice(0,n).forEach(function(p){ body[at]=p.length>>8; body[at+1]=p.length&255; body.set(p, at+2); at+=2+p.length; });
+  return fetchRetry(u+'&part='+part, {method:'POST', body:body}).then(function(r){ return r.json(); }).then(function(d){
+    var ok=(d.replies||[]).some(function(t){ return t.indexOf('[DM] <'+nick+'>: ')===0; });
+    return ok && n<ps.length ? sendPieces(u, ps.slice(n), part+1) : d;
+  });
+}
+function voiceSent(to, note, d, secure){
+  var mineTag='[DM] <'+nick+'>: ', ok=null;
+  (d.replies||[]).forEach(function(t){ if(ok===null && t.indexOf(mineTag)===0) ok=t; });
+  if(ok===null){
+    (d.replies||[]).forEach(function(t){ labelled(line(esc(t),'local'), t.charAt(0)); });
+    return;
+  }
+  // Your own copy, sealed to you, kept with your DMs (as a text's).
+  var ms=ME ? E2E.noteMs(note.mode, note.bits) : 0;
+  return (!ME ? Promise.resolve({}) : E2E.sealNote(ME, ME.pub, note, E2E.noteLabel(ms)).then(function(s){
+    return fetchRetry('/rrc/voice?sealed=me&ms='+ms, {method:'POST', body:s});
+  }).then(function(r){ return r.json(); }).catch(function(){ return {}; })).then(function(c){
+    if(c.sent_id && c.held) held[c.sent_id]=c.held;
+    if(c.sent_id && dmSeen[c.sent_id]){ setHeld(held); return; }
+    if(c.sent_id) dmSeen[c.sent_id]=1;
+    var m={id:c.sent_id||0, nick:nick, body:ok.slice(mineTag.length), kind:'dm', at:Date.now(), secure:secure, local:note};
+    var box=dmThreads[to]=dmThreads[to]||[]; box.push(m);
+    if(viewingDM===to) render(m);
+    (d.replies||[]).forEach(function(t){ if(t.indexOf(mineTag)!==0) labelled(line(esc(t),'local'), t.charAt(0)); });
+  });
+}
+// A sealed note, fetched and opened when it's played: who signed it is
+// checked, and how long it really is.
+function openNote(m){
+  if(!ME) return Promise.reject(I18N_E2E.here);
+  return fetchRetry('/rrc/voice?id='+m.id).then(function(r){ if(!r.ok) throw 0; return r.arrayBuffer(); }).then(function(a){
+    var other=null;
+    return E2E.openRaw(ME, new Uint8Array(a), function(h){
+      if(m.to) return h===E2E.hex(ME.address) ? ME.pub : null;
+      return e2eSigner(m.nick, h).then(function(s){ if(!s) return null; other=s.other; return s.pub; });
+    }).then(function(r){
+      if(other) throw I18N_E2E.other.split('{nick}').join(m.nick).replace('{who}', other);
+      if(!r || !r.voice) throw I18N_E2E.notmine;
+      var ms=E2E.noteMs(r.voice.mode, r.voice.bits);
+      if(ms>VOICE_MAX_S*1000+200) throw VOICE.unplayable;
+      var was=m.body;
+      m.body=E2E.noteLabel(ms); m.secure=m.to ? !!m.s : true; m.local=r.voice;
+      if(was!==m.body && viewingDM) openDM(viewingDM);
+      return r.voice;
+    }, function(){ throw I18N_E2E.bad; });
   });
 }
 function voiceFailed(){ line(esc(VOICE.unreadable),'err'); voiceState(false); }
@@ -956,13 +1056,19 @@ vfile.onchange=function(){
   if(f) readFile(f).then(sendVoiceFrom, voiceFailed);
 };
 function addPlay(p, m){
-  var mode=m.local ? m.local.mode : m.voice.mode;
+  var mode=m.local ? m.local.mode : m.voice.sealed ? 16 : m.voice.mode;
   if([3,4,5,6,7,8,9,16].indexOf(mode)<0){
     var u=document.createElement('small'); u.textContent=' ('+VOICE.unplayable+')'; p.appendChild(u); return;
   }
   var b=document.createElement('button'); b.className='play'; b.textContent='\u25b6'; b.title=VOICE.record;
   b.onclick=function(){
     var ctx=audioCtx();   // created inside the tap, so playback is allowed
+    if(!m.local && m.voice.sealed){
+      b.disabled=true;
+      openNote(m).then(function(v){ mode=v.mode; b.disabled=false; b.onclick(); },
+        function(e){ b.disabled=false; line(esc(typeof e==='string' ? e : I18N_E2E.bad),'err'); });
+      return;
+    }
     var bits=m.local ? Promise.resolve(m.local.bits)
       : fetchRetry('/rrc/voice?id='+m.id).then(function(r){ if(!r.ok) throw 0; return r.arrayBuffer(); })
           .then(function(a){ return new Uint8Array(a); });
@@ -1284,6 +1390,7 @@ function poll(){
        var box=dmThreads[th]=dmThreads[th]||[];
        box.push(m);
        if(String(m.body).indexOf('e2e1:')===0) e2eOpen(m);
+       else if(m.to && m.voice) m.secure=!!m.s;       // (your own copy of a note)
        if(viewingDM===th){ render(m); }
        else if(!m.to){ dmUnread[th]=(dmUnread[th]||0)+1; }
      });

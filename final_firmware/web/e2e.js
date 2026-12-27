@@ -319,18 +319,81 @@
 
   // -- a DM: LXMF, signed, sealed -----------------------------------------
   async function seal(me, toPub, text, ts) {
+    return PREFIX + b64(await sealRaw(me, toPub, mpPayload(ts || Date.now() / 1000, new Uint8Array(0), enc.encode(text))));
+  }
+  async function sealRaw(me, toPub, payload) {
     var dest = await lxmfAddress(toPub), src = me.address;
-    var payload = mpPayload(ts || Date.now() / 1000, new Uint8Array(0), enc.encode(text));
     var hashed = cat([dest, src, payload]);
     var sig = u8(await C.sign({ name: "Ed25519" }, me.e.privateKey, cat([hashed, await sha256(hashed)])));
-    return PREFIX + b64(cat([dest, await encryptFor(toPub, cat([src, sig, payload]))]));
+    return cat([dest, await encryptFor(toPub, cat([src, sig, payload]))]);
+  }
+  // -- voice notes (1.0.0-beta.158) ---------------------------------------
+  // Whole: LXMF's audio field, [mode, sound], as FireFly and Sideband send.
+  function sealNote(me, toPub, note, label) {
+    var p = mpPayload(Date.now() / 1000, new Uint8Array(0), enc.encode(label));
+    return sealRaw(me, toPub, cat([p.slice(0, p.length - 1), new Uint8Array([0x81, 7, 0x92, note.mode]), mpBin(note.bits)]));
+  }
+  // In pieces of one LoRa packet each, for an app: LXMF's custom fields say
+  // which piece of which note, {0xFB: "vn", 0xFC: [note, i, n, mode]}. A
+  // Codec 2 piece is a note of its own too, in the audio field (whole frames:
+  // an app that doesn't put them together plays it); a piece of an Opus file
+  // isn't, and goes as a fifth item instead.
+  var PIECE_MAX = 303;                          // payload bytes one packet holds (letters.MAX_TEXT + 16)
+  function piecePayload(id, i, n, mode, bits) {
+    var p = mpPayload(Date.now() / 1000, new Uint8Array(0), enc.encode("\u266a " + (i + 1) + "/" + n)), opus = mode === 16;
+    return cat([p.slice(0, p.length - 1), opus ? new Uint8Array([0x82]) : cat([new Uint8Array([0x83, 7, 0x92, mode]), mpBin(bits)]),
+                new Uint8Array([0xcc, 0xfb, 0xa2, 0x76, 0x6e, 0xcc, 0xfc, opus ? 0x95 : 0x94, 0xce]), id, new Uint8Array([i, n, mode]),
+                opus ? mpBin(bits) : new Uint8Array(0)]);
+  }
+  async function sealPieces(me, toPub, note) {
+    var room = PIECE_MAX - piecePayload(new Uint8Array(4), 98, 99, note.mode, new Uint8Array(256)).length + 256;
+    var bpf = { 3: 4, 4: 6, 5: 7, 6: 7, 7: 8, 8: 6, 9: 8 }[note.mode] || 1;
+    room -= room % bpf;
+    var n = Math.ceil(note.bits.length / room), id = root.crypto.getRandomValues(new Uint8Array(4)), out = [];
+    for (var i = 0; i < n; i++)
+      out.push(await sealRaw(me, toPub, piecePayload(id, i, n, note.mode, note.bits.slice(i * room, (i + 1) * room))));
+    return out;
+  }
+  // What a message's fields hold: {voice: {mode, bits}} or {piece: {id, i, n, mode, bits}}.
+  function sound(f) {
+    if (!f || typeof f !== "object") return {};
+    var a = f[7], c = f[0xfc], t = f[0xfb];
+    if (t instanceof Uint8Array) t = dec.decode(t);
+    var bits = Array.isArray(a) && a[1] instanceof Uint8Array ? a[1] : null;
+    if (t === "vn" && Array.isArray(c) && c[2] > 0 && c[2] <= 64 && c[1] >= 0 && c[1] < c[2]) {
+      if (!bits && c[4] instanceof Uint8Array) bits = c[4];
+      if (bits) return { piece: { id: String(c[0]), i: c[1], n: c[2], mode: c[3], bits: bits } };
+    }
+    return bits ? { voice: { mode: a[0], bits: bits } } : {};
+  }
+  // How long a note is, in ms: Codec 2 from its size; Opus from its last
+  // page's position (at 48 kHz) less the start to skip.
+  function noteMs(mode, b) {
+    var t = { 3: [4, 40], 4: [6, 40], 5: [7, 40], 6: [7, 40], 7: [8, 40], 8: [6, 20], 9: [8, 20] }[mode], i, last = 0;
+    if (t) return Math.floor(b.length / t[0]) * t[1];
+    if (mode !== 16 || b.length < 47) return 0;
+    var v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    for (i = 0; i + 27 <= b.length && v.getUint32(i) === 0x4f676753;) {
+      if (v.getUint32(i + 6, true) !== 0xffffffff) last = v.getUint32(i + 6, true);
+      var seg = b[i + 26], size = 0;
+      for (var k = 0; k < seg; k++) size += b[i + 27 + k] || 0;
+      i += 27 + seg + size;
+    }
+    return Math.max(0, Math.floor((last - v.getUint16(28 + 10, true)) / 48));
+  }
+  function noteLabel(ms) {
+    var t = Math.floor((ms + 50) / 100);
+    return "\u266a " + Math.floor(t / 10) + "." + (t % 10) + " s";
   }
   // {text, from (the sender's LXMF address, hex), ts}, or null: not
   // sealed for me. lookup(addressHex) -> the sender's 64-byte public key.
   // Throws when it opens but doesn't check out (signature, sender unknown).
   async function open(me, line, lookup) {
     if (!isSealed(line)) return null;
-    var raw = unb64(line.slice(PREFIX.length));
+    return openRaw(me, unb64(line.slice(PREFIX.length)), lookup);
+  }
+  async function openRaw(me, raw, lookup) {
+    raw = u8(raw);
     if (!same(raw.slice(0, 16), me.address)) return null;
     var inner = await decryptWith(me, raw.slice(16));
     var src = inner.slice(0, 16), sig = inner.slice(16, 80), payload = mpFirst(inner.slice(80), 4);
@@ -341,8 +404,8 @@
     var hashed = cat([me.address, src, payload]), h = await sha256(hashed);
     var keys = await pubKeys(pub);
     if (!await C.verify({ name: "Ed25519" }, keys[1], sig, cat([hashed, h]))) throw new Error("bad signature");
-    var p = mpRead(payload);
-    return { text: dec.decode(u8(p[2])), from: hex(src), ts: p[0], pub: pub, id: hex(h) };
+    var p = mpRead(payload), s = sound(p[3]);
+    return { text: dec.decode(u8(p[2])), from: hex(src), ts: p[0], pub: pub, id: hex(h), voice: s.voice, piece: s.piece };
   }
   function isSealed(line) { return typeof line === "string" && line.indexOf(PREFIX) === 0; }
 
@@ -410,6 +473,7 @@
   }
 
   root.E2E = { PREFIX: PREFIX, supported: supported, mine: mine, newIdentity: newIdentity, seal: seal, open: open,
+               sealNote: sealNote, sealPieces: sealPieces, openRaw: openRaw, noteMs: noteMs, noteLabel: noteLabel,
                prove: prove, rawOf: rawOf, fromRaw: fromRaw, loginValue: loginValue, fromPassword: fromPassword, lock: lock,
                unlock: unlock, relock: relock, profileId: profileId, keepProfile: keepProfile, dropProfile: dropProfile,
                jsSha256: jsSha256, jsPbkdf2: jsPbkdf2, KDF_N: KDF_N,

@@ -112,13 +112,36 @@ const SITE = process.argv[2], WHO = process.argv[3];
   await go();                                              // the app answers to alice's address
   await p.waitForFunction((w) => (dmThreads[w] || []).filter((m) => m.nick === w).length > 1, WHO, { timeout: 30000 }).catch(() => {});
   await p.waitForTimeout(1500);
+  // A 5 s voice note to the app: Codec 2, sealed, in pieces; and hers, in two
+  await p.evaluate((w) => {
+    const sr = 16000, n = sr * 5, buf = new ArrayBuffer(44 + n * 2), d = new DataView(buf);
+    const s = (o, t) => { for (let i = 0; i < t.length; i++) d.setUint8(o + i, t.charCodeAt(i)); };
+    s(0, "RIFF"); d.setUint32(4, 36 + n * 2, true); s(8, "WAVEfmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+    d.setUint32(24, sr, true); d.setUint32(28, sr * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); s(36, "data"); d.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, Math.sin(i / 5) * 8000, true);
+    sendVoiceFrom(buf, w);
+  }, WHO);
+  await p.waitForFunction((w) => (dmThreads[w] || []).some((m) => m.local), WHO, { timeout: 30000 }).catch(() => {});
+  out.note_mark = await p.evaluate(() => { const e = document.querySelector("#log .held"); return e && e.textContent; });
+  await p.waitForTimeout(12000);
+  out.note_mark_after = await p.evaluate(() => !!document.querySelector("#log .held"));
+  out.note = await p.evaluate((w) => (dmThreads[w] || []).filter((m) => m.local).map((m) => [m.nick, m.body, m.local.mode, m.local.bits.length, E2E.hex(m.local.bits), !!m.secure]), WHO);
+  console.log("NOTE");
+  await go();
+  out.theirs = await p.evaluate((w) => (dmThreads[w] || []).filter((m) => m.local && m.nick === w).map((m) => [m.body, m.local.bits.length, !!m.secure]), WHO);
+  out.log = await p.evaluate(() => Array.from(document.querySelectorAll("#log p")).map((e) => e.textContent));
   out.thread = await thread();
   out.names = await p.evaluate(() => Object.keys(dmThreads));
   out.holds = await p.evaluate(async () => (await (await fetch("/rrc/poll?room=main&since=0")).json()).dms.map((m) => [m.nick, m.to || "", m.body.slice(0, 5)]));
   await p.reload();
-  await p.waitForFunction((w) => (window.dmThreads && dmThreads[w] || []).length > 3, WHO, { timeout: 20000 }).catch(() => {});
+  await p.waitForFunction((w) => (window.dmThreads && dmThreads[w] || []).length > 5, WHO, { timeout: 20000 }).catch(() => {});
   await p.waitForTimeout(1500);
   out.reloaded = await thread();
+  // The note she sent, from her own sealed copy: opened when played
+  out.copy = await p.evaluate(async (w) => {
+    const m = (dmThreads[w] || []).find((m) => m.voice && m.to);
+    return m ? [m.voice.sealed, (await openNote(m)).bits.length, m.body] : null;
+  }, WHO).catch((e) => String(e));
   console.log("RESULT " + JSON.stringify(out));
   await browser.close();
 })().catch((e) => { console.log("RESULT " + JSON.stringify({ crash: String(e) })); process.exit(0); });
@@ -170,6 +193,10 @@ def scenario(url, where):
                 tell("write %s %s" % (alice, json.dumps(t)))
                 time.sleep(4)
             js.stdin.write("go\n"), js.stdin.flush()
+        elif l.startswith("NOTE"):
+            tell("voice " + alice)
+            time.sleep(9)
+            js.stdin.write("go\n"), js.stdin.flush()
         elif l.startswith("RESULT "):
             out = json.loads(l[7:])
             break                        # (node waits on its stdin: it never ends by itself)
@@ -186,9 +213,17 @@ def scenario(url, where):
     check("... shown as two on her page", [m[1] for m in out.get("sent") or []] == [x["text"] for x in first], out.get("sent"))
     theirs = [m for m in out.get("thread") or [] if m[0] == who]
     check("the app's answers open on her page, in Odile's thread, sealed", theirs == [
-        [who, "Oui, à midi !", True], [who, "Apporte le café.", True]] and out.get("names") == [who], (out.get("thread"), out.get("names")))
+        [who, "Oui, à midi !", True], [who, "Apporte le café.", True], [who, "♪ 2.0 s", True]] and out.get("names") == [who], (out.get("thread"), out.get("names")))
     check("... and the app is told they were opened", len(until("DELIVERED ", 2, 10)) == 2, got)
-    check("the Stump holds them sealed only", out.get("holds") and all(x[2] == "e2e1:" for x in out["holds"]), out.get("holds"))
+    check("the Stump holds them sealed only", out.get("holds") and all(x[2] == "e2e1:" or x[2] == "♪ 5.0" for x in out["holds"]), out.get("holds"))
+    v, note = [json.loads(x[6:]) for x in lines("VOICE ")], (out.get("note") or [[0] * 6])[0]
+    check("alice's voice note reaches the app in Codec 2 pieces, from her, signed", v and note[2] == 4 and all(x["from"] == alice and x["ok"] and x["audio"][0] == 4 for x in v)
+          and len(v) == v[0]["of"][2] and note[5] is True, (v, note))
+    check("... numbered, and whole once put together", "".join(x["audio"][1] for x in sorted(v, key=lambda x: x["of"][1])) == note[4], (len(v), note[3]))
+    if where == "here":
+        check("... said as sent by radio until every piece is there", "radio" in (out.get("note_mark") or "") and out.get("note_mark_after") is False, (out.get("note_mark"), out.get("note_mark_after")))
+    check("the app's own note, in two pieces: one on her page, with its sound", out.get("theirs") == [["♪ 2.0 s", 300, True]], (out.get("theirs"), out.get("log")))
+    check("... and hers comes back after a refresh, sealed, and plays", out.get("copy") == [True, note[3], "♪ 5.0 s"], out.get("copy"))
     check("after a refresh: the same thread, once each", sorted(map(str, out.get("reloaded") or [])) == sorted(map(str, out.get("thread") or [])), (out.get("reloaded"), out.get("thread")))
     if FAIL:
         print("APP:", *got[-30:], sep="\n  ")

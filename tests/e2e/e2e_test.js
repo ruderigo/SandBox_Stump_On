@@ -99,6 +99,27 @@ function rns(cmd, arg) {
   let guestHeld = true;
   try { await crypto.subtle.exportKey("pkcs8", (await E.newIdentity()).x.privateKey); } catch (e) { guestHeld = false; }
   check("a guest's identity is non-exportable", !guestHeld);
+  // Voice notes (1.0.0-beta.158): whole, and in pieces of one LoRa packet
+  const fs2 = 16 + 464, b64 = (r) => "e2e1:" + E.b64(r), them = E.unhex(stump.pub);
+  const c2 = new Uint8Array(2250).map((_, i) => i * 7), opus = new Uint8Array(13400).map((_, i) => i * 5);
+  const whole = rns("open", { prv: stump.prv, sealed: b64(await E.sealNote(me, them, { mode: 16, bits: opus }, "\u266a 15.0 s")), sender_pub: E.hex(me.pub) });
+  check("a note sealed whole: LXMF's audio field, signature good", whole.sig_ok && whole.text === "\u266a 15.0 s" && whole.fields["7"][0] === 16 && whole.fields["7"][1] === E.hex(opus));
+  for (const [mode, bits, most] of [[4, c2, 9], [16, opus, 52]]) {
+    const ps = await E.sealPieces(me, them, { mode, bits }), got = ps.map((p) => rns("open", { prv: stump.prv, sealed: b64(p), sender_pub: E.hex(me.pub) }));
+    check("mode " + mode + " in " + ps.length + " pieces, each fits one packet", ps.length <= most && ps.every((p) => p.length <= fs2), ps.map((p) => p.length));
+    const part = (g) => mode === 16 ? g.fields["252"][4] : g.fields["7"][1];
+    check("... numbered, signed, nothing lost", got.every((g, i) => g.sig_ok && g.fields["251"] === "vn" && g.fields["252"][1] === i && g.fields["252"][2] === ps.length
+          && g.fields["252"][0] === got[0].fields["252"][0]) && got.map(part).join("") === E.hex(bits), got[0]);
+    if (mode === 4) check("... each piece whole frames: a note of its own", got.every((g) => g.fields["7"][0] === 4 && part(g).length / 2 % 6 === 0));
+  }
+  const you = await E.newIdentity(), r1 = await E.openRaw(you, await E.sealNote(me, you.pub, { mode: 4, bits: c2 }, "x"), async () => me.pub);
+  const r2 = await E.openRaw(you, (await E.sealPieces(me, you.pub, { mode: 16, bits: opus }))[1], async () => me.pub);
+  check("opened in a browser: the note; a piece, its place", r1.voice.mode === 4 && E.hex(r1.voice.bits) === E.hex(c2) && r2.piece.i === 1 && r2.piece.mode === 16 && !r2.voice, r2);
+  check("its length, from the sound itself", E.noteMs(4, c2) === 15000 && E.noteLabel(15000) === "\u266a 15.0 s" && E.noteMs(16, opus) === 0);
+  const Opus = require(path.join(ROOT, "final_firmware", "web", "opus.js"));
+  await Opus.load(fs.readFileSync(path.join(ROOT, "final_firmware", "web", "opus.wasm")));
+  const real = Opus.encode(new Int16Array(16000 * 3).map((_, i) => Math.sin(i / 9) * 9000));
+  check("... an Opus note's too, as opus.js says it", E.noteMs(16, real) === Math.floor(Opus.durationMs(real)) && Math.abs(E.noteMs(16, real) - 3000) < 100, [E.noteMs(16, real), Opus.durationMs(real)]);
   console.log("FAILURES: " + JSON.stringify(FAIL));
   process.exit(FAIL.length ? 1 : 0);
 })().catch((e) => { console.log("FAIL crashed  " + e.stack); process.exit(1); });

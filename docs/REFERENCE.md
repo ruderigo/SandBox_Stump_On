@@ -682,6 +682,27 @@ Every command and reply is in
   `<packet hash> <signature>` to `/rrc/proof` once it opened it: the app's
   proof. Between Stumps: `[KEYVIA] nick lora` before a `[KEY]` answer, and
   `[KEYTO] <address> <app>`: tell your app this address, at once.
+- **Sealed voice notes** (1.0.0-beta.158). Inside, an LXMF message with its
+  sound in the audio field, `{7: [mode, sound]}`, text `♪ 5.0 s`. First
+  `GET /rrc/voice?for=<nick>` says what a note to them may be: `{"mode": 16}`
+  or `{"mode": 4}`, with `"lora": true` when it goes in pieces, `{"no": "why"}`,
+  or `{"asking": true}` (ask again). Then `POST /rrc/voice?to=<nick>&ms=<length>`:
+  - `&sealed=1`: the whole note, sealed bytes (address first, not base64);
+  - `&sealed=p&part=0`, `1`...: its pieces, each behind its length (2 bytes, big
+    end first), 480 bytes at most each, 64 in all;
+  - `?sealed=me&ms=`: right after, your own copy, sealed to you; `"sent_id"`.
+
+  In the poll a sealed note's `"voice"` has `"sealed": true` and no `"mode"`;
+  `GET /rrc/voice?id=` gives the sealed bytes. A **piece** is an LXMF message
+  of its own with LXMF's custom fields, `{0xFB: "vn", 0xFC: [note, i, n, mode]}`:
+  a random 32-bit number for the note, the piece (from 0), how many, the codec.
+  Codec 2: whole frames, in the audio field too. Opus: no audio field, the
+  bytes are a fifth item. What LoRa takes is `config.VOICE_LORA` (`/admin`, On
+  the air): `codec2`, `opus` or `off`. Between Stumps (beacon `vs`): `[DM>rod]
+  <alice> ♪ 5.0 s` with the audio field, or, sealed, `{0xFB: "stump-sv", 0xFC:
+  ["w" or "p", ms, bytes, group]}`; `[KEYVOICE] nick codec2` beside `[KEYVIA]`.
+- **From LoRa to LoRa** (1.0.0-beta.158): an app that writes `/msg bob` to the
+  Stump is sent bob's own announce when he's on LoRa too, once in 6 hours.
 - `GET /rrc/key?nick=...&n=<32 random hex>` adds `"sig"`: this Stump's
   signature over `stump-key-of:<n>:<nick>:<pub>`, by the key in `/hello`.
 - **What the page checks** (1.0.0-beta.147): a sealed DM signed by someone

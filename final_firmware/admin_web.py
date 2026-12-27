@@ -1327,7 +1327,7 @@ async def _r_post_admin_setup(reader, writer, method, path, headers, ip, identif
                   "CREDIT_WEIGHTS": "admin_setup_files", "AUTH_MODE": "admin_setup_access",
                   "PC_STORAGE_MB": "admin_setup_storage", "PC_KEEP_AWAKE": "admin_setup_computer",
                   "REANNOUNCE_INTERVAL": "admin_setup_announce", "LXMF_STAMPS": "admin_setup_stamps",
-                  "STAMPS": "admin_setup_rns_stamps"}
+                  "STAMPS": "admin_setup_rns_stamps", "VOICE_LORA": "admin_voice_lora"}
         what = ", ".join(i18n.t(labels.get(k, k), lang).split(" (")[0] for k in later)
         notice = "<p class='sub'><b>" + billboard._esc(msg or i18n.t("admin_setup_later", lang, what=what)) + "</b></p>"
         names = fserv._list_files() if fserv.sd_ok else []
@@ -2205,6 +2205,9 @@ def _render_admin_stamps_section(lang, pw):
     mode = "".join("<label class='opt'><input type='radio' name='stamps' value='" + m + "'"
                    + (" checked" if (m == "closed") == closed else "") + "> <span><b>" + T("admin_st_mode_" + m) + "</b><br><small>"
                    + T("admin_st_mode_" + m + "_note") + "</small></span></label>" for m in ("hybrid", "closed"))
+    voice = "".join("<label class='opt'><input type='radio' name='voice_lora' value='" + m + "'"
+                    + (" checked" if m == s.get("VOICE_LORA") else "") + "> <span><b>" + T("admin_voice_lora_" + m) + "</b><br><small>"
+                    + T("admin_voice_lora_" + m + "_note") + "</small></span></label>" for m in ("codec2", "opus", "off"))
     return ("<h2 class='sub'>" + T("admin_st_header") + "</h2>"
             "<form method='POST' action='/admin/air' class='post-form' autocomplete='off'>"
             "<input type='hidden' name='admin_pass' value='" + esc(pw) + "'>"
@@ -2218,7 +2221,8 @@ def _render_admin_stamps_section(lang, pw):
             "<label class='opt'><input type='checkbox' name='lxmf_stamps' value='1'"
             + (" checked" if s.get("LXMF_STAMPS") else "") + "> " + T("admin_setup_stamps") + "</label>"
             "<p class='sub'><small>" + T("admin_setup_stamps_note") + "</small></p>"
-            "<button type='submit'>" + T("admin_setup_save") + "</button> "
+            "<p class='sub'><b>" + T("admin_voice_lora") + "</b></p>" + voice
+            + "<button type='submit'>" + T("admin_setup_save") + "</button> "
             "<button type='submit' class='plain' formaction='/admin/announce' formnovalidate>"
             + T("admin_announce_now") + "</button></form>")
 
