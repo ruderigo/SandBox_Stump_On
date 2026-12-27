@@ -447,14 +447,20 @@ class Transport:
         return 0
 
     @staticmethod
+    def _slow_road(interface, pkt_len):
+        """Whether an announce's share there is a second or more (a radio; not
+        Wi-Fi, where it's milliseconds and needs no counting)."""
+        bitrate = getattr(interface, "bitrate", 0) or 0
+        return bitrate > 0 and pkt_len * 8 / bitrate / const.ANNOUNCE_CAP >= 1
+
+    @staticmethod
     def _announce_airtime_ok(interface, pkt_len):
         """Per-interface announce airtime cap (token bucket). Limits announce TX
         to ANNOUNCE_CAP of the link's airtime so a busy mesh does not saturate
-        slow media (LoRa). Excess is dropped (re-announced later), not queued —
-        a deliberate MCU simplification of reference RNS's announce queue."""
-        bitrate = getattr(interface, "bitrate", 0) or 0
-        if bitrate <= 0:
+        slow media (LoRa). What's over it waits its turn (_queue_capped)."""
+        if not Transport._slow_road(interface, pkt_len):
             return True
+        bitrate = interface.bitrate
         now = time.time()
         allowed_at = getattr(interface, "_announce_allowed_at", 0)
         if allowed_at - now > 3600:
@@ -469,6 +475,49 @@ class Transport:
         # of 64 or 128 s -- the cap's wait came out 0 or doubled.
         interface._announce_allowed_at = int(now) + int(tx_time / const.ANNOUNCE_CAP) + 1
         return True
+
+    @staticmethod
+    def _queue_capped(interface, raw):
+        """An announce over the interface's airtime cap waits for its slot
+        there, as in reference RNS (1.0.0-beta.156). It used to be dropped
+        on that interface when another one had taken it: relayed on the
+        Wi-Fi, a Stump was never heard by radio. One per destination, the
+        newest; the oldest in the queue goes first, so each has its turn."""
+        q = getattr(interface, "_announce_queue", None)
+        if q is None:
+            q = interface._announce_queue = {}
+        dest, sig = raw[18:34], bytes(raw[35:])[74:148]
+        if (getattr(interface, "_announce_last", None) or {}).get(dest) == sig:
+            return                         # (this one went out there already)
+        old = q.get(dest)
+        if old is None and len(q) >= const.MAX_ANNOUNCE_TABLE:
+            q.pop(min(q, key=lambda k: q[k][0]))
+        q[dest] = (old[0] if old is not None else time.time(), raw)
+
+    @staticmethod
+    def _service_capped():
+        """job_loop tick: one waiting announce per interface whose slot is free."""
+        for i in Transport.interfaces:
+            q = getattr(i, "_announce_queue", None)
+            if not q or not i.online:
+                continue
+            dest = min(q, key=lambda k: q[k][0])
+            raw = q[dest][1]
+            if Transport._announce_airtime_ok(i, len(raw)):
+                q.pop(dest)
+                Transport._sent_capped(i, raw)
+                if Transport.transmit(i, raw):
+                    Transport.relayed_announces += 1
+                    log("Relay announce " + dest.hex()[:8] + " -> " + i.name + " (waited its turn)", LOG_NOTICE)
+
+    @staticmethod
+    def _sent_capped(interface, raw):
+        last = getattr(interface, "_announce_last", None)
+        if last is None:
+            last = interface._announce_last = {}
+        if len(last) >= const.MAX_ANNOUNCE_TABLE:
+            last.clear()
+        last[bytes(raw[18:34])] = bytes(raw[35:])[74:148]
 
     @staticmethod
     def _enqueue_announce(packet, received_from):
@@ -572,15 +621,15 @@ class Transport:
             # Path responses (blk_rbrd) bypass the airtime cap: they are rare,
             # latency-bound (the requester's path waiter expires in seconds),
             # and get exactly one emission (retries preloaded to PATHFINDER_R).
-            if (not entry[const.IDX_AT_BLK_RBRD]
-                    and not Transport._announce_airtime_ok(interface, len(new_raw))):
-                capped += 1
-                aa = getattr(interface, "_announce_allowed_at", 0)
-                if allowed_at == 0 or aa < allowed_at:
-                    allowed_at = aa
-                if sl(LOG_DEBUG):
-                    log("Announce airtime cap hit on " + str(interface), LOG_DEBUG)
-                continue
+            if not entry[const.IDX_AT_BLK_RBRD] and Transport._slow_road(interface, len(new_raw)):
+                if (getattr(interface, "_announce_last", None) or {}).get(bytes(new_raw[18:34])) == bytes(new_raw[35:])[74:148]:
+                    continue               # (went out there already: a capped road hears it once)
+                if getattr(interface, "_announce_queue", None) or not Transport._announce_airtime_ok(interface, len(new_raw)):
+                    Transport._queue_capped(interface, new_raw)
+                    if sl(LOG_DEBUG):
+                        log("Announce waits for its turn on " + str(interface), LOG_DEBUG)
+                    continue
+                Transport._sent_capped(interface, new_raw)
             if Transport.transmit(interface, new_raw):
                 sent_on.append(interface.name)
         if sent_on:
@@ -2297,6 +2346,8 @@ class Transport:
                 # Rebroadcast queued announces (transport mode).
                 if Transport.transport_enabled and Transport.announce_table:
                     Transport._service_announce_table()
+                if Transport.transport_enabled:
+                    Transport._service_capped()
 
                 # Periodic table maintenance: expiry, offline-interface purge
                 # (WiFi flap), discovery timeouts, cache + rate-window cleanup;

@@ -11,7 +11,7 @@
 - **Light on the radio:** a person's address is told only to the app that needs it, once in 6 hours. An app that writes `/msg nick ...` to the Stump is told nick's address, so what follows can be sealed.
 - Not yet: voice notes, and a browser on plain HTTP (not secure, as before).
 
-**The 2 % cap on relayed announces applies on the Heltec** (from PR #171). It's worked out from the radio's bitrate, which its interfaces never gave: the cap was off. It now comes from the radio's settings (SF, bandwidth, coding rate). Its wait was also wrong on a board, whose numbers are too coarse for today's date in fractions of a second. The flood protection of PR #171 isn't in this release.
+**The 2 % cap on relayed announces applies on the Heltec** (from PR #171). It's worked out from the radio's bitrate, which its interfaces never gave: the cap was off. It now comes from the radio's settings (SF, bandwidth, coding rate). Its wait was also wrong on a board, whose numbers are too coarse for today's date in fractions of a second. An announce over the cap now waits its turn for the radio, as in Reticulum, instead of being lost there when the Wi-Fi had already taken it. The flood protection of PR #171 isn't in this release.
 
 **Key answers signed by the Stump**, when asked with a random number: `GET /rrc/key?nick=...&n=...` adds `"sig"` (`docs/REFERENCE.md`). For the apps, on plain HTTP.
 

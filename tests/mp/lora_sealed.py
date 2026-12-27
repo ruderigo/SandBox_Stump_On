@@ -327,4 +327,30 @@ w._announce_allowed_at = time.time() + 10 * 3600
 check("a clock set back since: relaying isn't held for hours", Transport._announce_airtime_ok(w, 200))
 w2 = WiFiSerialInterface({"name": "H2", "target_host": "192.168.4.3", "target_port": 4242, "bitrate": 0})
 check("a bitrate of 0 in its config still turns the cap off", w2.bitrate == 0 and Transport._announce_airtime_ok(w2, 200))
+
+# Relayed announces over the cap wait their turn on the radio; the Wi-Fi isn't held
+AIR.bitrate, WIFI.bitrate = 3125, 10000000
+Transport.announce_table.clear()
+AIR.sent.clear()
+WIFI.sent.clear()
+some = [Identity() for _ in range(4)]
+for i in some:
+    put_announce(rrc._lxmf_address(i.get_public_key()), ann_of(i, "x")[1], Air("Door2"))
+for e in Transport.announce_table.values():
+    e[const.IDX_AT_RTMO] = 0
+Transport._service_announce_table()
+wifi = [Packet(None, r) for r in WIFI.sent]
+check("four announces at once: all four on the Wi-Fi, one on the radio, three waiting there",
+      len(wifi) == 4 and len(AIR.sent) == 1 and len(AIR._announce_queue) == 3, (len(wifi), len(AIR.sent), len(AIR._announce_queue)))
+Transport._service_capped()
+check("... none before its turn", len(AIR.sent) == 1)
+for _ in range(6):
+    AIR._announce_allowed_at = 0
+    for e in Transport.announce_table.values():
+        e[const.IDX_AT_RTMO] = 0
+    Transport._service_announce_table()
+    Transport._service_capped()
+heard = [r[18:34] for r in AIR.sent]
+check("... then each in its turn, once: none lost", sorted(heard) == sorted(rrc._lxmf_address(i.get_public_key()) for i in some)
+      and not AIR._announce_queue, (len(heard), len(set(heard))))
 print('FAILURES:', FAIL)

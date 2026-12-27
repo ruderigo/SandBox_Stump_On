@@ -598,7 +598,7 @@ EXPECTED_FILE_HASHES = {
     "urns/reticulum.py": "d936183de27c71d6",
     "urns/stamps.py": "1554cdbcc564bf29",
     "urns/stamptab.py": "dd4a02eaed6236c4",
-    "urns/transport.py": "97055e1e5a30fae5",
+    "urns/transport.py": "6edd00fcdb7bfa67",
     "urns/umsgpack.py": "b1616a439fa0e915",
     "urns/ztext.py": "edd3ba543a9e3b1b",
     "web/codec2.js": "7ac0ea62766ba977",
