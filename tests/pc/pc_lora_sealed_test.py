@@ -58,6 +58,7 @@ def stump_at(ip, port, name, air=None, parent=None, chain=False):
     if air:
         cfg += ("CONFIG['interfaces'] = [{'type': 'UDPInterface', 'name': 'air', 'enabled': True, 'listen_ip': '127.0.0.1', "
                 "'listen_port': %d, 'forward_ip': '127.0.0.1', 'forward_port': %d}]\n" % (air, air + 1))
+    cfg += '\nVOICE_LORA = "codec2"\n'              # (off unless an admin turns it on: 1.0.0-beta.161)
     open(os.path.join(f, "config.py"), "w", encoding="utf-8").write(cfg)
     p = stumplog.Popen([sys.executable, "-u", "stump_pc.py"], cwd=f, stderr=subprocess.STDOUT, text=True)
     t0 = time.time()

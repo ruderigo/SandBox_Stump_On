@@ -285,7 +285,7 @@ KH = 'ef' * 16
 letters.give(A, ANN.hex())
 Transport.path_table.pop(ALICE, None)
 check("another Stump asks for the phone's key: told it's on LoRa, then the key", rrc_mesh._key_text("Odile") ==
-      "[KEYVIA] Odile lora\n[KEYVOICE] Odile codec2\n[KEY] Odile " + rrc._b64(data=phone.get_public_key()), rrc_mesh._key_text("Odile"))
+      "[KEYVIA] Odile lora\n[KEYVOICE] Odile off\n[KEY] Odile " + rrc._b64(data=phone.get_public_key()), rrc_mesh._key_text("Odile"))
 rrc_mesh._remote_seen(KH, "carol", "Rover")
 rrc_mesh._ask_key("@" + KH + ":carol", steady.s())
 carol = Identity().get_public_key()

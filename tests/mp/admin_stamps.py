@@ -53,12 +53,12 @@ req('/admin/air', body=b"admin_pass=pw&announce_min=2&stamps=hybrid")
 import rrc
 open("config.py", "w").write("\n".join(l for l in cfg.split("\n") if not l.startswith("VOICE_LORA")))
 s, ct, b = admin_page()
-check("voice notes to LoRa: Codec 2 ticked, Opus and none offered", "name='voice_lora' value='codec2' checked" in b
-      and "name='voice_lora' value='opus'>" in b and "name='voice_lora' value='off'>" in b)
-req('/admin/air', body=b"admin_pass=pw&announce_min=2&stamps=hybrid&voice_lora=off")
-check("... none: at once, and kept in config.py", rrc.VOICE_LORA[0] == "off" and "VOICE_LORA = 'off'" in open("config.py").read(), rrc.VOICE_LORA)
-check("... shown ticked", "name='voice_lora' value='off' checked" in admin_page()[2])
-rrc.set_voice_lora("codec2")
+check("voice notes to LoRa: none ticked, Codec 2 and Opus offered", "name='voice_lora' value='off' checked" in b
+      and "name='voice_lora' value='opus'>" in b and "name='voice_lora' value='codec2'>" in b)
+req('/admin/air', body=b"admin_pass=pw&announce_min=2&stamps=hybrid&voice_lora=codec2")
+check("... Codec 2: at once, and kept in config.py", rrc.VOICE_LORA[0] == "codec2" and "VOICE_LORA = 'codec2'" in open("config.py").read(), rrc.VOICE_LORA)
+check("... shown ticked", "name='voice_lora' value='codec2' checked" in admin_page()[2])
+rrc.set_voice_lora("off")
 open("config.py", "w").write(cfg)
 
 # What the stamps did, in words.

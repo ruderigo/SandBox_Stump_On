@@ -108,6 +108,8 @@ check("... back: it's in his box, and alice's copy says so", len(v) == 1 and v[0
 later()
 P = on_lora(APP, "Odile")
 del letters._out[:]
+check("to LoRa: none, until the admin says otherwise (1.0.0-beta.161)", rrc.VOICE_LORA[0] == "off" and "no" in web('/rrc/voice?for=Odile', who=A)[1])
+rrc.set_voice_lora("codec2")
 check("Odile on LoRa: Codec 2, in pieces", web('/rrc/voice?for=Odile', who=A)[1] == {"mode": 4, "lora": True})
 d = web('/rrc/voice?to=Odile&sealed=p&ms=9000&part=0', blob(APP, 3), A, 'POST')[1]
 d2 = web('/rrc/voice?to=Odile&sealed=p&ms=9000&part=1', blob(APP, 2), A, 'POST')[1]

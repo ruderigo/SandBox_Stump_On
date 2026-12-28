@@ -697,7 +697,7 @@ Every command and reply is in
   of its own with LXMF's custom fields, `{0xFB: "vn", 0xFC: [note, i, n, mode]}`:
   a random 32-bit number for the note, the piece (from 0), how many, the codec.
   Codec 2: whole frames, in the audio field too. Opus: no audio field, the
-  bytes are a fifth item. What LoRa takes is `config.VOICE_LORA` (`/admin`, On
+  bytes are a fifth item. What LoRa takes is `config.VOICE_LORA` (`off` by default; `/admin`, On
   the air): `codec2`, `opus` or `off`. Between Stumps (beacon `vs`): `[DM>rod]
   <alice> ♪ 5.0 s` with the audio field, or, sealed, `{0xFB: "stump-sv", 0xFC:
   ["w" or "p", ms, bytes, group]}`; `[KEYVOICE] nick codec2` beside `[KEYVIA]`.
