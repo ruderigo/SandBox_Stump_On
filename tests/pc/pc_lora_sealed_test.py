@@ -133,6 +133,10 @@ const SITE = process.argv[2], WHO = process.argv[3];
   out.thread = await thread();
   out.names = await p.evaluate(() => Object.keys(dmThreads));
   out.holds = await p.evaluate(async () => (await (await fetch("/rrc/poll?room=main&since=0")).json()).dms.map((m) => [m.nick, m.to || "", m.body.slice(0, 5)]));
+  // Her address's stamp, made in the background, kept, announced (1.0.0-beta.159)
+  await p.waitForFunction(() => !!localStorage.getItem("e2e-stamp:" + E2E.hex(ME.address)), null, { timeout: 60000 }).catch(() => {});
+  out.stamp = await p.evaluate(async () => [(localStorage.getItem("e2e-stamp:" + E2E.hex(ME.address)) || "").length, E2E.unhex(await E2E.announce(ME, "alice")).length,
+    (await fetchRetry("/rrc/key", { method: "POST", body: E2E.hex(ME.pub) + " " + await E2E.prove(ME, (await (await fetch("/rrc/key?me=1")).json()).challenge) + " " + await E2E.announce(ME, "alice") })).status]);
   await p.reload();
   await p.waitForFunction((w) => (window.dmThreads && dmThreads[w] || []).length > 5, WHO, { timeout: 20000 }).catch(() => {});
   await p.waitForTimeout(1500);
@@ -220,6 +224,7 @@ def scenario(url, where):
     check("alice's voice note reaches the app in Codec 2 pieces, from her, signed", v and note[2] == 4 and all(x["from"] == alice and x["ok"] and x["audio"][0] == 4 for x in v)
           and len(v) == v[0]["of"][2] and note[5] is True, (v, note))
     check("... numbered, and whole once put together", "".join(x["audio"][1] for x in sorted(v, key=lambda x: x["of"][1])) == note[4], (len(v), note[3]))
+    check("her page made its announce's stamp and kept it", (out.get("stamp") or [0])[0] == 28 and out["stamp"][2] == 200, out.get("stamp"))
     if where == "here":
         check("... said as sent by radio until every piece is there", "radio" in (out.get("note_mark") or "") and out.get("note_mark_after") is False, (out.get("note_mark"), out.get("note_mark_after")))
     check("the app's own note, in two pieces: one on her page, with its sound", out.get("theirs") == [["♪ 2.0 s", 300, True]], (out.get("theirs"), out.get("log")))

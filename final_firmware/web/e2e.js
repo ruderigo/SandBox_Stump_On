@@ -261,14 +261,77 @@
   // -- on LoRa (1.0.0-beta.156, letters.py) --------------------------------
   // The announce of this identity's own LXMF address, signed here: an app
   // told of it can check what this person writes, and write to them. Hex:
-  // key, name hash, 5 random bytes and the time, signature, [name, null, []].
-  async function announce(me, nick) {
+  // key, name hash, 5 random bytes and the time, ratchet, signature, [name,
+  // null, []]. The ratchet (1.0.0-beta.159) is this same key once more:
+  // Sideband and NomadNet write in one packet only to an address that has
+  // one, else over a link, which nobody can answer here. Nothing changes in
+  // how a message is sealed or opened.
+  //
+  // Its stamp (1.0.0-beta.159): Reticulum's proof of work on an announce,
+  // which 1.6.2 refuses to do without. Made once per identity, in the
+  // background, and kept here: 14 bytes such that SHA-256(address + key +
+  // name hash + stamp) is worth 23.5 (12 million tries or so, seconds).
+  function stampWork(mat, start) {
+    var K = new Int32Array(64), n = 0, p = 2, i, w = new Int32Array(64), v = new Int32Array(8), LIM = Math.pow(2, 32 - 23.6);
+    function prime(x) { for (var q = 2; q * q <= x; q++) if (x % q === 0) return false; return true; }
+    for (; n < 64; p++) if (prime(p)) { var c = Math.pow(p, 1 / 3); K[n++] = ((c - Math.floor(c)) * 4294967296) | 0; }
+    function block(h) {
+      var x, y, t, u;
+      for (i = 16; i < 64; i++) {
+        x = w[i - 15]; y = w[i - 2];
+        w[i] = (w[i - 16] + w[i - 7] + ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ (x >>> 3)) + ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ (y >>> 10))) | 0;
+      }
+      var a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], q = h[7];
+      for (i = 0; i < 64; i++) {
+        t = (q + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+        u = (((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        q = g; g = f; f = e; e = (d + t) | 0; d = c; c = b; b = a; a = (t + u) | 0;
+      }
+      v[0] = h[0] + a; v[1] = h[1] + b; v[2] = h[2] + c; v[3] = h[3] + d; v[4] = h[4] + e; v[5] = h[5] + f; v[6] = h[6] + g; v[7] = h[7] + q;
+    }
+    var m = new Uint8Array(128), dv = new DataView(m.buffer), base = new Int32Array(16);
+    m.set(mat); m.set(start, 90); m[104] = 0x80; dv.setUint32(124, 104 * 8);
+    for (i = 0; i < 16; i++) { w[i] = dv.getInt32(i * 4); base[i] = dv.getInt32(64 + i * 4); }
+    block([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+    var mid = v.slice(), k, j;
+    for (k = 0; k < 4294967296; k++) {
+      for (j = 0; j < 16; j++) w[j] = base[j];
+      w[9] = k;
+      block(mid);
+      if (v[0] >>> 0 < LIM) { dv.setUint32(100, k); return m.slice(90, 104); }
+    }
+    return null;
+  }
+  function keptStamp(me) {
+    try { var s = root.localStorage.getItem("e2e-stamp:" + hex(me.address)); return s && s.length === 28 ? s : null; } catch (e) { return null; }
+  }
+  // Makes it when it's missing: true once there's a new one to announce.
+  async function makeStamp(me) {
+    if (keptStamp(me) || !root.Worker) return false;
+    var name = (await sha256(enc.encode("lxmf.delivery"))).slice(0, 10), start = root.crypto.getRandomValues(new Uint8Array(14));
+    var src = "onmessage=function(e){postMessage((" + stampWork.toString() + ")(e.data[0],e.data[1]));}";
+    var url = root.URL.createObjectURL(new root.Blob([src], { type: "text/javascript" })), w = new root.Worker(url);
+    try {
+      var s = await new Promise(function (ok, no) {
+        w.onmessage = function (e) { ok(e.data); };
+        w.onerror = no;
+        w.postMessage([cat([me.address, me.pub, name]), start]);
+      });
+      if (!s) return false;
+      root.localStorage.setItem("e2e-stamp:" + hex(me.address), hex(s));
+      return true;
+    } finally { w.terminate(); root.URL.revokeObjectURL(url); }
+  }
+  async function announce(me, nick, stamp) {
     var name = (await sha256(enc.encode("lxmf.delivery"))).slice(0, 10), n = enc.encode(String(nick)).slice(0, 64);
     var rnd = root.crypto.getRandomValues(new Uint8Array(10)), t = Math.floor(Date.now() / 1000), i;
     for (i = 9; i > 4; i--) { rnd[i] = t & 255; t = Math.floor(t / 256); }
     var app = cat([new Uint8Array([0x93]), mpBin(n), new Uint8Array([0xc0, 0x90])]);
-    var sig = u8(await C.sign({ name: "Ed25519" }, me.e.privateKey, cat([me.address, me.pub, name, rnd, app])));
-    return hex(cat([me.pub, name, rnd, sig, app]));
+    stamp = stamp || keptStamp(me);
+    if (stamp) app = cat([app, new Uint8Array([0xc1, 0]), unhex(stamp), new Uint8Array(2)]);    // (no link cost: no links here)
+    var ratchet = me.pub.slice(0, 32);
+    var sig = u8(await C.sign({ name: "Ed25519" }, me.e.privateKey, cat([me.address, me.pub, name, rnd, ratchet, app])));
+    return hex(cat([me.pub, name, rnd, ratchet, sig, app]));
   }
   // The proof that a sealed DM which came by radio was opened here: the
   // hash of its packet, worked out from the message itself, and its
@@ -479,5 +542,5 @@
                jsSha256: jsSha256, jsPbkdf2: jsPbkdf2, KDF_N: KDF_N,
                isSealed: isSealed, safetyCode: safetyCode, lxmfAddress: lxmfAddress, identityHash: identityHash,
                encryptFor: encryptFor, decryptWith: decryptWith, hex: hex, unhex: unhex, b64: b64, unb64: unb64,
-               mpRead: mpRead, announce: announce, receipt: receipt, pieces: pieces };
+               mpRead: mpRead, announce: announce, makeStamp: makeStamp, stampWork: stampWork, receipt: receipt, pieces: pieces };
 })(typeof window !== "undefined" ? window : globalThis);

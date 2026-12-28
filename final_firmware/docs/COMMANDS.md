@@ -350,6 +350,8 @@ global `AUTH_MODE` gate described in Part 1.
 | `/part` | Leave: back to `#main` on the web; over the mesh, back to the room you landed in |
 | `/rooms` | List all rooms, with tier annotations |
 | `/names` | Who's in the current room |
+| `/people` | Over LoRa: everyone on the Stump, room by room, `*` for away (1.0.0-beta.159) |
+| `/key <nick>` | Over LoRa, for apps: that person's address, to seal to (1.0.0-beta.159) |
 | `/topic` | Show the current room's topic (a *read*) |
 | `/topic <text>` | Set the room's topic (a *write*) |
 | `/msg <who> <text>` | Private message — never posted to a room. Reaches web users on their next poll and mesh users over LoRa (including mesh users who have only announced). The sender gets `[DM] <own nick>: text` back as confirmation, or `⊖ <name>` |

@@ -16,6 +16,7 @@ function rns(cmd, arg) {
   return JSON.parse(r.stdout.trim().split("\n").pop());
 }
 
+function cat0(s) { return require("crypto").createHash("sha256").update(s).digest("hex"); }
 (async () => {
   check("this runtime can seal (X25519, Ed25519)", await E.supported());
   const me = await E.newIdentity(), stump = rns("new");
@@ -120,6 +121,17 @@ function rns(cmd, arg) {
   await Opus.load(fs.readFileSync(path.join(ROOT, "final_firmware", "web", "opus.wasm")));
   const real = Opus.encode(new Int16Array(16000 * 3).map((_, i) => Math.sin(i / 9) * 9000));
   check("... an Opus note's too, as opus.js says it", E.noteMs(16, real) === Math.floor(Opus.durationMs(real)) && Math.abs(E.noteMs(16, real) - 3000) < 100, [E.noteMs(16, real), Opus.durationMs(real)]);
+  // The stamp on the page's announce (1.0.0-beta.159), as Reticulum 1.6.2 checks it
+  const nh = E.unhex(cat0("lxmf.delivery").slice(0, 20)), mat = Buffer.concat([Buffer.from(await E.lxmfAddress(me.pub)), Buffer.from(me.pub), Buffer.from(nh)]);
+  const st = E.stampWork(new Uint8Array(mat), crypto.getRandomValues(new Uint8Array(14)));
+  const dg = require("crypto").createHash("sha256").update(Buffer.concat([mat, Buffer.from(st)])).digest();
+  check("a stamp worth 23.5 or more", st.length === 14 && dg.readUInt32BE(0) < Math.pow(2, 32 - 23.5), dg.toString("hex"));
+  me.address = me.address || await E.lxmfAddress(me.pub);
+  const an = Buffer.from(E.unhex(await E.announce(me, "alice", E.hex(st)))), rat = an.subarray(84, 116), sig = an.subarray(116, 180), ap = an.subarray(180);
+  const pk = await crypto.subtle.importKey("raw", me.pub.slice(32), { name: "Ed25519" }, true, ["verify"]);
+  check("... in the announce, signed with the rest; its own key as the ratchet", ap.length > 18 && ap[ap.length - 18] === 0xc1 && ap.subarray(-16, -2).equals(Buffer.from(st))
+        && rat.equals(Buffer.from(me.pub.slice(0, 32))) && await crypto.subtle.verify({ name: "Ed25519" }, pk, sig, Buffer.concat([Buffer.from(me.address), an.subarray(0, 116), ap])));
+  if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify({ ann: an.toString("hex"), addr: E.hex(me.address) }));
   console.log("FAILURES: " + JSON.stringify(FAIL));
   process.exit(FAIL.length ? 1 : 0);
 })().catch((e) => { console.log("FAIL crashed  " + e.stack); process.exit(1); });

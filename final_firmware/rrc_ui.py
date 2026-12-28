@@ -339,6 +339,9 @@ function e2eStart(){
   }).then(function(id){
     if(!id) return;
     ME=id; e2eGive();
+    // The proof of work on this address's announce, once per identity, in
+    // the background; announced again with it (1.0.0-beta.159).
+    setTimeout(function(){ E2E.makeStamp(ME).then(function(made){ if(made) e2eGive(); }).catch(function(){}); }, 3000);
     // Sealed DMs that came before this browser's key was ready (a refresh
     // reads them at once): opened now (1.0.0-beta.147; they stayed closed).
     unopened.splice(0).forEach(function(u){ u[0].body=u[1]; e2eOpen(u[0]); });
@@ -634,7 +637,9 @@ function followRenames(map){
   for(var old in map){
     var nu=map[old];
     if(!nu || nu===old || !dmThreads[old]) continue;
-    dmThreads[nu]=dmThreads[old].concat(dmThreads[nu]||[]);   // (the old name's part came first)
+    // (The old name's part came first, unless its times say otherwise.)
+    var a=dmThreads[old], b=dmThreads[nu]||[];
+    dmThreads[nu]=(a[0] && b[0] && a[0].at && b[0].at && b[0].at<a[0].at) ? b.concat(a) : a.concat(b);
     delete dmThreads[old];
     if(dmUnread[old]){ dmUnread[nu]=(dmUnread[nu]||0)+dmUnread[old]; delete dmUnread[old]; }
     if(viewingDM===old){ viewingDM=nu; if(typeof openDM==='function') openDM(nu); }

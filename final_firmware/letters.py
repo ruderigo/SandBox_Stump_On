@@ -27,7 +27,7 @@ ADDR = 16
 MAX_DATA = const.ENCRYPTED_MDU + 1 + 32 + 16 + 32   # sealed bytes one packet holds
 MIN_DATA = 32 + 16 + 16 + 32
 MAX_TEXT = const.ENCRYPTED_MDU - ADDR - 64 - 16     # UTF-8 bytes of text in it (the page cuts there)
-MAX_APP_DATA = 80
+MAX_APP_DATA = 100               # (a name, and the announce's stamp)
 MAX_ADDRS = 48                   # browser people whose address is held
 MAX_OUT = 160                    # DMs on their way to LoRa (a voice note is several)
 PACE_S = 6                       # a voice note: the next piece on the last one's proof, or after this
@@ -61,6 +61,12 @@ class _Raw:
         return data
 
 
+def has_ratchet(ann):
+    """The page's announce repeats its own key as the ratchet (web/e2e.js,
+    1.0.0-beta.159); one from a page opened before has none."""
+    return ann[84:116] == ann[:32]
+
+
 class Held:
     """The address of someone in a browser. The key is theirs: this Stump
     passes on what comes for it, and can't open or answer it."""
@@ -74,7 +80,7 @@ class Held:
     def announce(self, on=None, path_response=False):
         Packet(_Raw(self.hash), self.ann, const.PKT_ANNOUNCE,
                context=const.CTX_PATH_RESPONSE if path_response else const.CTX_NONE,
-               context_flag=const.FLAG_UNSET, attached_interface=on, create_receipt=False).send()
+               context_flag=const.FLAG_SET if has_ratchet(self.ann) else const.FLAG_UNSET, attached_interface=on, create_receipt=False).send()
 
     def elsewhere(self, packet, emitted):
         """This key announces itself from somewhere else, later: an app holds
@@ -115,7 +121,7 @@ def give(cid, ann_hex):
     except (ValueError, TypeError):
         return False
     addr = bytes.fromhex(u["addr"])
-    if not 148 <= len(ann) <= 148 + MAX_APP_DATA or ann[:64].hex() != u["pub"] or ann[64:74] != rrc._LXMF_NAME:
+    if not 148 <= len(ann) - (32 if has_ratchet(ann) else 0) <= 148 + MAX_APP_DATA or ann[:64].hex() != u["pub"] or ann[64:74] != rrc._LXMF_NAME:
         return False
     h = _addrs.get(addr)
     if h is None:

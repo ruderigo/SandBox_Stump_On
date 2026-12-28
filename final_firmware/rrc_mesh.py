@@ -1424,6 +1424,7 @@ def on_announce(router, dest, app_data, packet):
                 rename(h, new)
                 rrc.touch_user(web, nick=new)
                 rrc.note_rename(old, new)
+    _named(router, h)
     r["last_seen"] = now
     _still_here(h)                      # in a room: an announce of its own keeps it there (1.0.0-beta.79)
     if rrc.holder_of(h) == h:
@@ -1433,6 +1434,19 @@ def on_announce(router, dest, app_data, packet):
         for k in idle[:len(_reach) - MAX_REACHABLE]:
             _reach.pop(k)
             rrc.drop_reachable(k)
+
+
+def _named(router, h):
+    """Someone who came in before their name was known ("mesh-98cd") takes it
+    once it's heard, their conversation with them (1.0.0-beta.159; they kept
+    it, and their next message under their name was a second one)."""
+    p = _peers.get(h) or _reach.get(h)
+    if p is None or p.get("stump") or not p["nick"].startswith("mesh-" + h[:4]):
+        return
+    name = _known_name(router, h)
+    new = _make_nick(name, h) if name else None
+    if new and not new.startswith("mesh-"):
+        rename(h, new)
 
 
 def rename(h, new):
@@ -1839,16 +1853,22 @@ def on_message(router, message):
         # mesh peer silently ended up as "mesh-xxxx" forever. This is
         # the same lookup node_common.peer_name() already uses, and
         # it keys on the raw hash bytes, not the hex string.
-        display_name = None
-        try:
-            entry = router.peers.get(message.source_hash)
-            if entry:
-                display_name = entry.get("name")
-        except Exception:
-            pass
+        # Not announced since this Stump started: the name (and "I'm a
+        # Stump") in the announce kept with the route (1.0.0-beta.159).
+        display_name = _known_name(router, dest_hash_hex)
+        if getattr(message, "signature_validated", False) and not rrc.is_stump(dest_hash_hex):
+            try:
+                from urns.identity import Identity
+                from urns.lxmf import says_stump
+                kept = Identity.recall_app_data(bytes(message.source_hash))
+                if kept and says_stump(kept):
+                    _new_stump(dest_hash_hex)
+            except Exception as e:
+                print("[rrc_mesh] kept announce:", e)
 
         first_contact = dest_hash_hex not in _peers
         peer = _get_peer(dest_hash_hex, display_name, message)
+        _named(router, dest_hash_hex)
         # For plugins (ctx.via_propagation): this line was collected from a
         # propagation node rather than heard live.
         peer["via_propagation"] = bool(getattr(message, "via_propagation", False))
@@ -2151,6 +2171,12 @@ def _handle(dest_hash_hex, peer, text):
         names = rrc.names_marked(room)
         return [rrc.names_line(room, names)], None
 
+    if text.lower() == "/people":
+        return _people_answer(), None
+
+    if text.lower().startswith("/key ") and len(text.split()) == 2:
+        return [_who_is(dest_hash_hex, text.split()[1][:60])], None
+
     if text.lower() == "/part":
         home = peer["home_room"]
         if room == home:
@@ -2176,6 +2202,77 @@ def _handle(dest_hash_hex, peer, text):
     if not replies and text.lower().startswith("/clear"):
         replies = [i18n.t("clear_mesh", lang)]
     return replies, new_room
+
+
+# ── Asked by an app over LoRa (1.0.0-beta.159; Team FireFly Android) ──
+PEOPLE_BYTES = 900         # /people: at most this much on the air
+KEY_ASK_S = 30             # /key: how long "being asked" is answered
+_key_asked = {}            # (app, nick) -> when it first asked
+
+
+def _people_answer():
+    """/people: everyone on this Stump, whatever their room, then those on
+    others: "[PEOPLE] #main: ann, bob*" (*: away), a line per room, all in one
+    message. More than fits: "[PEOPLE] +12" last, how many aren't listed."""
+    stumps, rooms, size, left = rrc.stump_nicks(), [], 0, 0
+    for nick, room, away in rrc.people():
+        if nick in stumps:
+            continue
+        line = next((r for r in rooms if r[0] == room), None)
+        n = len(nick) + 3 + (0 if line else len(room) + 14)
+        if left or size + n > PEOPLE_BYTES:
+            left += 1
+            continue
+        size += n
+        if line is None:
+            line = [room, []]
+            rooms.append(line)
+        line[1].append(nick + ("*" if away else ""))
+    out = ["[PEOPLE] #%s: %s" % (r, ", ".join(p)) for r, p in rooms]
+    if left:
+        out.append("[PEOPLE] +%d" % left)
+    return out
+
+
+def _who_is(h, nick):
+    """/key bob: who bob is, on this Stump's word (its answer is signed), so
+    an app can seal to him from the first message. His announce goes first,
+    then "[KEY] bob <address> page" (in a browser: one packet at a time, no
+    link) or "... app" (on LoRa); "?": being asked, ask again; "-": no key, or
+    no way to his address."""
+    say = "[KEY] %s " % nick
+    if not guard.allow("whois", h, every=2, burst=10):
+        return say + "?"
+    now, at = steady.s(), (h, nick.lower())
+    if at not in _key_asked or now - _key_asked[at] > 2 * KEY_ASK_S:
+        while len(_key_asked) >= 64:
+            _key_asked.pop(min(_key_asked, key=lambda k: _key_asked[k]))
+        _key_asked[at] = now
+    wait = "?" if now - _key_asked[at] <= KEY_ASK_S else "-"
+    k, state = (rrc.key_of(nick=nick), None) if "@" not in nick else rrc.remote_key(nick)
+    if k is None:
+        return say + (wait if state == "asking" else "-")
+    a = k["addr"]
+    if a == h:
+        return say + "-"
+    raw = bytes.fromhex(a)
+    from urns.transport import Transport
+    far = _rkeys.get(rrc.find_client_by_nick(nick)) if "@" in nick else next(
+        (e for e in _rkeys.values() if e["pub"] == k["pub"]), None)
+    if raw in letters._addrs:
+        kind = "page"
+    elif far is not None:
+        kind = "app" if far.get("via") else "page"        # (their Stump said so)
+    elif k.get("via") or rrc.lora_key(a) is not None:
+        kind = "app"
+    else:
+        return say + "-"                 # an app on Wi-Fi only: no way to its address
+    if raw not in letters._addrs and Transport.path_table.get(raw) is None:
+        if wait == "?":
+            Transport.request_path(raw)
+        return say + wait
+    letters.introduce(a, h)
+    return say + a + " " + kind
 
 
 # ── Outbound: RRC → mesh ──────────────────────────────────────────────

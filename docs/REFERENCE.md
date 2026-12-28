@@ -701,6 +701,18 @@ Every command and reply is in
   the air): `codec2`, `opus` or `off`. Between Stumps (beacon `vs`): `[DM>rod]
   <alice> ♪ 5.0 s` with the audio field, or, sealed, `{0xFB: "stump-sv", 0xFC:
   ["w" or "p", ms, bytes, group]}`; `[KEYVOICE] nick codec2` beside `[KEYVIA]`.
+- **Asked over LoRa** (1.0.0-beta.159). `/key <nick>`: that person's announce,
+  then `[KEY] <nick> <address, 32 hex> page` (in a browser: one packet at a
+  time, no link) or `app` (on LoRa); `[KEY] <nick> ?`: their Stump is being
+  asked, ask again; `[KEY] <nick> -`: no key, or no way to their address.
+  `/people`: `[PEOPLE] #main: ann, bob*` (`*`: away), a line per room, people
+  on other Stumps as `name@Stump`, in one message of 900 bytes at most, then
+  `[PEOPLE] +<n>` when n more aren't listed.
+- **The page's announce has a ratchet** (1.0.0-beta.159), its own X25519 key
+  again: Sideband and NomadNet write in one packet only to an address that has
+  one. Over one packet (about 290 bytes of text) they use a link, which a
+  browser's address can't take. It also has a stamp, which Reticulum 1.6.2
+  asks for: made by the page once per identity (`web/e2e.js` `makeStamp`).
 - **From LoRa to LoRa** (1.0.0-beta.158): an app that writes `/msg bob` to the
   Stump is sent bob's own announce when he's on LoRa too, once in 6 hours.
 - `GET /rrc/key?nick=...&n=<32 random hex>` adds `"sig"`: this Stump's
