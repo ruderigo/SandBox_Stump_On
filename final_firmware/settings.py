@@ -141,7 +141,7 @@ def current():
         import rrc
         out["VOICE_LORA"] = rrc.VOICE_LORA[0]
     except ImportError:
-        out["VOICE_LORA"] = g("VOICE_LORA", "codec2")
+        out["VOICE_LORA"] = g("VOICE_LORA", "off")
     if on_computer():
         out["LOCAL_DISCOVERY"] = bool(g("LOCAL_DISCOVERY", True))
     out.update(_storage_now())          # (no {**d} on the board's MicroPython)

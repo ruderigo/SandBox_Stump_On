@@ -470,8 +470,8 @@ def send_voice(client_id, to_nick, mode, audio):
 # How long it is, the sender's page says: the reader's checks it.
 # What may go by radio is the admin's to say (VOICE_LORA): "codec2" (about
 # 13 s of airtime for 15 s of voice), "opus" (about 70 s) or "off".
-VOICE_LORA_MODES = ("codec2", "opus", "off")
-VOICE_LORA = ["codec2"]
+VOICE_LORA_MODES = ("off", "codec2", "opus")
+VOICE_LORA = ["off"]           # (until an admin turns it on: Rodrigo, 28 Dec)
 VOICE_PIECES = 64              # in one note
 VOICE_HELD_BYTES = 400000      # notes kept in memory for readers who aren't here
 REMOTE_VOICE = [None]          # rrc_mesh: what a note to someone on another Stump may be
@@ -479,7 +479,7 @@ _voice_out = {}                # client_id -> their last note, while its pieces 
 
 
 def set_voice_lora(v):
-    VOICE_LORA[0] = v if v in VOICE_LORA_MODES else "codec2"
+    VOICE_LORA[0] = v if v in VOICE_LORA_MODES else "off"
 
 
 try:

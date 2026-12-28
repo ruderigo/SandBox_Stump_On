@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-beta.161
+**Voice notes to LoRa are off until an admin turns them on** (Rodrigo's bench, 28 Dec: they sound bad). In `/admin`, On the air: none (now the default), Codec 2 or Opus. The sender is told why a note doesn't go. Texts to LoRa, and voice notes over Wi-Fi and between Stumps on Wi-Fi, are as before. Better sound over LoRa: later.
+A Stump whose On the air settings were saved since beta.158 keeps what was ticked then.
+
 ## 1.0.0-beta.160
 **An answer to an app on LoRa is sent again until its receipt comes** (Rodrigo's bench, 28 Dec: "who's here" on three Stumps, one answered at the second try). It went once: lost on the air, the app waited for nothing.
 - The Stump's answers (`/people`, `/names`, `/key`...) and unsealed private messages, when they fit one packet: again after about 10, 20 and 40 seconds, then no more. The same message each time, so an app shows it once.
