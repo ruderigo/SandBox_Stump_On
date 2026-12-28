@@ -54,7 +54,7 @@ SENT = []
 
 
 class Router:
-    def send_message(self, dest, text, title="", fields=None, via=None):
+    def send_message(self, dest, text, title="", fields=None, via=None, again=False):
         m = Msg()
         SENT.append(m)
         return m

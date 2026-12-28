@@ -706,8 +706,9 @@ Every command and reply is in
   time, no link) or `app` (on LoRa); `[KEY] <nick> ?`: their Stump is being
   asked, ask again; `[KEY] <nick> -`: no key, or no way to their address.
   `/people`: `[PEOPLE] #main: ann, bob*` (`*`: away), a line per room, people
-  on other Stumps as `name@Stump`, in one message of 900 bytes at most, then
-  `[PEOPLE] +<n>` when n more aren't listed.
+  on other Stumps as `name@Stump`, in one packet (265 bytes at most since
+  1.0.0-beta.160), then `[PEOPLE] +<n>` when n more aren't listed.
+  A one-packet answer is sent again after 10, 20 and 40 s until its receipt.
 - **The page's announce has a ratchet** (1.0.0-beta.159), its own X25519 key
   again: Sideband and NomadNet write in one packet only to an address that has
   one. Over one packet (about 290 bytes of text) they use a link, which a

@@ -35,7 +35,7 @@ class Router:
     def packed_size(self, dest, text):
         return len(text.encode("utf-8"))
 
-    def send_message(self, dest, text, title="", fields=None, via=None):
+    def send_message(self, dest, text, title="", fields=None, via=None, again=False):
         self.sent.append((bytes(dest).hex(), text, title))
         return None
 

@@ -2205,7 +2205,7 @@ def _handle(dest_hash_hex, peer, text):
 
 
 # ── Asked by an app over LoRa (1.0.0-beta.159; Team FireFly Android) ──
-PEOPLE_BYTES = 900         # /people: at most this much on the air
+PEOPLE_BYTES = 265         # /people: one packet on the air (LXMessage.ENCRYPTED_PACKET_MAX_CONTENT), "+12" included
 KEY_ASK_S = 30             # /key: how long "being asked" is answered
 _key_asked = {}            # (app, nick) -> when it first asked
 
@@ -2497,7 +2497,8 @@ def _flush_to_peer(router, dest_hash_hex, peer):
             # #wifi-mesh is the wifi reach, as any room set -wifi (_queue_wifi).
             _queue_wifi(router, dest_hash_hex, lines, title)
         else:
-            _send_queue.append((router, dest_hash_bytes, "\n".join(lines), title))
+            _send_queue.append((router, dest_hash_bytes, "\n".join(lines), title, None, None,
+                                not stump and any("audio" not in m and not rrc.is_sealed(m) for m in dms)))
 
 
 def _stump_lines(msgs, skip_nick=None):
@@ -3740,6 +3741,15 @@ def _send_item(item):
     title = item[3] if len(item) > 3 else ""
     fields = item[4] if len(item) > 4 else None
     via = item[5] if len(item) > 5 else None
+    # An answer or a DM to a person's app: again until its receipt (1.0.0-
+    # beta.160). A room's lines, with its name as the title: once, as before.
+    again = item[6] if len(item) > 6 else not title and not fields and via is None
+    try:
+        h = dest_hash_bytes.hex()
+        if rrc.is_stump(h) or (_peers.get(h) or {}).get("stump"):
+            again = False
+    except Exception:
+        again = False
     # Each send signs and encrypts without yielding: reset the Heltec
     # link's quiet timer right before it, not once per cycle, so no run of
     # sends can add up to the ~7 s of silence that drops the link.
@@ -3770,9 +3780,9 @@ def _send_item(item):
         elif fields:
             msg = rtr.send_message(dest_hash_bytes, text, title=title, fields=fields)
         elif title:
-            msg = rtr.send_message(dest_hash_bytes, text, title=title)
+            msg = rtr.send_message(dest_hash_bytes, text, title=title, **({"again": True} if again else {}))
         else:
-            msg = rtr.send_message(dest_hash_bytes, text)
+            msg = rtr.send_message(dest_hash_bytes, text, **({"again": True} if again else {}))
         _watch_proof(dest_hash_bytes.hex(), msg)
     except Exception as e:
         print("[rrc_mesh] send error:", e)
@@ -3958,6 +3968,9 @@ async def poll_loop(router):
             if not _lora_waits():
                 _doing("the chat bridge: sealed messages out")
                 await letters.run()
+                _doing("the chat bridge: answers sent again")
+                if hasattr(router, "resend_due"):
+                    router.resend_due()
 
             _doing("the chat bridge: a memory clean-up")
             t0 = time.ticks_ms()
