@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.160
+**An answer to an app on LoRa is sent again until its receipt comes** (Rodrigo's bench, 28 Dec: "who's here" on three Stumps, one answered at the second try). It went once: lost on the air, the app waited for nothing.
+- The Stump's answers (`/people`, `/names`, `/key`...) and unsealed private messages, when they fit one packet: again after about 10, 20 and 40 seconds, then no more. The same message each time, so an app shows it once.
+- A room's lines go once, as before.
+- `/people` now always fits one packet. It could take 900 bytes, which needs a link over the radio. On a busy Stump: fewer names, then `[PEOPLE] +12`.
+
 ## 1.0.0-beta.159
 **After a restart, a Stump answers and names the people it knew** (Rodrigo's bench, 27 Dec).
 - A board keeps its routes across a restart, but not the keys. It had the way to a phone on LoRa and not its key: every answer to it was dropped, with nothing said, until the phone announced itself again. The key is now read from the signed announce kept with the route, and its signature is checked again.

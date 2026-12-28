@@ -52,7 +52,7 @@ class Router:
     peers = {bytes.fromhex(QW): {"name": "qwerty"}, bytes.fromhex(RADIO): {"name": "Far"}}
     delivery_destination = None
 
-    def send_message(self, dest, text, title="", fields=None, via=None):
+    def send_message(self, dest, text, title="", fields=None, via=None, again=False):
         pass
 
 
