@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.163
+
+**Opening a Stump over LoRa: one question instead of several** (Rodrigo, 29 Dec; `claude/design-sync-over-lora.md`).
+- **`/sync`:** an app gets its room, who's here, the other rooms, the billboard's count and newest title, and whether voice notes go over LoRa, in that order, in two packets at most. It says what it already has, and gets only what changed: often one short line. A lost packet is asked for again alone. For the apps to use; nothing goes out unless asked.
+- **Answers first:** someone waiting at their screen gets their answer before the rooms' lines and what goes between Stumps, which they waited behind. Not for ever: after four answers, one of the others goes.
+- **The loading screen and the welcome page follow the theme.** They kept the browser's black text, unreadable on a dark theme, and white page. Every page now starts from the theme's colours, so a new one can't forget them.
+
+Test: `tests/mp/sync_lora.py`.
+
 ## 1.0.0-beta.162
 
 **Private messages arrive, once, when things get lost on the way** (Rodrigo, 28 Dec: one whole assessment; `claude/review-delivery-2026-12-28.md`). Tested with real pages and Stumps over an air that loses packets on purpose, now a test of its own (`pc_lossy`).

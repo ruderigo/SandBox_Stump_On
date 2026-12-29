@@ -1690,7 +1690,13 @@ def _answer(router, dest, head, replies):
     first, in one message."""
     replies = list(replies or [])
     out = []
-    if head and len(replies) == 1 and not replies[0].startswith("[KEY]"):       # (apps read that one alone: 1.0.0-beta.162)
+    if replies and replies[0].startswith("[SYNC]"):
+        # /sync: two messages of one packet each, what matters first. (Its
+        # first line says the room: no landing line.)
+        n = next((i for i, l in enumerate(replies) if l.startswith(("[ROOMS ", "[BOARD "))), len(replies))
+        out = ["\n".join(x) for x in (replies[:n], replies[n:]) if x]
+        head = replies = None
+    elif head and len(replies) == 1 and not replies[0].startswith("[KEY]"):       # (apps read that one alone: 1.0.0-beta.162)
         both = "\n".join(head + replies)
         if _one_packet(router, dest, both):
             out = [both]
@@ -1699,10 +1705,35 @@ def _answer(router, dest, head, replies):
             out.append("\n".join(head))
         if replies:
             out.append("\n".join(replies))
-    for text in out:
-        _send_queue.append((router, dest, text))
+    _put_first([(router, dest, text) for text in out])
     if out:
         _answer_now()
+
+
+# Someone waits in front of their screen: an answer leaves before the lines
+# of the rooms and what goes between Stumps, not behind them (1.0.0-beta.163;
+# Rodrigo, 29 Dec: it was the queue). In the order they were asked; and after
+# ANSWERS_IN_A_ROW of them something else goes, so nobody's questions can
+# hold up everyone's messages. (What the radio already took isn't reordered.)
+ANSWERS_IN_A_ROW = 4
+_first = [0, 0]            # answers at the head of _send_queue; how many left in a row
+
+
+def _put_first(items):
+    _first[0] = min(_first[0], len(_send_queue))
+    for it in items:
+        _send_queue.insert(_first[0], it)
+        _first[0] += 1
+
+
+def _next_item():
+    n = _first[0] = min(_first[0], len(_send_queue))
+    if n and (_first[1] < ANSWERS_IN_A_ROW or n == len(_send_queue)):
+        _first[0] -= 1
+        _first[1] += 1
+        return _send_queue.pop(0)
+    _first[1] = 0
+    return _send_queue.pop(n)
 
 
 def _one_packet(router, dest, text):
@@ -2174,6 +2205,9 @@ def _handle(dest_hash_hex, peer, text):
     if text.lower() == "/people":
         return _people_answer(), None
 
+    if text.lower() == "/sync" or text.lower().startswith("/sync "):
+        return _sync_answer(dest_hash_hex, room, text.split()[1:4]), None
+
     if text.lower().startswith("/key ") and len(text.split()) == 2:
         return [_who_is(dest_hash_hex, text.split()[1][:60])], None
 
@@ -2210,7 +2244,7 @@ KEY_ASK_S = 30             # /key: how long "being asked" is answered
 _key_asked = {}            # (app, nick) -> when it first asked
 
 
-def _people_answer():
+def _people_answer(most=PEOPLE_BYTES):
     """/people: everyone on this Stump, whatever their room, then those on
     others: "[PEOPLE] #main: ann, bob*" (*: away), a line per room, all in one
     message. More than fits: "[PEOPLE] +12" last, how many aren't listed."""
@@ -2220,7 +2254,7 @@ def _people_answer():
             continue
         line = next((r for r in rooms if r[0] == room), None)
         n = len(nick) + 3 + (0 if line else len(room) + 14)
-        if left or size + n > PEOPLE_BYTES:
+        if left or size + n > most:
             left += 1
             continue
         size += n
@@ -2231,6 +2265,80 @@ def _people_answer():
     out = ["[PEOPLE] #%s: %s" % (r, ", ".join(p)) for r, p in rooms]
     if left:
         out.append("[PEOPLE] +%d" % left)
+    return out
+
+
+# ── Opening a Stump over LoRa: one question (1.0.0-beta.163; design
+# approved by Rodrigo, 29 Dec: claude/design-sync-over-lora.md) ──
+#
+#   /sync <people> <rooms> <board>    a hash of each part the app has, or "-"
+#   [SYNC] #main off p=1a2b3c r=4d5e6f b=-
+#       their room; voice notes over LoRa (off, codec2, opus); the hash of
+#       each part now ("-": no billboard here). Then the parts that differ:
+#   [PEOPLE] ...                      as /people, in the same message
+#   [ROOMS 4d5e6f] #main 3, #vip[hybrid] 1, +2      (+2: not listed)
+#   [BOARD 0a1b2c] 12 #123456 Title   how many notices, the newest
+#
+# Two messages at most, one packet each, so one that's lost is asked for
+# again by its hash alone. The hash only says whether a part changed: what
+# makes an answer the Stump's is its signature on the message.
+ROOMS_BYTES = 165
+
+
+def _part_hash(text):
+    import hashlib
+    return "".join("%02x" % b for b in hashlib.sha256(text.encode()).digest()[:3])
+
+
+def _rooms_part():
+    out, size = [], 0
+    names = rrc.room_names()
+    for i, r in enumerate(names):
+        one = "#%s%s %d" % (r, _tier_suffix(r).strip(), len(rrc.names_in_room(r)))
+        size += len(one.encode()) + 2
+        if size > ROOMS_BYTES:
+            out.append("+%d" % (len(names) - i))
+            break
+        out.append(one)
+    return ", ".join(out)
+
+
+def _board_part():
+    """"12 #123456 Title"; None: no billboard on this Stump."""
+    import features
+    if not features.enabled("billboard"):
+        return None
+    import billboard
+    posts = [p for p in billboard.search_entries(None, billboard.MAX_ENTRIES_STORED) if p.get("id")]
+    if not posts:
+        return "0"
+    return "%d #%s %s" % (len(posts), rrc.board_id(posts[0]["id"]), " ".join(posts[0]["title"].split()))
+
+
+def _cut_bytes(s, most):
+    while len(s.encode()) > most:
+        s = s[:-1]
+    return s
+
+
+def _sync_answer(h, room, has):
+    """Everything an app needs on opening this Stump, less what it has."""
+    if not guard.allow("sync", h, every=10, burst=3):
+        return ["[SYNC] ?"]                  # (asked too often: later)
+    has = (has + ["-"] * 3)[:3]
+    top = "[SYNC] #%s %s p=%%s r=%%s b=%%s" % (room, rrc.VOICE_LORA[0])
+    people = _people_answer(PEOPLE_BYTES - len((top % (("......",) * 3)).encode()) - 1)
+    rooms, board = _rooms_part(), _board_part()
+    p, r = _part_hash("\n".join(people)), _part_hash(rooms)
+    b = _part_hash(board) if board is not None else "-"
+    out = [top % (p, r, b)]
+    if has[0] != p:
+        out += people
+    room_line = "[ROOMS %s] %s" % (r, rooms) if has[1] != r else ""
+    if room_line:
+        out.append(room_line)
+    if board is not None and has[2] != b:
+        out.append(_cut_bytes("[BOARD %s] %s" % (b, board), PEOPLE_BYTES - len(room_line.encode()) - 1))
     return out
 
 
@@ -3822,7 +3930,7 @@ async def _drain(what):
     import uasyncio as asyncio
     while _send_queue and _budget[0] > 0:
         _doing(what)
-        _send_item(_send_queue.pop(0))
+        _send_item(_next_item())
         _budget[0] -= 1
         await asyncio.sleep(SEND_GAP_S)
 
