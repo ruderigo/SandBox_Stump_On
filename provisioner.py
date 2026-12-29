@@ -416,7 +416,7 @@ EXPECTED_FILE_HASHES = {
     "steady.py": "e6f40196d9b7b8e5",
     "store.py": "24355bf33b6af39b",
     "stump_tls.py": "92faa9942d0ca872",
-    "stumpid/plugin.json": "6b19e9911bbf4b75",
+    "stumpid/plugin.json": "597dee446823e3c3",
     "theme.py": "d7e5c8250c25933d",
     "third_party/codec2/COPYING": "9ebb6f82b7380a62",
     "third_party/codec2/build_codec2_wasm.sh": "11aafe7aca8e7a71",
