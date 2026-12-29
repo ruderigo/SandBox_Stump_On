@@ -2383,6 +2383,28 @@ def _who_is(h, nick):
     return say + a + " " + kind
 
 
+def _say_who(h, nick, addr):
+    """The answer to "/key nick", unasked: to a FireFly about to get its
+    first message from someone here (1.0.0-beta.164; Rodrigo, 29 Dec). To it
+    alone, sealed and signed like any answer: said in the person's announce,
+    everyone in range would have it. Another app would show it as a message.
+    True if it went."""
+    if not addr or _the_router[0] is None or not rrc.is_app(h) or addr == h:
+        return False
+    kind = "page" if bytes.fromhex(addr) in letters._addrs or not _on_lora(addr) else "app"
+    _send_item((_the_router[0], bytes.fromhex(h), "[KEY] %s %s %s" % (nick, addr, kind)))
+    return True
+
+
+def _on_lora(addr):
+    far = next((e for e in _rkeys.values() if e["pub"]
+                and rrc._lxmf_address(bytes.fromhex(e["pub"])).hex() == addr), None)
+    return bool(far.get("via")) if far is not None else rrc.lora_key(addr) is not None
+
+
+letters.SAY[0] = _say_who
+
+
 # ── Outbound: RRC → mesh ──────────────────────────────────────────────
 
 # Registered profiles (profiles.py) shared by the Stumps of a chain: sent

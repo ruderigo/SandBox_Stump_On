@@ -258,4 +258,39 @@ rrc_mesh._answer(R, PHONE, ["\u2192 #main"], ["[KEY] alice " + ALICE.hex() + " p
 rrc_mesh._answer(R, PHONE, ["\u2192 #main"], ["hello"])
 check("the answer to /key is a message of its own; the others ride with the landing line as before",
       [x[2] for x in rrc_mesh._send_queue] == ["\u2192 #main", "[KEY] alice " + ALICE.hex() + " page", "\u2192 #main\nhello"], [x[2] for x in rrc_mesh._send_queue])
+
+# 7. A FireFly about to get someone's first message is told who writes (1.0.0-beta.164)
+SKIP[0] += 100
+zoe, sam = Identity(), Identity()
+ZOE, SAM = [rrc._lxmf_address(x.get_public_key()) for x in (zoe, sam)]
+put_announce(ZOE, ann_of(zoe, "zoe")[1], AIR)
+put_announce(SAM, ann_of(sam, "sam")[1], AIR)
+rrc.mark_app(ZOE.hex())
+
+
+def writes(who, addr, ident, text):
+    """What leaves by radio for alice's DM: its kinds, and the Stump's own words in it."""
+    AIR.sent.clear()
+    web('/rrc/send', '/msg ' + who + ' ' + b64(seal(alice, ident.get_public_key(), text)) + '\n' + copy, method='POST')
+    flush()
+    kinds, said = [], []
+    for raw in AIR.sent:
+        p = Packet(None, raw)
+        p.unpack()
+        if p.packet_type == const.PKT_ANNOUNCE:
+            kinds.append("announce")
+        elif p.packet_type == const.PKT_DATA and p.destination_hash == addr:
+            m = LXMessage.unpack_from_bytes(addr + ident.decrypt(p.data))
+            mine = m.source_hash == ALICE
+            kinds.append("message" if mine else "stump")
+            if not mine:
+                said.append((m.content_as_string(), m.signature_validated))
+    return kinds, said
+
+
+kinds, said = writes("zoe", ZOE, zoe, "bonjour")
+check("her address, then the Stump's word on it, then her message", kinds == ["announce", "stump", "message"], kinds)
+check("... as /key would answer, signed by the Stump, for that app only", said == [("[KEY] alice " + ALICE.hex() + " page", True)], said)
+check("... once", writes("zoe", ZOE, zoe, "encore")[0] == ["message"])
+check("another app isn't sent a line it would show", writes("sam", SAM, sam, "hello")[0] == ["announce", "message"])
 print('FAILURES:', FAIL)

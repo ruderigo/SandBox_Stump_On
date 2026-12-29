@@ -706,6 +706,8 @@ Every command and reply is in
   time, no link) or `app` (on LoRa); `[KEY] <nick> ?`: their Stump is being
   asked, ask again; `[KEY] <nick> -`: no key, or no way to their address. Always
   alone in its message (1.0.0-beta.162).
+  Also sent unasked to a FireFly, just before someone's first message to it
+  (1.0.0-beta.164).
   `/people`: `[PEOPLE] #main: ann, bob*` (`*`: away), a line per room, people
   on other Stumps as `name@Stump`, in one packet (265 bytes at most since
   1.0.0-beta.160), then `[PEOPLE] +<n>` when n more aren't listed.

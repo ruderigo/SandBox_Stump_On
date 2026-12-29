@@ -36,6 +36,7 @@ PROOF_S = 120                    # ... for this long
 INTRO_S = 6 * 3600               # an app is told an address again after this
 INTRO_GAP_S = 1.5                # the announce first, then the message
 FAR_GAP_S = 4                    # ... to an app on another Stump's radio
+SAY = [None]                     # rrc_mesh: tells an app who's writing, on this Stump's word
 FAR = [None]                     # rrc_mesh: asks that Stump to tell its app, at once
 ASK_S = 12                       # the writer's address asked of their Stump: waited for
 RETRY_S = (40, 80, 160)          # no proof: the same packet again
@@ -291,6 +292,10 @@ async def run():
         if told:
             w = Transport.path_table.get(to)
             await asyncio.sleep(FAR_GAP_S if w is not None and w[const.IDX_PT_HOPS] > 1 else INTRO_GAP_S)
+            # Their address says nothing of this Stump: the app would ask who
+            # it is, and show the message among its other contacts meanwhile.
+            if SAY[0] is not None and SAY[0](x["to"], x["from"], _writer(x)):
+                await asyncio.sleep(INTRO_GAP_S)
         # Never the packet that already left, while there's another: a Stump
         # that passed it on, or the app that took it, drops it unread.
         all_ = [x["body"]] + x["alt"]

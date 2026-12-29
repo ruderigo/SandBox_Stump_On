@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.164
+
+**A FireFly on LoRa is told who's writing** (Rodrigo, 29 Dec; `claude/reply-label-stump-people.md`). Someone's first message comes from their own address, which says nothing of the Stump they're at: the app showed it among its other contacts until it had asked. The Stump now sends it the answer to `/key` just before that message, sealed to that phone. Not in the person's announce, which everyone in range can read. Only to FireFly apps: another would show the line as a message.
+
+Test: `tests/mp/arrives_once.py`.
+
 ## 1.0.0-beta.163
 
 **Opening a Stump over LoRa: one question instead of several** (Rodrigo, 29 Dec; `claude/design-sync-over-lora.md`).
