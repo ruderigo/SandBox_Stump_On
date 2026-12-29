@@ -1878,6 +1878,16 @@ def on_message(router, message):
             _send_queue.append((router, message.source_hash,
                                 i18n.t("msg_expired", i18n.get_lang(dest_hash_hex), minutes=age // 60)))
             return
+        # Asking who someone is isn't visiting (Rodrigo, 29 Dec): an app asks by
+        # itself, of Stumps its owner may never have opened. Answered without
+        # a room, a line in it, or a longer stay for who's already here.
+        ask = (message.content_as_string() or "").strip().split()
+        if (len(ask) == 2 and ask[0].lower() == "/key" and not rrc.is_stump(dest_hash_hex)
+                and not (_peers.get(dest_hash_hex) or {}).get("stump")):
+            import mods
+            if not mods.total(dest_hash_hex):
+                _answer(router, message.source_hash, [], [_who_is(dest_hash_hex, ask[1][:60])])
+                return
         # Display names live on the ROUTER, learned from announces --
         # LXMessage carries no source_display_name, so the original
         # lookup raised AttributeError into a bare except and every

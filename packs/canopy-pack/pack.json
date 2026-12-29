@@ -1,0 +1,42 @@
+{
+  "name": "canopy",
+  "version": "1.1",
+  "author": "Stump Admin",
+  "license": "MIT",
+  "stump_api": 3,
+  "description": "Site-wide /admin look customizer for Project Stump (themes, style, and /sd/home/home.html).",
+  "ram_kb": 16,
+  "plugins": [
+    "canopy"
+  ],
+  "theme": {
+    "name": "forest-canopy",
+    "label": {
+      "en": "Forest Canopy",
+      "fr": "Canopée",
+      "es": "Dosel"
+    },
+    "colors": {
+      "--bg": "#101815",
+      "--panel": "#182420",
+      "--panel-2": "#141e1a",
+      "--line": "#21312b",
+      "--text": "#e6efe9",
+      "--muted": "#90aa9c",
+      "--dim": "#698476",
+      "--border": "#2c4239",
+      "--ember": "#6ee7a8",
+      "--ember-bright": "#9af5c4",
+      "--action": "#b7d7c5",
+      "--dm": "#9ec8e8",
+      "--dm-nick": "#bfe0f7",
+      "--err": "#f07b6e"
+    }
+  },
+  "home": false,
+  "tools": false,
+  "hashes": {},
+  "plugin_hashes": {
+    "canopy": "10cdf955a27a5420"
+  }
+}

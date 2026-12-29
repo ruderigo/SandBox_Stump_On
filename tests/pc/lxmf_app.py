@@ -23,8 +23,21 @@ dest = router.register_delivery_identity(rns.identity, display_name=NAME)
 print("ME " + dest.hexhash, flush=True)
 
 
+if os.environ.get("APP_TAG"):            # a FireFly says so in its announce (rrc.app_tag_in)
+    from urns import umsgpack
+    router._get_announce_app_data = lambda: umsgpack.packb([NAME.encode(), None, [], os.environ["APP_TAG"]])
+
+
 def got(m):
     f = getattr(m, "fields", None) or {}
+    if f.get(0xFB) == "at":              # who's writing, and from which Stump (1.0.0-beta.164)
+        name, stump, sig = f[0xFC]
+        from urns.identity import Identity
+        who = Identity.recall(bytes(stump))
+        signed = "stump-at:%s:%s:%s" % (m.source_hash.hex(), dest.hexhash, bytes(name).decode())
+        print("AT " + json.dumps({"text": m.content_as_string(), "name": bytes(name).decode(), "stump": bytes(stump).hex(),
+                                  "ok": bool(who and who.validate(bytes(sig), signed.encode()))}), flush=True)
+        f = {}
     if f:                                # a voice note, or a piece of one (1.0.0-beta.158)
         print("VOICE " + json.dumps({"from": m.source_hash.hex(), "text": m.content_as_string(), "ok": bool(m.signature_validated),
                                      "audio": f.get(7), "of": f.get(0xFC)}, default=lambda b: bytes(b).hex()), flush=True)

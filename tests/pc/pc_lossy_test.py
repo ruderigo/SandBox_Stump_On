@@ -188,7 +188,8 @@ try:
     d = folder_for("app")
     shutil.copy(os.path.join(HERE, "lxmf_app.py"), d)
     app = subprocess.Popen([sys.executable, "-u", "lxmf_app.py", d, "Odile", "127.0.0.1", str(UDP + 2), "127.0.0.1", str(UDP + 3)],
-                           cwd=d, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                           cwd=d, env=dict(os.environ, APP_TAG="stump:firefly/test"), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True)
     lines = []
     threading.Thread(target=lambda: [lines.append(l.strip()) for l in app.stdout], daemon=True).start()
 
@@ -226,6 +227,10 @@ try:
     page("say", "un")
     check("nothing lost: it arrives, once", until(lambda: got("un") and not page("marks"), 60) and got("un") == 1, (got("un"), lines[-5:]))
 
+    home = json.loads(urllib.request.urlopen("http://%s:%d/node.json" % WEB[:2], timeout=5).read())["lxmf"]
+    ats = [json.loads(l[3:]) for l in lines if l.startswith("AT ")]
+    check("the first message says who writes and from which Stump, signed by it", ats == [{"text": "un", "name": "alice", "stump": home, "ok": True}], ats)
+
     air.lose = ("down", "DATA")
     page("say", "deux")
     check("a message lost on the radio, behind another Stump: it arrives all the same",
@@ -243,6 +248,7 @@ try:
     check("a refresh: the thread in the same order", was[-2:] == ["quatre", "cinq"] and page("reload") == was, (was, page("thread", "Odile")))
 
     page("open", "Odile")
+    check("... and only that one: it arrived", len([1 for l in lines if l.startswith("AT ")]) == 1, [l for l in lines if l.startswith("AT ")])
     n = page("lostAnswer", "six")
     check("the Stump's answer to the page lost: sent again by itself, once in the app and on the page",
           until(lambda: got("six"), 60) and got("six") == 1 and page("thread", "Odile").count("six") == 1 and n == 2, (n, got("six"), page("thread", "Odile")))

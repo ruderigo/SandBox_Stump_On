@@ -252,4 +252,26 @@ auditors are graded) stays out of the repository.
 - [ ] The door or a TCP listener beside it: after LaBuche's memory and
       socket readings
 - [ ] A per-app limit at the door
-- [ ] HTTPS for the Wi-Fi chat: on hold ("is it really necessary?")
+- [x] HTTPS for the Wi-Fi chat (beta.133)
+
+## 8. Sealed end to end (December 2026)
+
+On every road and interface there is.
+
+- [x] Browser to browser, on one Stump (beta.134) and between Stumps
+      (beta.147); a DM waits sealed for its reader (beta.135)
+- [x] The welcome page, guests and profiles with their identity (beta.144)
+- [x] Here, away, gone (beta.151); Stumps that meet at the start (beta.153)
+- [x] Apps over LoRa (beta.156), sealed voice notes (beta.158), who
+      someone is and Sideband/NomadNet (beta.159)
+- [x] Messages that arrive once when things get lost (beta.162), one
+      question to open a Stump over LoRa (beta.163), a first message that
+      says where it comes from (beta.164)
+- [ ] Your own key in and out, by file and QR code
+- [ ] Voice notes over LoRa that sound good (off by default since beta.161)
+
+## 9. TribeNet (design)
+
+Several Stumps as one hearth, in place of the chain: its border, its lobby,
+its access code. "Members only" comes with it: today's closed mode asks who
+you are, not whether you were invited.

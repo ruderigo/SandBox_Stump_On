@@ -381,9 +381,20 @@
   }
 
   // -- a DM: LXMF, signed, sealed -----------------------------------------
-  async function seal(me, toPub, text, ts) {
-    return PREFIX + b64(await sealRaw(me, toPub, mpPayload(ts || Date.now() / 1000, new Uint8Array(0), enc.encode(text))));
+  async function seal(me, toPub, text, ts, at) {
+    var p = mpPayload(ts || Date.now() / 1000, new Uint8Array(0), enc.encode(text));
+    if (at) p = cat([p.slice(0, p.length - 1), atField(at)]);
+    return PREFIX + b64(await sealRaw(me, toPub, p));
   }
+  // "alice, at this Stump", signed by the Stump for this reader (letters.py
+  // at_stamp, 1.0.0-beta.164), in LXMF's custom fields:
+  // {0xFB: "at", 0xFC: [name, the Stump's address, its signature]}, bytes each.
+  // Signed: "stump-at:<writer's address>:<reader's address>:<name>".
+  function atField(at) {
+    return cat([new Uint8Array([0x82, 0xcc, 0xfb, 0xa2, 0x61, 0x74, 0xcc, 0xfc, 0x93]),
+                mpBin(enc.encode(at.name)), mpBin(unhex(at.stump)), mpBin(unhex(at.sig))]);
+  }
+  function atSize(at) { return at ? atField(at).length - 1 : 0; }
   async function sealRaw(me, toPub, payload) {
     var dest = await lxmfAddress(toPub), src = me.address;
     var hashed = cat([dest, src, payload]);
@@ -540,7 +551,7 @@
                prove: prove, rawOf: rawOf, fromRaw: fromRaw, loginValue: loginValue, fromPassword: fromPassword, lock: lock,
                unlock: unlock, relock: relock, profileId: profileId, keepProfile: keepProfile, dropProfile: dropProfile,
                jsSha256: jsSha256, jsPbkdf2: jsPbkdf2, KDF_N: KDF_N,
-               isSealed: isSealed, safetyCode: safetyCode, lxmfAddress: lxmfAddress, identityHash: identityHash,
+               atSize: atSize, isSealed: isSealed, safetyCode: safetyCode, lxmfAddress: lxmfAddress, identityHash: identityHash,
                encryptFor: encryptFor, decryptWith: decryptWith, hex: hex, unhex: unhex, b64: b64, unb64: unb64,
                mpRead: mpRead, announce: announce, makeStamp: makeStamp, stampWork: stampWork, receipt: receipt, pieces: pieces };
 })(typeof window !== "undefined" ? window : globalThis);

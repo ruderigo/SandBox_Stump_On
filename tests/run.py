@@ -28,6 +28,7 @@ TEST_PLUGINS = [HERE / "plugins" / n for n in ("dice", "crashy", "future")]
 PACK_PLUGINS = [PACKS / "tavern-pack" / "tavern"]
 NOMADNET = [PACKS / "nomadnet-pack" / "nomadnet"]
 SIMPLE = [PACKS / "simple-pack" / "simple"]
+CANOPY = [PACKS / "canopy-pack" / "canopy"]
 METER = [PACKS / "meter-pack" / "meter"]
 MARCOPOLO = [PACKS / "marcopolo-pack" / "marcopolo"]
 
@@ -115,6 +116,7 @@ TESTS = [
     ("heltec_connect", "assert", []),
     ("mem_low", "assert", []),
     ("simple_pack", "assert", SIMPLE),
+    ("canopy_pack", "assert", CANOPY),
     ("meter_pack", "assert", METER),
     ("unix_ts", "assert", []),
     ("admin_stamps", "assert", []),

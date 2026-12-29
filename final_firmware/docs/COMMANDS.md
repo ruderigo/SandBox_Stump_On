@@ -351,7 +351,8 @@ global `AUTH_MODE` gate described in Part 1.
 | `/rooms` | List all rooms, with tier annotations |
 | `/names` | Who's in the current room |
 | `/people` | Over LoRa: everyone on the Stump, room by room, `*` for away (1.0.0-beta.159) |
-| `/key <nick>` | Over LoRa, for apps: that person's address, to seal to (1.0.0-beta.159) |
+| `/key <nick>` | Over LoRa, for apps: that person's address, to seal to (1.0.0-beta.159). Asking doesn't put you in a room (1.0.0-beta.164) |
+| `/sync <people> <rooms> <board>` | Over LoRa, for apps opening a Stump: everything at once, less what they already have (1.0.0-beta.163; [CLIENT_QUICKSTART.md](CLIENT_QUICKSTART.md#opening-a-stump-over-lora-since-100-beta163)) |
 | `/topic` | Show the current room's topic (a *read*) |
 | `/topic <text>` | Set the room's topic (a *write*) |
 | `/msg <who> <text>` | Private message — never posted to a room. Reaches web users on their next poll and mesh users over LoRa (including mesh users who have only announced). The sender gets `[DM] <own nick>: text` back as confirmation, or `⊖ <name>` |
@@ -413,7 +414,8 @@ plugin's state, the RAM it took to start and its last error.
 in `rrc.py` exactly like `#main`, not created by any command, not
 dependent on `stumpid` being installed or active at all.
 
-**A mesh/LoRa peer's first message lands them in `#lora-mesh` by default,**
+**A mesh/LoRa peer's first message (any but `/key`, since 1.0.0-beta.164)
+lands them in `#lora-mesh` by default,**
 and since 1.0.0-beta.91 the node doesn't say so: the app knows, and the
 line would cost a packet and its proof on the radio at every entry. It
 says `→ #main` (or the room they were in) only when it puts them in

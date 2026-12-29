@@ -208,7 +208,6 @@ CSS += """
 # screen and the welcome page each forgot it, black on black in a dark theme.
 # A page's own style comes after and may say otherwise.
 CSS += """
-html{background:var(--bg);}
 body{background:var(--bg); color:var(--text);}
 a{color:var(--ember-bright);}
 """

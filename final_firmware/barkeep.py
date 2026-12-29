@@ -2984,6 +2984,12 @@ async def _r_rrc_key(reader, writer, method, path, headers, ip, identifier, secu
             await _send(writer, "503 Service Unavailable", json.dumps({"error": "busy"}), "application/json")
             return
         k["sig"] = me.sign(("stump-key-of:%s:%s:%s" % (n, k["nick"], k["pub"])).encode()).hex()
+    if nick:
+        # For the one who writes, to put in their message (letters.at_stamp).
+        import letters
+        at = letters.at_stamp(identifier, k)
+        if at:
+            k["at"] = at
     await _send(writer, "200 OK", json.dumps(k), "application/json")
 
 

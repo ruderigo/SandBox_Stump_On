@@ -213,7 +213,44 @@ def heard(h):
             x["next"] = now
 
 
+# ── Who's writing, said inside the message (1.0.0-beta.164; Rodrigo, 29
+# Dec: claude/design-frontier.md) ──
+# Someone's address says nothing of the Stump they're at: a FireFly showed
+# their first DM among its other contacts, until it had asked. The page now
+# puts "alice, at this Stump" in the sealed message, signed here: its reader
+# alone sees it, and it can't come late or get lost apart. Not in their
+# announce, which everyone in range hears: a Stump never says who's in it.
+# Signed for that one app, so it's no use to anyone else.
+AT_S = 24 * 3600
+_at = {}                         # (their address, the app's) -> [name, signature, when a DM with it arrived]
+
+
+def at_stamp(cid, k):
+    """For the page of `cid`, about to write to `k` (rrc.key_of): {"name",
+    "stump", "sig"} to put in its message, or None: not a FireFly on LoRa, or
+    it has been told."""
+    u, me = rrc._users.get(cid), rrc.NODE_IDENTITY[0]
+    if (me is None or not u or not u.get("addr") or k.get("via") != "lora" or not rrc._is_browser(cid)
+            or not rrc.is_app(k["addr"])):
+        return None
+    key = (u["addr"], k["addr"])
+    a = _at.get(key)
+    if a is None or a[0] != u["nick"]:
+        if not guard.allow("atsig", cid, every=2, burst=10):      # (a signature each)
+            return None
+        while len(_at) >= 2 * MAX_ADDRS:
+            _at.pop(next(iter(_at)))
+        a = _at[key] = [u["nick"], me.sign(("stump-at:%s:%s:%s" % (key + (u["nick"],))).encode()).hex(), None]
+    if a[2] is not None and steady.s() - a[2] < AT_S:
+        return None
+    return {"name": a[0], "stump": rrc._lxmf_address(me.get_public_key()).hex(), "sig": a[1]}
+
+
 def _arrived(x):
+    if x in _out and x["g"] is None:
+        a = _at.get((_writer(x), x["to"]))
+        if a is not None and a[2] is None and a[0] == x["from"]:
+            a[2] = steady.s()
     if x in _out:
         _out.remove(x)
         if _busy.get(x["to"], (None,))[0] is x:

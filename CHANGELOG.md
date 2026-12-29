@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0-beta.164
+
+**A first message says where it comes from** (Rodrigo, 29 Dec; `claude/design-frontier.md`).
+- **"alice, at this Stump", inside the message.** Someone's first DM to a FireFly on LoRa came from an address that says nothing of their Stump: the app showed it among its other contacts until it had asked. It's now said in the sealed message, signed by the Stump for that reader: nobody else sees it, and it can't come late or get lost on its own. It takes about 100 bytes of the first packet, once a day at most for each app. Not in the person's announce, which everyone in range hears: a Stump never says who's in it.
+- **Asking who someone is no longer puts you in a room.** An app asks `/key` by itself, of Stumps its owner may never have opened, and showed up in their room. Every other message still does.
+- **A page's background texture covers the whole page again** (since 1.0.0-beta.163 it stopped where the text did; seen only with a pack that adds one).
+
+**The Canopy pack** (`packs/canopy-pack` 1.1, a gift made with Gemini): a look studio in `/admin`, in the three languages, with a live preview. Colours, fonts, textures, tile layout, and seven kinds of home page. Nothing changes before Apply; Reset gives back the look and the home page you had.
+
+**The documentation, brought up to date:** sealed messages, the welcome page and what's been tested in the README; the threat model said DMs are kept in the clear; the guide for app builders gains `/sync`, `/key` and sealed DMs over LoRa.
+
+Tests: `tests/mp/arrives_once.py`, `tests/mp/who_is.py`, `tests/mp/canopy_pack.py`, `tests/e2e/e2e_test.js`, `tests/pc/pc_lossy_test.py`.
+
 ## 1.0.0-beta.163
 
 **Opening a Stump over LoRa: one question instead of several** (Rodrigo, 29 Dec; `claude/design-sync-over-lora.md`).

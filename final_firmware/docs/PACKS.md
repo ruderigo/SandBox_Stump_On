@@ -15,8 +15,15 @@ tavern-pack/
   home/            optional: a home-page section (SD card, HOME_BRANDING.md)
 ```
 
-Six packs ship in `packs/`:
+Seven packs ship in `packs/`:
 
+- **canopy** (1.0.0-beta.164): a look studio in `/admin`, with a live
+  preview: colours, fonts, textures, tile layout and seven kinds of home
+  page. Nothing changes before **Apply**; **Reset** gives back the look and
+  the home page you had. The home page needs an SD card.
+- **bavard**: a test tool: a bot that never stops talking, to try a
+  Stump's limits for days. Alone it posts numbers; with a Bavard on
+  another Stump, the two play Molière. It starts paused.
 - **tavern**: `!roll`, `!8ball`, `!slap`, `!seen`, `!quote`, `!vote`, a
   flood guard, a theme and a persona.
 - **nomadnet** (1.0.0-beta.53): the Stump as a Nomad Network node, so
