@@ -389,6 +389,7 @@ function e2eFar(k, who, pubHex){
 // A guest's chosen name after the Stump restarted, which forgets it: given
 // again, once per start, for the same key only (Rodrigo, 28 Dec). Like any
 // /nick: a profile's name, or one someone took meanwhile, stays theirs.
+var atSaid={};                      // key -> "I'm at this Stump" already sent to them from this page
 var namedFor=null;
 function keepName(n){
   if(PROFILE || !ME || !n || !bootId) return;
@@ -1531,17 +1532,19 @@ function send(text){
       if(!pub) return {out:outgoing, secure:false};
       var changed=k ? e2eChanged(k.nick, k.pub) : false, far=e2eFar(k, to0, pub);
       // On LoRa: one packet each. A longer text goes in pieces, one after
-      // the other (Rodrigo, 26 Dec).
+      // the other (Rodrigo, 26 Dec). The first says where you are: only its
+      // reader sees it (E2E.seal, 1.0.0-beta.164).
+      var at=far && k && k.at && atSaid[pub]!==k.at.sig ? k.at : null;
       if(far){
-        var first=E2E.pieces(txt0, far)[0];
+        var first=E2E.pieces(txt0, far-E2E.atSize(at))[0];
         if(first && first!==txt0){ rest=txt0.slice(txt0.indexOf(first)+first.length).trim(); txt0=first; }
       }
       // ... and sealed again, the same message: each time it's sent, another
       // packet (rrc.split_copy, 1.0.0-beta.162).
       var ts=Date.now()/1000, all=[];
-      for(var q=0;q<(far ? 4 : 1);q++) all.push(E2E.seal(ME, E2E.unhex(pub), txt0, ts));
+      for(var q=0;q<(far ? 4 : 1);q++) all.push(E2E.seal(ME, E2E.unhex(pub), txt0, ts, at));
       return Promise.all(all).then(function(s){
-        return {out:'/msg '+to0+' '+s[0], more:s.slice(1), secure:true, changed:changed ? k.nick : null};
+        return {out:'/msg '+to0+' '+s[0], more:s.slice(1), at:at && [pub, at.sig], secure:true, changed:changed ? k.nick : null};
       });
     }).catch(function(){ return {out:outgoing, secure:false}; }).then(function(p){
       // Your own copy, sealed to you: the Stump keeps it with your DMs.
@@ -1570,6 +1573,7 @@ function send(text){
        var target=isDMReply ? viewingDM : directMsgMatch[1];
        var msgBody=rest ? txt0 : (isDMReply ? text : directMsgMatch[2].trim());
        gone=sent;
+       if(sent && sealedAs && sealedAs.at) atSaid[sealedAs.at[0]]=sealedAs.at[1];
        // The server matches the name case-insensitively; resolving it
        // against the names this page knows keeps "/msg BOB" and Bob's
        // replies in one thread.

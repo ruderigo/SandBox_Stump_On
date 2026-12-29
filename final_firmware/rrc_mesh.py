@@ -1878,6 +1878,16 @@ def on_message(router, message):
             _send_queue.append((router, message.source_hash,
                                 i18n.t("msg_expired", i18n.get_lang(dest_hash_hex), minutes=age // 60)))
             return
+        # Asking who someone is isn't visiting (Rodrigo, 29 Dec): an app asks by
+        # itself, of Stumps its owner may never have opened. Answered without
+        # a room, a line in it, or a longer stay for who's already here.
+        ask = (message.content_as_string() or "").strip().split()
+        if (len(ask) == 2 and ask[0].lower() == "/key" and not rrc.is_stump(dest_hash_hex)
+                and not (_peers.get(dest_hash_hex) or {}).get("stump")):
+            import mods
+            if not mods.total(dest_hash_hex):
+                _answer(router, message.source_hash, [], [_who_is(dest_hash_hex, ask[1][:60])])
+                return
         # Display names live on the ROUTER, learned from announces --
         # LXMessage carries no source_display_name, so the original
         # lookup raised AttributeError into a bare except and every
@@ -2381,28 +2391,6 @@ def _who_is(h, nick):
         return say + wait
     letters.introduce(a, h)
     return say + a + " " + kind
-
-
-def _say_who(h, nick, addr):
-    """The answer to "/key nick", unasked: to a FireFly about to get its
-    first message from someone here (1.0.0-beta.164; Rodrigo, 29 Dec). To it
-    alone, sealed and signed like any answer: said in the person's announce,
-    everyone in range would have it. Another app would show it as a message.
-    True if it went."""
-    if not addr or _the_router[0] is None or not rrc.is_app(h) or addr == h:
-        return False
-    kind = "page" if bytes.fromhex(addr) in letters._addrs or not _on_lora(addr) else "app"
-    _send_item((_the_router[0], bytes.fromhex(h), "[KEY] %s %s %s" % (nick, addr, kind)))
-    return True
-
-
-def _on_lora(addr):
-    far = next((e for e in _rkeys.values() if e["pub"]
-                and rrc._lxmf_address(bytes.fromhex(e["pub"])).hex() == addr), None)
-    return bool(far.get("via")) if far is not None else rrc.lora_key(addr) is not None
-
-
-letters.SAY[0] = _say_who
 
 
 # ── Outbound: RRC → mesh ──────────────────────────────────────────────

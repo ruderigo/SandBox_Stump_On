@@ -2,9 +2,12 @@
 
 ## 1.0.0-beta.164
 
-**A FireFly on LoRa is told who's writing** (Rodrigo, 29 Dec; `claude/reply-label-stump-people.md`). Someone's first message comes from their own address, which says nothing of the Stump they're at: the app showed it among its other contacts until it had asked. The Stump now sends it the answer to `/key` just before that message, sealed to that phone. Not in the person's announce, which everyone in range can read. Only to FireFly apps: another would show the line as a message.
+**A first message says where it comes from** (Rodrigo, 29 Dec; `claude/design-frontier.md`).
+- **"alice, at this Stump", inside the message.** Someone's first DM to a FireFly on LoRa came from an address that says nothing of their Stump: the app showed it among its other contacts until it had asked. It's now said in the sealed message, signed by the Stump for that reader: nobody else sees it, and it can't come late or get lost on its own. It takes about 100 bytes of the first packet, once a day at most for each app. Not in the person's announce, which everyone in range hears: a Stump never says who's in it.
+- **Asking who someone is no longer puts you in a room.** An app asks `/key` by itself, of Stumps its owner may never have opened, and showed up in their room. Every other message still does.
+- **A page's background texture covers the whole page again** (since 1.0.0-beta.163 it stopped where the text did; seen only with a pack that adds one).
 
-Test: `tests/mp/arrives_once.py`.
+Tests: `tests/mp/arrives_once.py`, `tests/mp/who_is.py`, `tests/e2e/e2e_test.js`, `tests/pc/pc_lossy_test.py`.
 
 ## 1.0.0-beta.163
 

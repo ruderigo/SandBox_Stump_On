@@ -42,6 +42,14 @@ function cat0(s) { return require("crypto").createHash("sha256").update(s).diges
   let err = "";
   const raw = E.unb64(back.sealed.slice(5)); raw[raw.length - 5] ^= 1;
   try { await E.open(me, "e2e1:" + E.b64(raw), async () => E.unhex(from.pub)); } catch (e) { err = e.message; }
+  // "alice, at this Stump" in the sealed part (1.0.0-beta.164)
+  const at = { name: "Zoé", stump: "ab".repeat(16), sig: "cd".repeat(64) }, room = 287 - E.atSize(at);
+  const lx = await E.open(me, await E.seal(me, me.pub, "x".repeat(room), 1000, at), async () => me.pub);
+  const inside = await E.decryptWith(me, E.unb64((await E.seal(me, me.pub, "x", 1000, at)).slice(E.PREFIX.length)).slice(16)), fl = E.mpRead(inside.slice(80))[3];
+  check("where they write from, in the message: name, Stump, signature", lx.text.length === room && Buffer.from(fl[0xfb] || "").toString() === "at"
+        && Array.isArray(fl[0xfc]) && Buffer.from(fl[0xfc][0]).toString() === "Zoé" && E.hex(fl[0xfc][1]) === at.stump && E.hex(fl[0xfc][2]) === at.sig, fl);
+  const len = async (t, a) => E.unb64((await E.seal(me, me.pub, t, 1000, a)).slice(E.PREFIX.length)).length;
+  check("... and still one packet, as full as without it", await len("x".repeat(room), at) === await len("x".repeat(287)), [room, E.atSize(at)]);
   check("tampered: refused", /not for this key|decrypt/i.test(err) || err.length > 0, err);
   err = "";
   try { await E.open(me, back.sealed, async () => other.pub); } catch (e) { err = e.message; }

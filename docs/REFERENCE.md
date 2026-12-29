@@ -706,8 +706,13 @@ Every command and reply is in
   time, no link) or `app` (on LoRa); `[KEY] <nick> ?`: their Stump is being
   asked, ask again; `[KEY] <nick> -`: no key, or no way to their address. Always
   alone in its message (1.0.0-beta.162).
-  Also sent unasked to a FireFly, just before someone's first message to it
-  (1.0.0-beta.164).
+  Answered without putting the one who asks in a room (1.0.0-beta.164).
+- **Who's writing, inside the message** (1.0.0-beta.164). Someone's first DM
+  to a FireFly on LoRa carries, in its sealed LXMF fields, `{0xFB: "at", 0xFC:
+  [name, the Stump's LXMF address, signature]}`, bytes each. The Stump signs
+  `stump-at:<writer's address>:<reader's address>:<name>` (addresses in hex).
+  Until a message with it has its receipt, then once a day. `GET /rrc/key`
+  gives it to the writer's own page: `"at": {"name", "stump", "sig"}`.
   `/people`: `[PEOPLE] #main: ann, bob*` (`*`: away), a line per room, people
   on other Stumps as `name@Stump`, in one packet (265 bytes at most since
   1.0.0-beta.160), then `[PEOPLE] +<n>` when n more aren't listed.
