@@ -7,7 +7,11 @@
 - **Asking who someone is no longer puts you in a room.** An app asks `/key` by itself, of Stumps its owner may never have opened, and showed up in their room. Every other message still does.
 - **A page's background texture covers the whole page again** (since 1.0.0-beta.163 it stopped where the text did; seen only with a pack that adds one).
 
-Tests: `tests/mp/arrives_once.py`, `tests/mp/who_is.py`, `tests/e2e/e2e_test.js`, `tests/pc/pc_lossy_test.py`.
+**The Canopy pack** (`packs/canopy-pack` 1.1, a gift made with Gemini): a look studio in `/admin`, in the three languages, with a live preview. Colours, fonts, textures, tile layout, and seven kinds of home page. Nothing changes before Apply; Reset gives back the look and the home page you had.
+
+**The documentation, brought up to date:** sealed messages, the welcome page and what's been tested in the README; the threat model said DMs are kept in the clear; the guide for app builders gains `/sync`, `/key` and sealed DMs over LoRa.
+
+Tests: `tests/mp/arrives_once.py`, `tests/mp/who_is.py`, `tests/mp/canopy_pack.py`, `tests/e2e/e2e_test.js`, `tests/pc/pc_lossy_test.py`.
 
 ## 1.0.0-beta.163
 
