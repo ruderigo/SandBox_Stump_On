@@ -39,10 +39,13 @@ FAR_GAP_S = 4                    # ... to an app on another Stump's radio
 FAR = [None]                     # rrc_mesh: asks that Stump to tell its app, at once
 ASK_S = 12                       # the writer's address asked of their Stump: waited for
 RETRY_S = (40, 80, 160)          # no proof: the same packet again
+MAX_ALT = 24                     # DMs on their way with the same one sealed again (~2 KB each)
+ASK_WAY_S = 30                   # no proof: the way is asked for again, at most this often
 MAX_TRIES = 10                   # ... in all, over 72 h (each time the app is heard again)
 
 _addrs = {}                      # address (bytes) -> Held
 _told = {}                       # (address, app) -> [when, the announce told]
+_way = {}                        # app (hex) -> when the way to it was last asked for
 _proofs = {}                     # packet hash hex -> (interface, address, when)
 _out = []                        # {"to", "from", "body", "t0", "tries", "next", "asked", "g"}
 NEXT = [False, None]             # a note's next piece may go: [now, rrc_mesh's wake-up]
@@ -196,8 +199,10 @@ def queue(to_hex, m, group=None):
     group: the voice note it's a piece of (rrc.put_pieces)."""
     while len(_out) >= MAX_OUT:
         _out.pop(0)
-    _out.append({"to": to_hex, "from": m["nick"], "body": m["body"], "t0": m["t0"], "tries": 0, "next": 0, "asked": 0,
+    _out.append({"alt": m.pop("alt", None) or [], "sent": 0, "to": to_hex, "from": m["nick"], "body": m["body"], "t0": m["t0"], "tries": 0, "next": 0, "asked": 0,
                  "g": group})
+    for x in [x for x in _out if x["alt"]][:-MAX_ALT]:
+        x["alt"] = []
 
 
 def heard(h):
@@ -273,13 +278,23 @@ async def run():
             Transport.request_path(to)
             x["tries"], x["next"] = n + 1, now + RETRY_S[n] if n < len(RETRY_S) else None
             continue
+        if x["sent"] and now - _way.get(x["to"], now - ASK_WAY_S) >= ASK_WAY_S:
+            # Sent, and no proof: a Stump on the way that restarted has
+            # forgotten the way, and nobody says so (1.0.0-beta.162).
+            for k in [k for k, t in _way.items() if now - t >= ASK_WAY_S]:
+                _way.pop(k)
+            _way[x["to"]] = now
+            Transport.request_path(to)
         told = _ready(x, now)
         if told is None:
             continue                     # their Stump was asked for the writer's address: next pass
         if told:
             w = Transport.path_table.get(to)
             await asyncio.sleep(FAR_GAP_S if w is not None and w[const.IDX_PT_HOPS] > 1 else INTRO_GAP_S)
-        data = rrc._b64(text=x["body"][len(rrc.SEALED_PREFIX):])[ADDR:]
+        # Never the packet that already left, while there's another: a Stump
+        # that passed it on, or the app that took it, drops it unread.
+        all_ = [x["body"]] + x["alt"]
+        data = rrc._b64(text=all_[x["sent"] % len(all_)][len(rrc.SEALED_PREFIX):])[ADDR:]
         if len(data) > MAX_DATA:
             print("[letters] a sealed DM for %s doesn't fit one packet: dropped" % x["to"][:8])
             _out.remove(x)
@@ -292,6 +307,7 @@ async def run():
             p.receipt.set_timeout(PROOF_S)
             p.receipt.set_delivery_callback(lambda r, x=x: _arrived(x))
         x["tries"] = n + 1
+        x["sent"] += 1
         x["next"] = now + RETRY_S[n] if n < len(RETRY_S) else None      # (None: when it's heard again)
         await asyncio.sleep(0.03)
 
