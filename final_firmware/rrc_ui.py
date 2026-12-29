@@ -1991,8 +1991,9 @@ function syncFill(el, list){
 }
 """
 SYNC_STYLE = """
-.sync{position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; text-align:center; padding:1.5rem; background:var(--bg);}
+.sync{position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; text-align:center; padding:1.5rem; background:var(--bg); color:var(--text);}
 .sync>div{max-width:30rem;}
+.sync h1{color:var(--ember);}
 .sync .who{margin:.3rem 0;}
 """
 
@@ -2075,10 +2076,15 @@ def render_portal(lang=None, secure=True, https_url=None):
 
 PORTAL_STYLE = """
 main.portal{max-width:30rem; margin:1.5rem auto; padding:0 1rem; display:flex; flex-direction:column; gap:1rem;}
-main.portal .panel{border:1px solid var(--border); border-radius:.6rem; padding:1rem; display:flex; flex-direction:column; gap:.6rem;}
+main.portal h1{color:var(--ember);}
+main.portal .sub,main.portal small{color:var(--muted);}
+main.portal .panel{background:var(--panel); border:1px solid var(--border); border-radius:.6rem; padding:1rem; display:flex; flex-direction:column; gap:.6rem;}
 main.portal label{display:flex; flex-direction:column; gap:.2rem;}
-main.portal input{font:inherit; padding:.45rem; border-radius:.4rem; border:1px solid var(--border); background:transparent; color:inherit;}
-main.portal button{font:inherit; padding:.55rem .9rem; border-radius:.4rem; cursor:pointer;}
+main.portal input{font:inherit; padding:.45rem; border-radius:.4rem; border:1px solid var(--border); background:var(--bg); color:var(--text);}
+main.portal button{font:inherit; font-weight:bold; padding:.55rem .9rem; border-radius:.4rem; cursor:pointer; border:none; background:var(--ember); color:var(--bg);}
+main.portal button:hover{background:var(--ember-bright);}
+main.portal button:disabled{opacity:.6;}
+main.portal input:focus,main.portal button:focus{outline:2px solid var(--ember); outline-offset:1px;}
 main.portal [role=status]:empty{display:none;}
 """
 

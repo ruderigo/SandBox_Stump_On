@@ -81,6 +81,7 @@ TESTS = [
     ("sealed_notes", "assert", []),
     ("kept_names", "assert", []),
     ("who_is", "assert", []),
+    ("sync_lora", "assert", []),
     ("answers_again", "assert", []),
     ("wild_rooms", "assert", []),
     ("stump_road", "assert", []),

@@ -709,6 +709,23 @@ Every command and reply is in
   `/people`: `[PEOPLE] #main: ann, bob*` (`*`: away), a line per room, people
   on other Stumps as `name@Stump`, in one packet (265 bytes at most since
   1.0.0-beta.160), then `[PEOPLE] +<n>` when n more aren't listed.
+- **Opening a Stump over LoRa** (1.0.0-beta.163). One question, `/sync
+  <people> <rooms> <board>`: the hash of each part the app has, `-` for none.
+  Answered in two messages at most, one packet each, with only what differs:
+  1. `[SYNC] #main off p=1a2b3c r=4d5e6f b=0a1b2c`: their room, voice notes
+     over LoRa (`off`, `codec2`, `opus`), each part's hash now (`b=-`: no
+     billboard here); then the `[PEOPLE]` lines, as for `/people`;
+  2. `[ROOMS 4d5e6f] #main 3, #vip[hybrid] 1, +2` (how many are in each; `+2`:
+     not listed) and `[BOARD 0a1b2c] 12 #123456 Title` (how many notices, the
+     newest).
+
+  Nothing changed: the first line only. A message that didn't come: ask again
+  with the hashes of what did. `[SYNC] ?`: asked too often (3 at once, then
+  one every 10 s), later. It also says "I'm here", like any message. An older
+  Stump answers that it doesn't know the command: `/people`.
+- **Answers first** (1.0.0-beta.163): what answers a person leaves before the
+  rooms' lines and what goes between Stumps; after four in a row, one of those
+  goes.
   A one-packet answer is sent again after 10, 20 and 40 s until its receipt.
 - **The page's announce has a ratchet** (1.0.0-beta.159), its own X25519 key
   again: Sideband and NomadNet write in one packet only to an address that has
