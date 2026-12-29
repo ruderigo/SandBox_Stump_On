@@ -1690,7 +1690,7 @@ def _answer(router, dest, head, replies):
     first, in one message."""
     replies = list(replies or [])
     out = []
-    if head and len(replies) == 1:
+    if head and len(replies) == 1 and not replies[0].startswith("[KEY]"):       # (apps read that one alone: 1.0.0-beta.162)
         both = "\n".join(head + replies)
         if _one_packet(router, dest, both):
             out = [both]

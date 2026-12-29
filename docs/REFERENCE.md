@@ -704,7 +704,8 @@ Every command and reply is in
 - **Asked over LoRa** (1.0.0-beta.159). `/key <nick>`: that person's announce,
   then `[KEY] <nick> <address, 32 hex> page` (in a browser: one packet at a
   time, no link) or `app` (on LoRa); `[KEY] <nick> ?`: their Stump is being
-  asked, ask again; `[KEY] <nick> -`: no key, or no way to their address.
+  asked, ask again; `[KEY] <nick> -`: no key, or no way to their address. Always
+  alone in its message (1.0.0-beta.162).
   `/people`: `[PEOPLE] #main: ann, bob*` (`*`: away), a line per room, people
   on other Stumps as `name@Stump`, in one packet (265 bytes at most since
   1.0.0-beta.160), then `[PEOPLE] +<n>` when n more aren't listed.
@@ -774,7 +775,12 @@ Every command and reply is in
   went sealed) and by the same rules: 60 in all, the oldest out first, 72
   hours, a restart clears them. So your half of a thread is there after a
   refresh or a login on another browser. Not on plain HTTP (no key to seal
-  with), nor for voice notes.
+  with), nor for voice notes. The very same line posted again, when no answer
+  came, is still one DM (1.0.0-beta.162).
+- **Sent again over LoRa** (1.0.0-beta.162): after the copy, up to three more
+  lines, the same message sealed again (same LXMF hash, another packet). The
+  Stump sends one of those each time no receipt comes: Reticulum drops a
+  packet it has already seen.
 - **Waiting for their reader** (1.0.0-beta.135): a sealed DM goes to
   whoever holds the key it's sealed to (its first 16 bytes, an LXMF
   address), whatever name it was sent to. When their browser isn't

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0-beta.162
+
+**Private messages arrive, once, when things get lost on the way** (Rodrigo, 28 Dec: one whole assessment; `claude/review-delivery-2026-12-28.md`). Tested with real pages and Stumps over an air that loses packets on purpose, now a test of its own (`pc_lossy`).
+- **From a browser to an app on LoRa, sent again is another packet.** A sealed DM without a receipt was sent again as it was, and every Reticulum node drops a packet it has already seen: lost once behind another Stump, it never arrived, and with only its receipt lost, ⏳ stayed. The page now seals the same message a few times more: the app shows it once.
+- **A Stump that restarted has forgotten the way to an app:** the way is asked for again with each resend. A DM kept for someone the Stump no longer knows also asks for them, once in 10 minutes, a few in all.
+- **The answer to `/key` is alone in its message**, as the apps expect. The first one came with the landing line in front, and the app waited for nothing.
+- **The same message sealed again by an app shows once**, not each time.
+- **After a refresh, a conversation with someone on LoRa is in its order.** It showed all of yours, then all of theirs.
+- **An answer from the Stump that doesn't come back:** a sealed DM is posted again by itself, and is still one DM. One that really can't leave puts its words back in the box.
+- **⏳ until the app's receipt**, also for a DM that was kept first: it was said arrived as soon as it left. This browser remembers who is on LoRa, so a long text is cut to size even when the Stump doesn't know them yet.
+- **A guest keeps their chosen name when the Stump restarts** (Rodrigo, 28 Dec): the page gives it again, for the same key. A name that's a profile's, or taken meanwhile, stays theirs.
+
+Tests: `tests/mp/arrives_once.py`, `tests/pc/pc_lossy_test.py`.
+
 ## 1.0.0-beta.161
 **Voice notes to LoRa are off until an admin turns them on** (Rodrigo's bench, 28 Dec: they sound bad). In `/admin`, On the air: none (now the default), Codec 2 or Opus. The sender is told why a note doesn't go. Texts to LoRa, and voice notes over Wi-Fi and between Stumps on Wi-Fi, are as before. Better sound over LoRa: later.
 A Stump whose On the air settings were saved since beta.158 keeps what was ticked then.
