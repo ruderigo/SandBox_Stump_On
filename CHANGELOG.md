@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-beta.166
+
+**The address on a printed key can be used** (found on Rodrigo's first receipt, 30 Dec).
+- **Your address is written as every app writes it:** 32 characters, 0-9 and a-f. beta.165 printed it as a list of numbers, and showed it so on the welcome page when a key was read. The key itself, its QR code, its text and its file were right.
+- **The browser's date and page address are no longer printed around the sheet.**
+
+Test: `tests/pc/pc_own_key_test.py`.
+
 ## 1.0.0-beta.165
 
 **Your own key, in and out** (Rodrigo, 22 and 30 Dec; Part B of the sealed messages). On the secure page (HTTPS) only.

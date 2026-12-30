@@ -190,10 +190,10 @@
     }
     var s = d.createElement("style");
     s.id = "keystyle";
-    s.textContent = "#keysheet{display:none}@page{size:" + z.page[0] + "mm " + z.page[1] + "mm;margin:" + z.margin + "mm}" +
+    s.textContent = "#keysheet{display:none}@page{size:" + z.page[0] + "mm " + z.page[1] + "mm;margin:0}" +      // (no margin of the page's: browsers print the date and the site there)
       "@media print{html,body{background:#fff!important;margin:0!important;padding:0!important;max-width:none!important;min-height:0!important;height:auto!important}" +
       "body::before,body::after{display:none!important}body>*{display:none!important}" +
-      "body>#keysheet{display:block!important;color:#000;font:" + z.pt + "pt/1.35 sans-serif;text-align:center;overflow-wrap:anywhere}" +
+      "body>#keysheet{display:block!important;box-sizing:border-box;padding:" + z.margin + "mm;color:#000;font:" + z.pt + "pt/1.35 sans-serif;text-align:center;overflow-wrap:anywhere}" +
       "#keysheet h1{font-size:1.5em;color:#000;margin:0 0 .2em}#keysheet p{margin:.5em 0;color:#000;font-size:1em}#keysheet .kn{font-size:1.4em;color:#000}" +
       "#keysheet .kw{font-weight:bold;border:1.5pt solid #000;padding:.4em}#keysheet .kt{font-family:monospace;overflow-wrap:break-word}" +
       "#keysheet .kq svg{width:" + z.qr + "mm;height:" + z.qr + "mm;display:block;margin:2mm auto}" +
@@ -251,8 +251,8 @@
       root.KEY.own = null; $("ownok").hidden = true; $("rkey").textContent = "";
       if (!raw) { say(T.not_key); return; }
       var id = await root.E2E.fromRaw(raw);
-      root.KEY.own = raw; say(T.ready.replace("{addr}", id.address)); $("ownok").hidden = false;
-      $("rkey").textContent = T.reg.replace("{addr}", id.address);
+      root.KEY.own = raw; say(T.ready.replace("{addr}", root.E2E.hex(id.address))); $("ownok").hidden = false;
+      $("rkey").textContent = T.reg.replace("{addr}", root.E2E.hex(id.address));
     }
     function refused() { say(T.not_key); }
     f.elements.key.oninput = function () { var t = this.value; if (t.trim()) take(fromText(t)).catch(refused); else { say(""); root.KEY.own = null; $("ownok").hidden = true; $("rkey").textContent = ""; } };
@@ -299,7 +299,7 @@
       }).then(function (r) { return r.json(); }).then(function (d) { return d.ok && d.lk ? E.unlockRaw(d.lk, unlock) : null; })
         .then(async function (raw) {
           if (!raw) { say(T.unlock_failed); return; }
-          who = { nick: nick, address: (await E.fromRaw(raw)).address, raw: raw }; text = toText(raw);
+          who = { nick: nick, address: E.hex((await E.fromRaw(raw)).address), raw: raw }; text = toText(raw);
           f.reset(); f.hidden = true; tools.hidden = false; say("");
         }).catch(function () { say("?"); });
     };

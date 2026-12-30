@@ -211,6 +211,17 @@ print(json.dumps({l: {k: i18n.t(v, l) for k, v in K.items()} for l in ("fr", "en
                   and abs(b[2] - w / 25.4 * 72) < 1.5 and abs(b[3] - h / 25.4 * 72) < 1.5, (n, box, others, words[:80]))
         check("... in the three languages, the longest name", out["fits"] == [], out["fits"])
         check("... one sheet at a time, never shown on the screen", out["printed"] == [24, 1, "none"], out["printed"])
+        r = subprocess.run([sys.executable, "-c", """
+import sys, hashlib
+sys.path[:0] = sys.argv[1:3]
+import stump_host; stump_host.install(sys.argv[2])
+h = lambda b: hashlib.sha256(b).digest()
+print(h(h(b"lxmf.delivery")[:10] + h(bytes.fromhex(sys.argv[3]))[:16])[:16].hex())""",
+                            os.path.join(ROOT, "pc", "pc_compat"), os.path.join(ROOT, "final_firmware"), pub], capture_output=True, text=True)
+        addr = r.stdout.strip()
+        check("her address as every app writes it (1.0.0-beta.166): on each sheet but the small label", len(addr) == 32
+              and all((addr in v[2][1]) == (z != "l2x1") for z, v in out["pages"].items()), (addr, out["pages"]["r80"][2][1][-120:]))
+        check("... and on the welcome page, once a key is read", addr in (out["ready"] or "") and addr in (out["c_says"] or ""), (out["ready"], out["c_says"]))
         check("then really out", out["a_out"] is True)
         check("another file: not a key", out["notkey"][0] and out["notkey"][1] is False, out["notkey"])
         check("back with the file: the same identity, a guest under the nick given", out["b"] == [pub, True, "Wren"], (pub, out["b"]))
