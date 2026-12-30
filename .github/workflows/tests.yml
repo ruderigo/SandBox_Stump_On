@@ -10,14 +10,24 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The Mac, every night on main, and by hand (mac: true): GitHub often has no
+  # Mac to give, and pull requests waited hours for one (Rodrigo, 28 Dec 2026).
+  schedule:
+    - cron: '23 7 * * *'
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Only the tests on a Mac
+        type: boolean
+        default: false
 
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.ref }}${{ (github.event_name == 'schedule' || inputs.mac) && '-mac' || '' }}
   cancel-in-progress: true
 
 jobs:
   test:
+    if: github.event_name != 'schedule' && !inputs.mac
     runs-on: ubuntu-24.04   # Playwright 1.56 has no Chromium for 26.04 yet (Arborist's test)
     timeout-minutes: 40
     steps:
@@ -97,6 +107,7 @@ jobs:
   # change shows up here. (Their names are required checks on main.)
   reference:
     name: Tests (reference rns ${{ matrix.rns }})
+    if: github.event_name != 'schedule' && !inputs.mac
     runs-on: ubuntu-24.04   # Playwright 1.56 has no Chromium for 26.04 yet (Arborist's test)
     # Each step has its own limit, so a stuck one is named and the others
     # still run (13 Dec: a stuck NomadNet step used up the job's 10 minutes
@@ -143,13 +154,9 @@ jobs:
       fail-fast: false
       matrix:
         # ubuntu-24.04-arm: the processor a Raspberry Pi has (Stump OS, pi/; 1.0.0-beta.87).
-        os: [windows-latest, macos-latest, ubuntu-24.04-arm]
+        os: ${{ fromJSON((github.event_name == 'schedule' || inputs.mac) && '["macos-latest"]' || '["windows-latest", "ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    # The macOS job still runs and reports, but doesn't fail the run:
-    # GitHub sometimes hands it no Mac at all (no runner, no step run,
-    # cancelled at 15 minutes: three of main's re-runs, 16-17 Dec 2026).
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -199,6 +206,7 @@ jobs:
   # board has on its filesystem (config.py, main.py, the plugin folders,
   # web, lib); the Stump runs from the frozen modules.
   frozen:
+    if: github.event_name != 'schedule' && !inputs.mac
     runs-on: ubuntu-24.04   # Playwright 1.56 has no Chromium for 26.04 yet (Arborist's test)
     timeout-minutes: 40
     steps:
