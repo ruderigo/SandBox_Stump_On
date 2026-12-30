@@ -8,7 +8,7 @@ you hit `AUTH-CHALLENGE` cold and start reverse-engineering source.
 you're looking at (a forwarded zip, an older doc, a snippet someone
 pasted into chat) disagrees with what's there, the repo wins.
 
-**This page matches firmware 1.0.0-beta.164.** A section or rule added
+**This page matches firmware 1.0.0-beta.165.** A section or rule added
 after 1.0.0-beta.21 says which release brought it ("since 1.0.0-beta.N");
 everything in [CHANGELOG.md](../../CHANGELOG.md).
 
@@ -19,6 +19,12 @@ Read both: the number after `-beta.` or `.b.` is the beta. A release with neithe
 (`1.0.0`) comes after every beta. The changes a client
 most needs to know, newest first:
 
+- **Someone's own key, in and out** (beta.165). One format for FireFly, a
+  Stump and Sideband: as text and in a QR code, the Base32 of the 64-byte
+  Reticulum private key, alone (104 characters, `=` at the end, no prefix);
+  as a file, the bare 64 bytes. A Stump also takes lower case, spaces and a
+  missing `=`; Sideband doesn't. Say plainly that whoever holds it is that
+  person.
 - **Who's writing, inside the message** (beta.164), and `/key` without
   entering a room. *Sealed DMs over LoRa*, below.
 - **One question to open a Stump over LoRa** (beta.163): `/sync`. *Opening a

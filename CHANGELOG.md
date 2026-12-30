@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-beta.165
+
+**Your own key, in and out** (Rodrigo, 22 and 30 Dec; Part B of the sealed messages). On the secure page (HTTPS) only.
+- **"Use my own key", on the welcome page.** A key from FireFly, Sideband or another Stump: scan its QR code, give its file, or paste its text (typed from paper is fine). Come in as a guest with it, or create a profile that uses it: the same address, so the same 🔒 conversations. Leaving takes it out of the browser.
+- **"Leave with your key", in your profile,** after your password; "Log out" offers it first. Print it, save it, copy it, or show its QR code. For profiles only: a guest's key stays in the browser, as before.
+- **Printing** on paper (Letter, A4), receipts (80 and 58 mm) and labels (4 × 6 in, 2¼ × 1¼ in): the QR code, the name, the key as text, the address and how to come back; the small label has the code, the name and a short warning. Receipts and most labels fade: the page says so.
+- **One format for all:** the QR code and the text are the key alone, as Sideband writes it; the file is Reticulum's and FireFly's. No passphrase: **whoever holds it is you**, and every screen and sheet says so.
+- **The Stump never sees it.** The page makes the text, the QR code and the sheets itself (`web/key.js`, loaded by those two pages, not by the chat).
+- Scanning works where the browser reads QR codes: Chrome on Android and on a Mac. Firefox, Safari, iPhones, and Chrome on Windows and Linux: the file or the text.
+
+Tests: `tests/pc/pc_own_key_test.py` (the whole trip in real browsers, each printed size), `tests/e2e/key_test.js`, `tests/mp/portal.py`.
+
 ## 1.0.0-beta.164
 
 **A first message says where it comes from** (Rodrigo, 29 Dec; `claude/design-frontier.md`).

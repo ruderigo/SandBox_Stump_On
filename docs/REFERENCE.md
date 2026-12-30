@@ -555,6 +555,16 @@ guest can't register that identity later. *Log in* or *Create a profile*:
 an identity and a profile are made together, at the start. On plain HTTP
 the portal offers the guest only (the browser's crypto is off there).
 
+**Your own key** (1.0.0-beta.165, `web/key.js`): a Reticulum private key, 64
+bytes. As text and in a QR code, their Base32 alone (104 characters, Sideband's
+own format; version 6, correction M); as a file, the bare bytes. The portal
+takes any of the three: a guest's is kept non-exportable in the browser
+(IndexedDB, `o`) until they're back at the portal; a new profile's is locked
+with its password, as one made there. `/profile` gives it back, after the
+password; the Stump hands out the locked copy only (`/portal/mine`) and the page
+opens it. Nothing about the key is ever sent. Printing: a sheet added to the
+page, which `@page` gives the size of (`KEY.SIZES`).
+
 A profile: a nickname and a password, HTTPS only. The password never
 leaves the browser: it derives a login value (PBKDF2-SHA256, 50,000
 rounds, salted with the nick), the only thing sent, and an unlock value,

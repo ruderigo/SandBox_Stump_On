@@ -81,7 +81,10 @@ Room lines aren't sealed: a room is public to whoever is in it
 
 **Coming in.** The chat opens on a welcome page: a guest in one tap
 (`firefly-xxxx`, a name they can change), or a profile of their own (nick and
-password, HTTPS only). A Stump never announces who is in it.
+password, HTTPS only). Or with your own key, from FireFly, Sideband or another
+Stump: you're the same person, with the same address. A profile can leave with
+its key, in a file, as a QR code, or printed on paper, a receipt or a label
+(beta.165). A Stump never announces who is in it.
 
 **Apps on the Stump's Wi-Fi reach the mesh too** (since beta.90). A computer
 Stump finds Reticulum apps on its network by Reticulum's own local

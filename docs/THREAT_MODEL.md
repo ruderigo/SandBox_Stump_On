@@ -70,6 +70,7 @@ an ESP32-S3 CAM (MicroPython) or on a computer (the same code on Python).
 
 - **HTTP is readable on the Wi-Fi.** On a Stump without a certificate, or for someone who stays on HTTP, anyone on the Stump's Wi-Fi can read chat polls and cookies, and take over a visitor's session with a copied cookie. DMs are then unsealed, marked not secure; a profile can't be used. The billboard, files and home page are always on HTTP.
 - **Sealing hides what is said, not that it is said.** The Stumps on the way see who writes to whom, when and how much. Over LoRa, anyone in range sees the addresses, and the name in someone's announce.
+- **A key taken out has no lock.** The file, the QR code, the text or the printed sheet is the identity itself (Rodrigo, 22 Dec: other apps take it as it is). Whoever holds it can read that person's sealed DMs and write as them. It can't be cancelled: they need a new identity. A receipt or a label left at a shared printer counts.
 - **Rooms aren't sealed.** What's said in a room can be read by the Stump and by whoever is in it; over LoRa, a `#lora-mesh` broadcast by anyone in range.
 - **"Closed" isn't "members only".** `/auth` proves someone is who they were before, not that they were invited.
 - **Clients known by their address.** With `APP_HELLO = False`, an app without cookies is known by its IP address, which another device on the Wi-Fi can take.
