@@ -721,7 +721,8 @@ function renderProfile(force){
   if(registered){ pl.href='/profile'; pl.textContent=PROF.mine; }
   else{
     // A guest can't keep this identity: registering is at the portal, anew.
-    pl.href='/rrc'; pl.textContent=PROF.reg;
+    // With their own key: leaving takes it out of this browser (the portal).
+    pl.href='/rrc'; pl.textContent=(ME && ME.own) ? PROF.own : PROF.reg;
     pl.onclick=function(e){ e.preventDefault();
       fetch('/portal/leave',{method:'POST',credentials:'same-origin'}).then(function(){ location.href='/rrc'; }); };
   }
@@ -1803,7 +1804,7 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False, profile="")
               .replace("I18N_DIRECT_MESSAGES", _js(i18n.t("rrc_direct_messages", lang)))
               .replace("I18N_STUMPS", _js(i18n.t("rrc_stumps", lang)))
               .replace("I18N_PROFILE", _js({k: i18n.t("rrc_profile_" + k, lang)
-                                            for k in ("you", "nick", "set", "stump", "radio", "reg", "mine")}))
+                                            for k in ("you", "nick", "set", "stump", "radio", "reg", "mine", "own")}))
               .replace("I18N_HW", _js({k: i18n.t("rrc_hw_" + k, lang)
                                        for k in ("none", "online", "connecting", "error")}))
               .replace("I18N_RADIO", _js(dict(
@@ -1928,7 +1929,8 @@ function post(url, d){
 }
 function busy(f, on){ Array.prototype.forEach.call(f.querySelectorAll('button,input'), function(x){ x.disabled=on; }); }
 // Not logged in here: a profile's identity kept from before goes.
-if(window.E2E && window.indexedDB){ try{ E2E.dropProfile().catch(function(){}); }catch(e){} }
+// (A guest's own key too, 1.0.0-beta.165: the next one here isn't them.)
+if(window.E2E && window.indexedDB){ try{ E2E.dropProfile().catch(function(){}); E2E.dropOwn().catch(function(){}); }catch(e){} }
 var lf=document.getElementById('login'), rf=document.getElementById('register');
 function ready(ok){
   if(!ok){ ['login','register'].forEach(function(id){ var f=document.getElementById(id); if(f) f.hidden=true; });
@@ -1952,17 +1954,20 @@ function ready(ok){
      .then(function(){ location.href='/rrc'; })
      .catch(function(err){ busy(lf,false); say('lsay', typeof err==='string'?err:'?'); });
   };
+  if(window.KEY) KEY.portal(OWN_TEXT);
   if(rf) rf.onsubmit=function(e){
-    e.preventDefault(); var nick=rf.elements.nick.value.trim(), pw=rf.elements.pw.value, v, id;
+    e.preventDefault(); var nick=rf.elements.nick.value.trim(), pw=rf.elements.pw.value, v, raw, id;
     if(pw!==rf.elements.pw2.value){ say('rsay', T.mismatch); return; }
     if(pw.length<PW[0] || pw.length>PW[1]){ say('rsay', T.pw_rule); return; }
     busy(rf,true); say('rsay', T.working);
-    Promise.all([E2E.fromPassword(nick, pw), E2E.newIdentity(true)]).then(function(a){
-      v=a[0]; id=a[1]; return E2E.lock(id, v.unlock);
-    }).then(function(lk){ return post('/portal/register',{nick:nick, login:v.login, lk:lk, pub:E2E.hex(id.pub)}); })
+    // Its identity: your own key when you brought one, or one made now.
+    Promise.all([E2E.fromPassword(nick, pw), (window.KEY && KEY.own) || E2E.newIdentity(true).then(E2E.rawOf)]).then(function(a){
+      v=a[0]; raw=a[1]; return E2E.fromRaw(raw);
+    }).then(function(held){ id=held; return E2E.lockRaw(raw, v.unlock); })
+     .then(function(lk){ return post('/portal/register',{nick:nick, login:v.login, lk:lk, pub:E2E.hex(id.pub)}); })
      .then(function(d){
        if(!d.ok) throw d.error||'?';
-       return E2E.rawOf(id).then(E2E.fromRaw).then(function(held){ return E2E.keepProfile(d.nick, held); });
+       return E2E.keepProfile(d.nick, id);
      })
      .then(function(){ location.href='/rrc'; })
      .catch(function(err){ busy(rf,false); say('rsay', typeof err==='string'?err:'?'); });
@@ -2043,6 +2048,20 @@ def render_portal(lang=None, secure=True, https_url=None):
                 + "<br><input type='password' name='pw' required autocomplete='current-password'></label>"
                 "<p class='sub' id='lsay' role='status'></p>"
                 "<button type='submit'>" + T("profile_login_go") + "</button></form>"
+                # Your own key (web/key.js shows it once it runs): kept out of
+                # password managers and spell checkers, so a masked textarea.
+                "<details id='own' class='panel' hidden><summary>" + T("own_title") + "</summary>"
+                "<form id='ownf' class='setup' autocomplete='off'><p class='sub'>" + T("own_note") + "</p>"
+                "<button type='button' id='scan' hidden>" + T("own_scan") + "</button>"
+                "<p class='sub' id='noscan' hidden><small>" + T("own_no_scan") + "</small></p>"
+                "<video id='cam' playsinline muted hidden></video>"
+                "<label>" + T("own_file") + "<br><input type='file' name='file'></label>"
+                "<label>" + T("own_paste") + "<br><textarea name='key' rows='3' autocomplete='off' autocapitalize='none' "
+                "autocorrect='off' spellcheck='false'></textarea></label>"
+                "<p class='sub' id='osay' role='status'></p>"
+                "<div id='ownok' class='setup' hidden><label>" + T("own_nick") + "<br><input name='nick' maxlength='"
+                + str(profiles.NICK_MAX) + "' autocomplete='off' autocapitalize='none' spellcheck='false'></label>"
+                "<button type='submit'>" + T("own_go") + "</button></div></form></details>"
                 "<form id='register' class='panel setup' autocomplete='off'><h2 class='sub'>" + T("portal_register") + "</h2>"
                 "<p class='sub'>" + T("portal_register_note") + "</p>"
                 + nickin + "<label>" + T("profile_password") + " " + T("profile_pw_rule", n=profiles.PW_MIN)
@@ -2050,6 +2069,7 @@ def render_portal(lang=None, secure=True, https_url=None):
                 + "' maxlength='" + str(profiles.PW_MAX) + "' autocomplete='new-password'></label>"
                 "<label>" + T("profile_again") + "<br><input type='password' name='pw2' required autocomplete='new-password'></label>"
                 "<p class='sub'><small>" + T("profile_no_email") + "</small></p>"
+                "<p class='sub' id='rkey' role='status'></p>"
                 "<p class='sub' id='rsay' role='status'></p>"
                 "<button type='submit'>" + T("profile_create_go") + "</button></form>"
                 "<p class='sub' id='psay' role='status'></p>")
@@ -2062,6 +2082,9 @@ def render_portal(lang=None, secure=True, https_url=None):
                                            "pw_rule": T("profile_err_password", n=profiles.PW_MIN),
                                            "unlock_failed": T("portal_unlock_failed"),
                                            "old_browser": T("portal_old_browser")}))
+              .replace("OWN_TEXT", _js({"scan": T("own_scan"), "scan_stop": T("own_scan_stop"), "scanning": T("own_scanning"),
+                                        "no_camera": T("own_no_camera"), "not_key": T("own_not_key"),
+                                        "ready": T("own_ready"), "reg": T("own_reg"), "working": T("portal_working")}))
               .replace("PORTAL_PW", _js([profiles.PW_MIN, profiles.PW_MAX]))
               .replace("PORTAL_SECURE", "true" if secure else "false"))
     return (
@@ -2074,7 +2097,7 @@ def render_portal(lang=None, secure=True, https_url=None):
         "<p class='sub'>" + T("portal_intro") + "</p>"
         + guest + more +
         "</main>"
-        + ("<script src='/e2e.js'></script>" if secure else "")
+        + ("<script src='/e2e.js'></script><script src='/key.js'></script>" if secure else "")
         + "<script>" + script + "</script></body></html>")
 
 
@@ -2090,6 +2113,12 @@ main.portal button:hover{background:var(--ember-bright);}
 main.portal button:disabled{opacity:.6;}
 main.portal input:focus,main.portal button:focus{outline:2px solid var(--ember); outline-offset:1px;}
 main.portal [role=status]:empty{display:none;}
+main.portal [hidden]{display:none !important;}
+main.portal .setup{display:flex; flex-direction:column; gap:.6rem;}
+main.portal summary{cursor:pointer; font-weight:bold;}
+main.portal textarea{font:inherit; font-family:monospace; padding:.45rem; border-radius:.4rem; border:1px solid var(--border); background:var(--bg); color:var(--text); -webkit-text-security:disc;}
+main.portal video{width:100%; border-radius:.4rem;}
+main.portal [role=status]{overflow-wrap:anywhere;}
 """
 
 
@@ -2134,6 +2163,38 @@ f.onsubmit=function(e){
 };
 })();
 """
+
+
+# Leaving with your key (1.0.0-beta.165; Rodrigo, 30 Dec): a profile's, after
+# its password. What it does is in web/key.js, in flash, not here in memory.
+KEY_SIZES = ("letter", "a4", "r80", "r58", "l4x6", "l2x1")
+
+
+def take_key(lang, nick):
+    T = lambda k, **kw: i18n.t(k, lang, **kw)
+    btn = lambda i, k: "<button type='button' id='" + i + "'>" + T(k) + "</button>"
+    return (
+        "<style>#take [hidden]{display:none !important} #kqr svg{width:min(100%,18rem);display:block;margin:.6rem auto}"
+        "#keytools{display:flex;flex-direction:column;gap:.6rem} #take .danger{border-left:3px solid var(--ember);padding-left:.6rem}"
+        "#keysheet{display:none}</style>"
+        "<details class='inner' id='take'><summary>" + T("take_title") + "</summary>"
+        "<p>" + T("take_note") + "</p><p class='danger'><b>" + T("take_warn") + "</b></p>"
+        "<form id='takef' class='post-form setup'><label>" + T("take_password")
+        + "<br><input type='password' name='pw' required autocomplete='current-password'></label>"
+        "<button type='submit'>" + T("take_open") + "</button></form>"
+        "<div id='keytools' hidden><label>" + T("take_size") + "<br><select id='ksize'>"
+        + "".join("<option value='" + s + "'>" + T("take_size_" + s) + "</option>" for s in KEY_SIZES)
+        + "</select></label>" + btn("kprint", "take_print")
+        + "<p class='sub'><small>" + T("take_fades") + "</small></p>"
+        + btn("kfile", "take_file") + btn("kcopy", "take_copy") + btn("kshow", "take_show") + "<div id='kqr' hidden></div></div>"
+        "<p class='sub' id='tsay' role='status'></p>"
+        "<p><button type='button' id='outgo' hidden>" + T("profile_logout") + "</button></p></details>"
+        "<script src='/key.js'></script><script>if(window.KEY && window.E2E && window.isSecureContext) KEY.leave("
+        + _js({"working": T("portal_working"), "unlock_failed": T("portal_unlock_failed"), "show": T("take_show"),
+               "hide": T("take_hide"), "saved": T("take_saved"), "copied": T("take_copied"),
+               "paper_title": T("paper_title"), "paper_warn": T("take_warn"), "paper_back": T("paper_back"),
+               "paper_text": T("paper_text"), "paper_addr": T("paper_addr"), "paper_short": T("paper_short")})
+        + "," + _js(nick) + "); else document.getElementById('take').remove();</script>")
 
 
 def pw_change_script(lang=None):

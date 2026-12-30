@@ -1332,7 +1332,7 @@ def _render_profile_page(lang, identifier, notice=""):
                if fserv.CREDITS_ENABLED else "")
         body = ("<div class='panel'><p>" + T("profile_logged_in", nick="<b>" + esc(nick) + "</b>") + "</p>" + bal
                 + "<p class='sub'>" + T("profile_kept") + "</p>"
-                "<form method='POST' action='/profile/logout' class='post-form'>"
+                "<form id='logoutf' method='POST' action='/profile/logout' class='post-form'>"
                 "<button type='submit'>" + T("profile_logout") + "</button></form></div>"
                 "<details class='inner'><summary>" + T("profile_change") + "</summary>"
                 "<form id='pwchange' class='post-form setup' autocomplete='off' data-nick='" + esc(nick) + "'>"
@@ -1343,7 +1343,8 @@ def _render_profile_page(lang, identifier, notice=""):
                 "<label>" + T("profile_again") + "<br><input type='password' name='pw2' required autocomplete='new-password'></label>"
                 "<p class='sub' id='pwsay' role='status'></p>"
                 "<button type='submit'>" + T("profile_change_go") + "</button></form></details>"
-                "<script src='/e2e.js'></script><script>" + rrc_ui.pw_change_script(lang) + "</script>")
+                "<script src='/e2e.js'></script><script>" + rrc_ui.pw_change_script(lang) + "</script>"
+                + rrc_ui.take_key(lang, nick))
     else:
         body = ("<p class='sub'>" + T("profile_intro") + "</p>"
                 "<p><a href='/rrc'>" + T("portal_go") + "</a></p>"
@@ -3793,7 +3794,7 @@ async def _serve(reader, writer, secure=False):
             await _r_post_rrc_voice(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "GET" and path.startswith("/rrc/voice"):
             await _r_get_rrc_voice(reader, writer, method, path, headers, ip, identifier, secure)
-        elif method == "GET" and path.split("?")[0] in ("/codec2.wasm", "/codec2.js", "/opus.wasm", "/opus.js", "/e2e.js"):
+        elif method == "GET" and path.split("?")[0] in ("/codec2.wasm", "/codec2.js", "/opus.wasm", "/opus.js", "/e2e.js", "/key.js"):
             await _r_get_codecs(reader, writer, method, path, headers, ip, identifier, secure)
         elif path.split("?")[0] == "/rrc/key" and method in ("GET", "POST"):
             await _r_rrc_key(reader, writer, method, path, headers, ip, identifier, secure)

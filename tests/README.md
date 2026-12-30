@@ -20,6 +20,7 @@ file's first lines.
 | `arrives_once`, `pc_lossy` | A message arrives, once, when packets, receipts or answers are lost, or a Stump restarts. `pc_lossy`: real pages and two Stumps over an air that loses what it's told to |
 | `sync_lora`, `who_is` | What an app asks over LoRa: `/sync`, `/people`, `/key` |
 | `portal`, `pc_portal` | The welcome page: guests and profiles |
+| `pc_own_key`, `e2e/key_test.js` | Your own key in and out: file, text, QR code, camera, and each printed size |
 | `canopy_pack` | The Canopy pack: a check per ticket it was accepted on |
 | `reference/` | Against Reticulum and LXMF themselves |
 | `chat_golden`, `access_golden`, `mesh_golden` | Fixed scripts of chat lines (web, access modes and tiers with a real Ed25519 `/auth`, the LoRa bridge); the replies must match `expected/`. These were checked line by line against the build before the plugin API |

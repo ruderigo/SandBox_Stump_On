@@ -267,7 +267,8 @@ On every road and interface there is.
 - [x] Messages that arrive once when things get lost (beta.162), one
       question to open a Stump over LoRa (beta.163), a first message that
       says where it comes from (beta.164)
-- [ ] Your own key in and out, by file and QR code
+- [x] Your own key in and out, by file, text and QR code, and on paper
+      (beta.165)
 - [ ] Voice notes over LoRa that sound good (off by default since beta.161)
 
 ## 9. TribeNet (design)

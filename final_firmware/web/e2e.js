@@ -206,16 +206,21 @@
     return { login: await loginValue(nick, password), unlock: await unlockKey(nick, password) };
   }
   // The identity locked for the Stump to keep: base64 of iv (12) + sealed.
-  async function lock(id, unlock) {
+  async function lockRaw(raw, unlock) {
     var iv = root.crypto.getRandomValues(new Uint8Array(12));
-    return b64(cat([iv, u8(await C.encrypt({ name: "AES-GCM", iv: iv }, unlock, await rawOf(id)))]));
+    return b64(cat([iv, u8(await C.encrypt({ name: "AES-GCM", iv: iv }, unlock, raw))]));
   }
+  async function lock(id, unlock) { return lockRaw(await rawOf(id), unlock); }
   // The identity back from what the Stump kept; null: not this password.
-  async function unlock(locked, key) {
-    var raw = unb64(locked);
-    try { raw = u8(await C.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12) }, key, raw.slice(12))); }
+  // unlockRaw: its 64 bytes, to leave with (/profile, 1.0.0-beta.165).
+  async function unlockRaw(locked, key) {
+    var b = unb64(locked);
+    try { return u8(await C.decrypt({ name: "AES-GCM", iv: b.slice(0, 12) }, key, b.slice(12))); }
     catch (e) { return null; }
-    return fromRaw(raw);
+  }
+  async function unlock(locked, key) {
+    var raw = await unlockRaw(locked, key);
+    return raw && fromRaw(raw);
   }
   async function withPub(id) {
     id.pub = cat([u8(await C.exportKey("raw", id.x.publicKey)), u8(await C.exportKey("raw", id.e.publicKey))]);
@@ -495,7 +500,9 @@
 
   // -- this browser's identity, kept in IndexedDB ---------------------------
   // "me": a guest's (reused as long as this browser keeps it); "p": the
-  // profile logged in here, unlocked at login, dropped at logout.
+  // profile logged in here, unlocked at login, dropped at logout; "o": a
+  // guest's own key, brought at the welcome page and dropped by it, so the
+  // next guest here isn't them (1.0.0-beta.165).
   function idb(op, val, name) {
     name = name || "me";
     return new Promise(function (ok, no) {
@@ -511,6 +518,8 @@
     });
   }
   async function mine() {
+    var own = await idb("get", null, "o");
+    if (own) { var o = await held(own); o.own = true; return o; }
     var kept = await idb("get");
     if (kept && kept.x && kept.e) return withPub({ x: kept.x, e: kept.e });
     var id = await newIdentity(false);
@@ -521,6 +530,9 @@
   async function profileId(nick) {
     var kept = await idb("get", null, "p");
     if (!kept || String(kept.nick).toLowerCase() !== String(nick).toLowerCase()) return null;
+    return held(kept);
+  }
+  async function held(kept) {
     var id = { x: { privateKey: kept.x }, e: { privateKey: kept.e }, pub: u8(kept.pub) };
     id.address = await lxmfAddress(id.pub);
     return id;
@@ -529,6 +541,8 @@
     await idb("put", { nick: nick, x: id.x.privateKey, e: id.e.privateKey, pub: id.pub }, "p");
   }
   function dropProfile() { return idb("del", null, "p"); }
+  function keepOwn(id) { return idb("put", { x: id.x.privateKey, e: id.e.privateKey, pub: id.pub }, "o"); }
+  function dropOwn() { return idb("del", null, "o"); }
 
   // Shows the Stump this browser holds the key it gives (1.0.0-beta.147):
   // its challenge, signed. Hex.
@@ -549,7 +563,8 @@
   root.E2E = { PREFIX: PREFIX, supported: supported, mine: mine, newIdentity: newIdentity, seal: seal, open: open,
                sealNote: sealNote, sealPieces: sealPieces, openRaw: openRaw, noteMs: noteMs, noteLabel: noteLabel,
                prove: prove, rawOf: rawOf, fromRaw: fromRaw, loginValue: loginValue, fromPassword: fromPassword, lock: lock,
-               unlock: unlock, relock: relock, profileId: profileId, keepProfile: keepProfile, dropProfile: dropProfile,
+               unlock: unlock, lockRaw: lockRaw, unlockRaw: unlockRaw, relock: relock, profileId: profileId,
+               keepProfile: keepProfile, dropProfile: dropProfile, keepOwn: keepOwn, dropOwn: dropOwn,
                jsSha256: jsSha256, jsPbkdf2: jsPbkdf2, KDF_N: KDF_N,
                atSize: atSize, isSealed: isSealed, safetyCode: safetyCode, lxmfAddress: lxmfAddress, identityHash: identityHash,
                encryptFor: encryptFor, decryptWith: decryptWith, hex: hex, unhex: unhex, b64: b64, unb64: unb64,

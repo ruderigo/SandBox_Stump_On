@@ -129,6 +129,13 @@ check("the admin's reset with a password as typed: refused", profiles.check('lun
 s, ct, b = req('/profile', headers=('Cookie: ' + P,), secure=True)
 check("/profile logged in: the new password is turned into a login value in the page",
       "id='pwchange'" in b and "/e2e.js" in b and "action='/profile/password'" not in b, b[-400:])
+check("... and leaving with your key: opened in the page, nothing posted (1.0.0-beta.165)", "id='take'" in b and "/key.js" in b
+      and 'KEY.leave(' in b and ',"Lune")' in b and "id='logoutf'" in b, b[-900:])
+i18n.set_lang('v' + 'e' * 20, 'en')
+s, ct, b = req('/rrc', headers=(V,), secure=True)
+check("your own key: offered at the portal, on HTTPS", "id='own'" in b and "/key.js" in b and "OWN_TEXT" not in b, b[:300])
+s, ct, b = req('/rrc', headers=(V,))
+check("... not on plain HTTP", "id='own'" not in b and "/key.js" not in b)
 
 # 8. Leaving: back to the portal.
 s, d = portal('/portal/leave', cookie=P)
