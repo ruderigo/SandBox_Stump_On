@@ -204,6 +204,14 @@ CSS += """
 .scrolling::-webkit-scrollbar-thumb,::-webkit-scrollbar-thumb:hover{background:var(--dim);}
 """
 
+# Every page wears the theme, a new one too (1.0.0-beta.163): the loading
+# screen and the welcome page each forgot it, black on black in a dark theme.
+# A page's own style comes after and may say otherwise.
+CSS += """
+body{background:var(--bg); color:var(--text);}
+a{color:var(--ember-bright);}
+"""
+
 # Pack themes start from amber (any variable they leave out) and override.
 CSS += "".join("[data-theme='%s']{%s}\n" % (n, " ".join("%s:%s;" % kv for kv in sorted(t["colors"].items())))
                for n, t in sorted(EXTRA.items()))

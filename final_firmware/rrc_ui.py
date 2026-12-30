@@ -268,7 +268,7 @@ var ME=null, I18N_E2E=I18N_E2E_INIT;
 function wait(ms){ return new Promise(function(ok){ setTimeout(ok, ms); }); }
 function fetchRetry(u, o, n){
   n=n||0;
-  var post=!!(o && o.method && o.method!=='GET');
+  var post=!!(o && o.method && o.method!=='GET' && !o.again);
   return fetch(u, o).then(function(r){
     if(r.status===503 && n<4) return wait(2000).then(function(){ return fetchRetry(u, o, n+1); });
     return r;
@@ -372,6 +372,36 @@ function e2eChanged(who, pubHex){
   try{ was=localStorage.getItem(k); localStorage.setItem(k,pubHex); }catch(e){}
   return !!(was && was!==pubHex);
 }
+// How much text fits one packet for someone on LoRa, 0 for the others. This
+// browser remembers it with their key: a Stump that restarted may not know
+// where they are, and a longer one couldn't leave (1.0.0-beta.162).
+function e2eFar(k, who, pubHex){
+  var key='e2e-lora:'+String(k ? k.nick : who).toLowerCase(), v=null;
+  try{
+    if(k && !k.gone){
+      if(k.via==='lora' && k.max) localStorage.setItem(key, k.max+' '+pubHex); else localStorage.removeItem(key);
+    } else v=localStorage.getItem(key);
+  }catch(e){}
+  if(k && k.via==='lora' && k.max) return k.max;
+  v=v ? v.split(' ') : [];
+  return v[1]===pubHex ? parseInt(v[0], 10)||0 : 0;
+}
+// A guest's chosen name after the Stump restarted, which forgets it: given
+// again, once per start, for the same key only (Rodrigo, 28 Dec). Like any
+// /nick: a profile's name, or one someone took meanwhile, stays theirs.
+var atSaid={};                      // key -> "I'm at this Stump" already sent to them from this page
+var namedFor=null;
+function keepName(n){
+  if(PROFILE || !ME || !n || !bootId) return;
+  var key='e2e-nick:'+E2E.hex(ME.address), want=null;
+  try{
+    if(!/^firefly-[0-9a-f]{4}$/.test(n)){ localStorage.setItem(key, n); namedFor=bootId; return; }
+    want=localStorage.getItem(key);
+  }catch(e){}
+  if(!want || namedFor===bootId) return;
+  namedFor=bootId;
+  fetchRetry('/rrc/send',{method:'POST',body:'/nick '+want}).then(function(){ poll(); }).catch(function(){ namedFor=null; });
+}
 function e2eNote(who, text){
   var box=dmThreads[who]=dmThreads[who]||[], m={id:0, nick:'', body:text, kind:'note'};
   box.push(m);
@@ -399,16 +429,16 @@ function e2eSigner(who, h){
 }
 // The same sealed DM a second time (sent again by someone on the way):
 // shown once. The Stump gives each DM an id; the same seal under another id
-// is a repeat. (A refresh reads the same ids.) Known by its last 32 bytes,
-// the seal's own check, decoded: base64 can be written in two ways.
-function e2eTwice(raw, m){
-  var tail;
-  try{ tail=btoa(atob(raw.slice(raw.indexOf(':')+1)).slice(-32)); }catch(e){ return false; }
-  return e2eSeen(tail, m);
-}
+// is a repeat. (A refresh reads the same ids.) Known by the message's own
+// hash, which its writer signed: an app may seal the same message again
+// (1.0.0-beta.162; by the seal before: it showed each time). Also kept here,
+// for a browser whose storage is full.
+var seenHere={};
 function e2eSeen(tail, m){
   var seen={}, was;
   try{ seen=JSON.parse(localStorage.getItem('e2e-seen')||'{}'); }catch(e){}
+  if(seen[tail]===undefined && seenHere[tail]!==undefined) seen[tail]=seenHere[tail];
+  else if(seen[tail]===undefined) seenHere[tail]=m.id;
   was=seen[tail];
   if(was!==undefined && was!==m.id){
     Object.keys(dmThreads).forEach(function(t){
@@ -491,8 +521,13 @@ function e2ePiece(m, who, r){
 }
 function e2eFile(m, who){
   adoptThread(who);
-  (dmThreads[who]=dmThreads[who]||[]).push(m);
-  if(viewingDM===who) render(m); else dmUnread[who]=(dmUnread[who]||0)+1;
+  // Opened after what came later (a refresh reads them all at once): in its
+  // place, by the Stump's number (1.0.0-beta.162).
+  var box=dmThreads[who]=dmThreads[who]||[], i=box.length;
+  while(i>0 && m.id && box[i-1].id>m.id) i--;
+  box.splice(i, 0, m);
+  if(viewingDM!==who) dmUnread[who]=(dmUnread[who]||0)+1;
+  else if(i<box.length-1) openDM(who); else render(m);
   renderDMSidebar();
 }
 function e2eStrangers(){
@@ -522,7 +557,8 @@ function e2eOpen(m){
     return e2eSigner(m.nick, h).then(function(s){ if(!s) return null; other=s.other; return s.pub; });
   }).then(function(r){
      if(!r){ m.body=I18N_E2E.notmine; return; }
-     if(e2eTwice(raw, m)) return;
+     // (one that isn't from who it came under is counted apart)
+     if(e2eSeen((other ? 'as '+String(m.nick).toLowerCase()+' ' : '')+r.id, m)) return;
      if(other){ m.body=I18N_E2E.other.split('{nick}').join(m.nick).replace('{who}', other); return; }
      m.body=r.text;
      if(r.piece && !e2ePiece(m, thread, r)){
@@ -1425,6 +1461,7 @@ function poll(){
      if(d.rooms) setRooms(d.rooms, room, d.users); else renderDMSidebar();
      if(d.topic!==undefined) document.getElementById('topic').textContent=d.topic?('— '+d.topic):'';
      if(d.nick && d.nick!==nick){ nick=d.nick; e2eGive(); }     // (its announce says the name)
+     keepName(d.nick);
      renderProfile();
      onPollOk();
    })
@@ -1493,25 +1530,32 @@ function send(text){
       // all the same, and the Stump keeps it until their browser is back.
       var pub=k ? k.pub : e2eRemembered(to0);
       if(!pub) return {out:outgoing, secure:false};
-      var changed=k ? e2eChanged(k.nick, k.pub) : false;
+      var changed=k ? e2eChanged(k.nick, k.pub) : false, far=e2eFar(k, to0, pub);
       // On LoRa: one packet each. A longer text goes in pieces, one after
-      // the other (Rodrigo, 26 Dec).
-      if(k && k.via==='lora' && k.max){
-        var first=E2E.pieces(txt0, k.max)[0];
+      // the other (Rodrigo, 26 Dec). The first says where you are: only its
+      // reader sees it (E2E.seal, 1.0.0-beta.164).
+      var at=far && k && k.at && atSaid[pub]!==k.at.sig ? k.at : null;
+      if(far){
+        var first=E2E.pieces(txt0, far-E2E.atSize(at))[0];
         if(first && first!==txt0){ rest=txt0.slice(txt0.indexOf(first)+first.length).trim(); txt0=first; }
       }
-      return E2E.seal(ME, E2E.unhex(pub), txt0).then(function(s){
-        return {out:'/msg '+to0+' '+s, secure:true, changed:changed ? k.nick : null};
+      // ... and sealed again, the same message: each time it's sent, another
+      // packet (rrc.split_copy, 1.0.0-beta.162).
+      var ts=Date.now()/1000, all=[];
+      for(var q=0;q<(far ? 4 : 1);q++) all.push(E2E.seal(ME, E2E.unhex(pub), txt0, ts, at));
+      return Promise.all(all).then(function(s){
+        return {out:'/msg '+to0+' '+s[0], more:s.slice(1), at:at && [pub, at.sig], secure:true, changed:changed ? k.nick : null};
       });
     }).catch(function(){ return {out:outgoing, secure:false}; }).then(function(p){
       // Your own copy, sealed to you: the Stump keeps it with your DMs.
-      return E2E.seal(ME, ME.pub, txt0).then(function(c){ p.out+='\\n'+c; return p; }, function(){ return p; });
+      return E2E.seal(ME, ME.pub, txt0).then(function(c){ p.out+='\\n'+[c].concat(p.more||[]).join('\\n'); return p; }, function(){ return p; });
     });
   }
   var sealedAs=null;
   prep.then(function(p){
     sealedAs=p;
-    return fetchRetry('/rrc/send',{method:'POST',body:p.out});
+    // Sealed, the same one twice is one DM: asked again when no answer comes.
+    return fetchRetry('/rrc/send',{method:'POST',body:p.out,again:p.secure});
   })
    .then(function(r){return r.json();})
    .then(function(d){
@@ -1529,6 +1573,7 @@ function send(text){
        var target=isDMReply ? viewingDM : directMsgMatch[1];
        var msgBody=rest ? txt0 : (isDMReply ? text : directMsgMatch[2].trim());
        gone=sent;
+       if(sent && sealedAs && sealedAs.at) atSaid[sealedAs.at[0]]=sealedAs.at[1];
        // The server matches the name case-insensitively; resolving it
        // against the names this page knows keeps "/msg BOB" and Bob's
        // replies in one thread.
@@ -1569,7 +1614,11 @@ function send(text){
      }
      poll();
    })
-   .catch(function(){ line(esc(I18N_NOT_SENT),'err'); })
+   .catch(function(){
+     line(esc(I18N_NOT_SENT),'err');
+     if(!inp.value) inp.value=text;                    // (its words come back: 1.0.0-beta.162)
+     rest='';
+   })
    .then(function(){
      setBusy(false);
      if(rest && gone) send('/msg '+to0+' '+rest);
@@ -1946,8 +1995,9 @@ function syncFill(el, list){
 }
 """
 SYNC_STYLE = """
-.sync{position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; text-align:center; padding:1.5rem; background:var(--bg);}
+.sync{position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; text-align:center; padding:1.5rem; background:var(--bg); color:var(--text);}
 .sync>div{max-width:30rem;}
+.sync h1{color:var(--ember);}
 .sync .who{margin:.3rem 0;}
 """
 
@@ -2030,10 +2080,15 @@ def render_portal(lang=None, secure=True, https_url=None):
 
 PORTAL_STYLE = """
 main.portal{max-width:30rem; margin:1.5rem auto; padding:0 1rem; display:flex; flex-direction:column; gap:1rem;}
-main.portal .panel{border:1px solid var(--border); border-radius:.6rem; padding:1rem; display:flex; flex-direction:column; gap:.6rem;}
+main.portal h1{color:var(--ember);}
+main.portal .sub,main.portal small{color:var(--muted);}
+main.portal .panel{background:var(--panel); border:1px solid var(--border); border-radius:.6rem; padding:1rem; display:flex; flex-direction:column; gap:.6rem;}
 main.portal label{display:flex; flex-direction:column; gap:.2rem;}
-main.portal input{font:inherit; padding:.45rem; border-radius:.4rem; border:1px solid var(--border); background:transparent; color:inherit;}
-main.portal button{font:inherit; padding:.55rem .9rem; border-radius:.4rem; cursor:pointer;}
+main.portal input{font:inherit; padding:.45rem; border-radius:.4rem; border:1px solid var(--border); background:var(--bg); color:var(--text);}
+main.portal button{font:inherit; font-weight:bold; padding:.55rem .9rem; border-radius:.4rem; cursor:pointer; border:none; background:var(--ember); color:var(--bg);}
+main.portal button:hover{background:var(--ember-bright);}
+main.portal button:disabled{opacity:.6;}
+main.portal input:focus,main.portal button:focus{outline:2px solid var(--ember); outline-offset:1px;}
 main.portal [role=status]:empty{display:none;}
 """
 

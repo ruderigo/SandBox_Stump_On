@@ -9,6 +9,7 @@ except ImportError:
         pass
 from urns.mem import collect as _gc_collect
 import time, sys
+import steady
 from . import umsgpack
 from . import ztext
 from .identity import Identity
@@ -718,8 +719,9 @@ class LXMRouter:
         return umsgpack.packb(data)
 
     def send_message(self, destination_hash, content, title="",
-                     fields=None, desired_method=None, via=None):
-        """Send an LXMF message to a destination hash.
+                     fields=None, desired_method=None, via=None, again=False):
+        """Send an LXMF message to a destination hash. again: in one packet,
+        it's sent again until its receipt comes (resend_due).
 
         Resilient delivery chain:
           1. reuse a link we previously opened to the peer (DIRECT), else
@@ -749,7 +751,7 @@ class LXMRouter:
             Transport.ensure_path(
                 destination_hash,
                 on_found=lambda: self.send_message(
-                    destination_hash, content, title, fields, desired_method),
+                    destination_hash, content, title, fields, desired_method, again=again),
                 on_timeout=lambda: log(
                     "LXMF send to " + destination_hash.hex()[:8]
                     + " failed: no path", LOG_ERROR),
@@ -783,10 +785,54 @@ class LXMRouter:
             desired_method=desired_method or LXMessage.OPPORTUNISTIC,
         )
 
+        msg.again = again
         if self._stamp_first(msg, destination_hash, dest, None):
             return msg
         self._dispatch(msg, dest, None)
         return msg
+
+    # ---- one packet, sent again until its receipt (1.0.0-beta.160) ----
+    # An answer to an app on LoRa went once: lost on the air, the app waited
+    # for nothing (Rodrigo's bench, 28 Dec). The same message each time, so
+    # the app shows it once.
+    AGAIN_S = (10, 20, 40)
+    AGAIN_MAX = 32
+
+    def _send_again(self, msg):
+        if not hasattr(self, "_agains"):
+            self._agains = []
+        while len(self._agains) >= self.AGAIN_MAX:
+            self._agains.pop(0)
+        self._agains.append([msg, [msg.packet.receipt], steady.s() + self.AGAIN_S[0]])
+
+    def resend_due(self):
+        """Sends what's due once more; called from the node's loop, not while
+        its radio is down. How many went. A receipt for any of the times it
+        was sent is enough, late too; whoever watches the first one's
+        (rrc_mesh._watch_proof) is told of the others'."""
+        n = 0
+        for x in list(getattr(self, "_agains", ())):
+            msg, rcs, at = x
+            if any(r is not None and r.proved for r in rcs):
+                for r in rcs:
+                    if r is not None and not r.proved:
+                        r.set_timeout_callback(None)       # (it did arrive)
+                self._agains.remove(x)
+                continue
+            if steady.s() < at:
+                continue
+            if len(rcs) > len(self.AGAIN_S):
+                self._agains.remove(x)
+                continue
+            msg.send()
+            r = msg.packet.receipt
+            if r is not None and rcs[0] is not None:
+                r.set_timeout(60)
+                r.set_delivery_callback(rcs[0].delivery_callback)
+            rcs.append(r)
+            x[2] = steady.s() + (self.AGAIN_S[len(rcs) - 1] if len(rcs) <= len(self.AGAIN_S) else 30)
+            n += 1
+        return n
 
     def _dispatch(self, msg, dest, interface):
         """Packs and sends a message (its stamp, if any, already made)."""
@@ -798,6 +844,8 @@ class LXMRouter:
             msg.send(attached_interface=interface)
         elif msg.method == LXMessage.OPPORTUNISTIC:
             msg.send()
+            if getattr(msg, "again", False):
+                self._send_again(msg)
         elif msg.method == LXMessage.DIRECT:
             self._send_direct(msg, dest)
         return msg

@@ -69,6 +69,20 @@ and travels exactly the same road as the built-in room of that reach
 ([COMMANDS.md](final_firmware/docs/COMMANDS.md)). Rooms can have ops and mods
 (`/op`, `/mod`).
 
+**Private messages are sealed end to end.** In a browser over HTTPS, a direct
+message is encrypted for its reader and signed before it leaves the page: the
+Stumps carry it and can't open it. That holds between two browsers, between
+Stumps, and with FireFly, Sideband or NomadNet over LoRa. A conversation shows
+🔒 and a code; the same code on both screens means nobody is in between. ⏳:
+waiting for its reader. ⚠: not secure (plain HTTP, an old browser, a bot).
+Room lines aren't sealed: a room is public to whoever is in it
+([how it works](docs/REFERENCE.md#chat-and-direct-messages),
+[what it doesn't protect](docs/THREAT_MODEL.md)).
+
+**Coming in.** The chat opens on a welcome page: a guest in one tap
+(`firefly-xxxx`, a name they can change), or a profile of their own (nick and
+password, HTTPS only). A Stump never announces who is in it.
+
 **Apps on the Stump's Wi-Fi reach the mesh too** (since beta.90). A computer
 Stump finds Reticulum apps on its network by Reticulum's own local
 discovery. A board can't, so it has **the door**: Reticulum over UDP on port
@@ -159,6 +173,11 @@ firmware, or a standalone relay) and sets up a Stump on a computer
 | The door: phone on LoRa → CAM → handheld on the home Wi-Fi, no propagation node | ✓ (beta.90, 29 Nov 2026) | ✓ (the real Reticulum and LXMF) |
 | Entering `#lora-mesh` from a phone in one packet | ✓ (beta.91, 30 Nov 2026; not timed) | ✓ |
 | A WROVER and an S3 Stump, both on beta.91, with Bavard running, read from FireFly on the handheld and on Android | ✓ (30 Nov 2026; not compared with beta.90) | |
+| The welcome page, a guest or a profile, over HTTPS on a WROVER | ✓ (beta.146, 24 Dec 2026) | ✓ |
+| Sealed messages: browser ↔ Android over LoRa through two Stumps, 400 characters in three packets | ✓ (beta.161, 28 Dec 2026) | ✓ |
+| Messages when packets, receipts or answers get lost, a Stump restarts | | ✓ (beta.162, real pages and Stumps over an air that loses packets) |
+| Sealed messages with Sideband and NomadNet | | ✓ (against Reticulum 1.6.2 and LXMF 1.3.2) |
+| Voice notes over LoRa (off by default: they sound bad for now) | in progress | ✓ |
 | Reticulum 1.6 stamps, hybrid and closed | | ✓ (against Reticulum 1.6.1; beta.92) |
 | Stump OS on a Raspberry Pi | | ✓ (the image built and started in CI; beta.87) |
 
@@ -175,6 +194,7 @@ you're testing them ([docs/REFERENCE.md](docs/REFERENCE.md#before-anything-else-
 | [final_firmware/docs/ARBORIST.md](final_firmware/docs/ARBORIST.md) | Making, updating and setting up Stumps and Heltecs in the browser |
 | [final_firmware/docs/CHAIN.md](final_firmware/docs/CHAIN.md) | Chained Stumps |
 | [final_firmware/docs/PACKS.md](final_firmware/docs/PACKS.md), [PLUGINS.md](final_firmware/docs/PLUGINS.md) | Packs and plugins: using them, writing them |
+| [final_firmware/docs/HOME_BRANDING.md](final_firmware/docs/HOME_BRANDING.md) | Your own home page, by hand (the canopy pack does it from `/admin`) |
 | [final_firmware/docs/PC.md](final_firmware/docs/PC.md) | A Stump on a computer |
 | [final_firmware/docs/PI.md](final_firmware/docs/PI.md) | Stump OS: a Stump on a Raspberry Pi |
 | [final_firmware/docs/HTTPS_SETUP.md](final_firmware/docs/HTTPS_SETUP.md) | HTTPS |
@@ -194,7 +214,7 @@ final_firmware/     the Stump's firmware: every board and the computer run it
 scripts/arborist/   Arborist, the browser page; built by scripts/build_arborist.py
 image/              the Stump image: MicroPython with the Stump frozen in, per board
 provisioner.py      the terminal tool: boards, Heltecs, computer Stumps, packs
-packs/              packs: bavard, tavern, nomadnet, simple, meter, marcopolo
+packs/              packs: bavard, canopy, tavern, nomadnet, simple, meter, marcopolo
 pc/                 the Stump on a computer (stump_pc.py)
 pi/                 Stump OS, the Raspberry Pi image (pi-gen) and its updater
 tests/              the test suite (tests/README.md)

@@ -1,0 +1,29 @@
+{
+  "plugin": "canopy",
+  "title": "Canopy Look Studio",
+  "version": "1.1",
+  "plugin_api": 3,
+  "summary": "Site-wide /admin theme, offline visual style, and /sd/home/home.html builder.",
+  "modifies_core_files": false,
+  "binds_ports": false,
+  "starts_tasks": false,
+  "hooks": [
+    "admin_panel: Canopy Look Studio",
+    "page: /p/canopy/pulse.json",
+    "theme.CSS & themes.json"
+  ],
+  "runtime_storage": {
+    "path": "/sd/plugins/canopy/look.json"
+  },
+  "files": [
+    "canopy/__init__.py",
+    "canopy/install.py",
+    "canopy/strings.py",
+    "canopy/plugin.json"
+  ],
+  "hashes": {
+    "canopy/__init__.py": "02e6f35193c04993",
+    "canopy/install.py": "6b2f9f2f6d2486f3",
+    "canopy/strings.py": "19fd2f3c98d7bae1"
+  }
+}

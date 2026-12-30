@@ -11,8 +11,17 @@ round-trips an exact value through a float passes with doubles and fails
 on the board. Each firmware test runs in a fresh copy of
 `final_firmware/`, so nothing is written to the source tree.
 
+The main ones; `tests/run.py` has them all, each with its reason in the
+file's first lines.
+
 | Test | |
 |---|---|
+| `sealed_dm`, `sealed_across`, `lora_sealed`, `sealed_notes`; `pc_sealed_dm`, `pc_sealed_across`, `pc_lora_sealed`; `e2e/e2e_test.js` | Sealed messages and voice notes: on the board, in a real browser, and the page's cryptography alone |
+| `arrives_once`, `pc_lossy` | A message arrives, once, when packets, receipts or answers are lost, or a Stump restarts. `pc_lossy`: real pages and two Stumps over an air that loses what it's told to |
+| `sync_lora`, `who_is` | What an app asks over LoRa: `/sync`, `/people`, `/key` |
+| `portal`, `pc_portal` | The welcome page: guests and profiles |
+| `canopy_pack` | The Canopy pack: a check per ticket it was accepted on |
+| `reference/` | Against Reticulum and LXMF themselves |
 | `chat_golden`, `access_golden`, `mesh_golden` | Fixed scripts of chat lines (web, access modes and tiers with a real Ed25519 `/auth`, the LoRa bridge); the replies must match `expected/`. These were checked line by line against the build before the plugin API |
 | `plugin_api`, `plugin_web` | Every hook, budget and failure rule, with the test plugins in `plugins/` |
 | `safe_mode` | Boots after a crash while starting, and while running |

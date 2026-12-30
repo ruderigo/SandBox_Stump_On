@@ -2,8 +2,9 @@
 
 What a Stump protects, from whom, how, and what it doesn't. For the
 pentesters, the client teams (FireFly for Android, the handhelds) and
-whoever runs a Stump. Written for 1.0.0-beta.37; the tests named here are
-in `tests/`, and run on every change (CI).
+whoever runs a Stump. Written for 1.0.0-beta.37, brought up to
+1.0.0-beta.164; the tests named here are in `tests/`, and run on every
+change (CI).
 
 ## What a Stump is
 
@@ -44,7 +45,9 @@ an ESP32-S3 CAM (MicroPython) or on a computer (the same code on Python).
 - Sessions: `/admin` and profile sessions are random 128-bit tokens in `HttpOnly; SameSite` cookies (a profile's also `Secure`: profiles are HTTPS only since 1.0.0-beta.144, the welcome portal); a visitor ID is 80 random bits and must look like one; made-up ones get nothing. `/admin`'s forms carry the session token, so another site can't post them. Test: `admin_session_layout`, `web_fuzz`.
 - Apps prove who they are (`/hello`: the Stump signs, the app signs, a nonce once): no replay, no taking another's name. Test: `identity_matrix`.
 - The door (UDP 4243): since beta.119 a Stump in no chain also says hello at the doors of the other Stumps that answer `STUMP?` on its Wi-Fi (same network, same port, never itself), so the Stumps on one Wi-Fi link up with no secret, as apps already could. What isn't its hello goes to the same Reticulum parsers as the radio's (see `urns_fuzz` below); a board keeps at most 16 apps there (a 17th pushes the quietest out), and what it relays onto LoRa is held to the announce cap and the cut-off for big transfers. Test: `door`, `tests/reference/test_door.py`.
-- `/admin` and the voice recorder over HTTPS when a certificate is installed (`docs/HTTPS_SETUP.md`); the chat stays on HTTP.
+- `/admin`, the voice recorder, the welcome page with its profiles, and the chat (1.0.0-beta.133) over HTTPS when a certificate is installed (`docs/HTTPS_SETUP.md`); without one, the chat works on HTTP and says it isn't secure.
+- Sealed DMs (since 1.0.0-beta.134): encrypted and signed in the browser, opened in the reader's; between Stumps (beta.147) and with apps over LoRa (beta.156) too. The page itself comes from the Stump, so a dishonest Stump is out of scope. Someone can hold up or lose a sealed DM, not read or change it; one repeated under another name isn't shown as its writer's. Test: `sealed_dm`, `sealed_across`, `lora_sealed`, `arrives_once`, `tests/e2e/`.
+- Who is on a Stump isn't announced: its beacon says what it is and can do. Someone's first DM to a FireFly on LoRa says which Stump they're at, inside the sealed part, signed for that reader alone (1.0.0-beta.164).
 
 **The radio side** (attacker 2)
 - Every LXMF message's signature is checked; a forged or unverifiable one is never "verified", and with an access mode other than open, refused. Closed (beta.94), any message whose sender isn't known from a stamped announce is refused in the LXMF router, before anything inside sees it, however it came (a packet, a link, a resource, the propagation node). Test: `hardening`, `gate`.
@@ -65,13 +68,16 @@ an ESP32-S3 CAM (MicroPython) or on a computer (the same code on Python).
 
 ## What it doesn't do (known limits)
 
-- **HTTP is readable on the Wi-Fi.** Without HTTPS, anyone on the Stump's Wi-Fi can read chat polls and cookies, and take over a visitor's or a profile's session with a copied cookie. `/admin` asks for HTTPS when a certificate is installed; the rest stays on HTTP by design (the CAM's handshakes).
+- **HTTP is readable on the Wi-Fi.** On a Stump without a certificate, or for someone who stays on HTTP, anyone on the Stump's Wi-Fi can read chat polls and cookies, and take over a visitor's session with a copied cookie. DMs are then unsealed, marked not secure; a profile can't be used. The billboard, files and home page are always on HTTP.
+- **Sealing hides what is said, not that it is said.** The Stumps on the way see who writes to whom, when and how much. Over LoRa, anyone in range sees the addresses, and the name in someone's announce.
+- **Rooms aren't sealed.** What's said in a room can be read by the Stump and by whoever is in it; over LoRa, a `#lora-mesh` broadcast by anyone in range.
+- **"Closed" isn't "members only".** `/auth` proves someone is who they were before, not that they were invited.
 - **Clients known by their address.** With `APP_HELLO = False`, an app without cookies is known by its IP address, which another device on the Wi-Fi can take.
 - **Chain packets aren't signed one by one.** Membership is (the hellos); each Reticulum packet carries its own end-to-end protection (signatures, encryption), but a device spoofing a chain Stump's address can still inject ordinary Reticulum traffic -- what any radio user can send anyway. Since beta.94 that traffic meets the same gate as the radio's when the Stump is closed: the chain is not trusted for stamps. Reticulum's per-packet access codes (IFAC) would close it at about a hundredfold slowdown on a CAM.
 - **An insider is trusted.** A Stump with the chain secret can push profiles (a nick, a password hash) to the others.
 - **Plugins are trusted code.** MicroPython has no sandbox; install only packs you trust.
 - **Holding the board is game over, by design.** No flash encryption, secure boot or eFuses, and no passphrase at start: they're irreversible on an ESP32-S3, they'd lock out the Provisioner and Arborist (the way a broken Stump is repaired), and a Stump has to start by itself when it's plugged in. Hardening that needs any of these is out of scope.
-- **What the Stump keeps, it keeps in the clear.** Room lines and DMs are in its memory, profiles and the identity table on its storage; the propagation node stores messages as they arrived (encrypted for their recipients). Holding the board is holding all of it, the admin password included (`config.py`).
+- **What the Stump keeps, it keeps in the clear**, sealed DMs and locked identities apart. Room lines and unsealed DMs are in its memory, profiles and the identity table on its storage; the propagation node stores messages as they arrived (encrypted for their recipients). Holding the board is holding all of it, the admin password included (`config.py`).
 - **The door has no secret and no rate limit per app.** Anyone on the Stump's Wi-Fi can send Reticulum traffic out through its radio, within the announce cap and the transfer cut-off; they could already reach its chat. Not yet measured on a real board.
 - **Denial of service by radio.** Nobody can stop someone filling the air; the Stump keeps its tables capped and its own airtime limited.
 - **Mixed releases.** A chain with Stumps before 1.0.0-beta.37 doesn't share profiles with newer ones when it has a secret, and their answers to hellos aren't signed (`/admin` says so).

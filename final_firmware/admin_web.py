@@ -2207,7 +2207,7 @@ def _render_admin_stamps_section(lang, pw):
                    + T("admin_st_mode_" + m + "_note") + "</small></span></label>" for m in ("hybrid", "closed"))
     voice = "".join("<label class='opt'><input type='radio' name='voice_lora' value='" + m + "'"
                     + (" checked" if m == s.get("VOICE_LORA") else "") + "> <span><b>" + T("admin_voice_lora_" + m) + "</b><br><small>"
-                    + T("admin_voice_lora_" + m + "_note") + "</small></span></label>" for m in ("codec2", "opus", "off"))
+                    + T("admin_voice_lora_" + m + "_note") + "</small></span></label>" for m in ("off", "codec2", "opus"))
     return ("<h2 class='sub'>" + T("admin_st_header") + "</h2>"
             "<form method='POST' action='/admin/air' class='post-form' autocomplete='off'>"
             "<input type='hidden' name='admin_pass' value='" + esc(pw) + "'>"

@@ -470,8 +470,8 @@ def send_voice(client_id, to_nick, mode, audio):
 # How long it is, the sender's page says: the reader's checks it.
 # What may go by radio is the admin's to say (VOICE_LORA): "codec2" (about
 # 13 s of airtime for 15 s of voice), "opus" (about 70 s) or "off".
-VOICE_LORA_MODES = ("codec2", "opus", "off")
-VOICE_LORA = ["codec2"]
+VOICE_LORA_MODES = ("off", "codec2", "opus")
+VOICE_LORA = ["off"]           # (until an admin turns it on: Rodrigo, 28 Dec)
 VOICE_PIECES = 64              # in one note
 VOICE_HELD_BYTES = 400000      # notes kept in memory for readers who aren't here
 REMOTE_VOICE = [None]          # rrc_mesh: what a note to someone on another Stump may be
@@ -479,7 +479,7 @@ _voice_out = {}                # client_id -> their last note, while its pieces 
 
 
 def set_voice_lora(v):
-    VOICE_LORA[0] = v if v in VOICE_LORA_MODES else "codec2"
+    VOICE_LORA[0] = v if v in VOICE_LORA_MODES else "off"
 
 
 try:
@@ -1720,7 +1720,37 @@ def hold_sealed(from_nick, addr, body):
     SD card when the propagation node is on ("sd"), else in memory ("ram")."""
     where = _hold_sealed(from_nick, addr, body)
     _last_held[:] = [body, where]
+    _seek(addr)
     return where
+
+
+# Kept for someone this Stump doesn't know: after a restart it may have lost
+# the way to someone on LoRa, whose DMs then waited for their app's next
+# announce (1.0.0-beta.162). Asked for once in SEEK_S; and all of them
+# together SEEK_BURST at once, then one every SEEK_EVERY: a DM to a made-up
+# address costs its sender nothing, and each question is airtime.
+SEEK_S = 600
+SEEK_EVERY = 60
+SEEK_BURST = 3
+_sought = {}                   # address (hex) -> when it was asked for
+
+
+def _seek(addr):
+    now = steady.s()
+    if now - _sought.get(addr, now - SEEK_S) < SEEK_S or _past_key(addr=addr) is not None:
+        return False                         # (someone who was here in a browser isn't on the radio)
+    if not guard.allow("seek", "all", every=SEEK_EVERY, burst=SEEK_BURST):
+        return False
+    while len(_sought) >= HELD_MAX_ADDRS:
+        _sought.pop(min(_sought, key=lambda a: _sought[a]))
+    _sought[addr] = now
+    try:
+        from urns.transport import Transport
+        Transport.request_path(bytes.fromhex(addr))
+    except Exception as e:
+        print("[rrc] couldn't ask for %s: %s" % (addr[:8], e))
+        return False
+    return True
 
 
 def _hold_sealed(from_nick, addr, body):
@@ -1734,7 +1764,9 @@ def _hold_sealed(from_nick, addr, body):
     except Exception as e:
         print("[rrc] sealed DM not kept on the SD card:", e)
     box = _held.setdefault(addr, [])
-    box.append({"from": from_nick, "body": body, "ts": unix_now(), "t0": _steady_ms()})
+    if any(h["body"] == body and h["from"] == from_nick for h in box):
+        return "ram"
+    box.append({"from": from_nick, "body": body, "ts": unix_now(), "t0": _steady_ms(), "alt": _sealed_again(body)})
     del box[:-MAX_DMS_PER_USER]
     while len(_held) > HELD_MAX_ADDRS:
         oldest = min(_held, key=lambda a: _held[a][0]["ts"] if _held[a] else 0)
@@ -1755,8 +1787,8 @@ def _deliver_held(client_id, addr):
                 if put_sealed_voice(h["from"], h["audio"][1], h["audio"][2], t0=h["t0"])[0] is not None:
                     _was_delivered(h["body"])
                 continue
-            send_dm(h["from"], nick, h["body"], t0=h["t0"], cid=client_id)
-            _was_delivered(h["body"])
+            send_dm(h["from"], nick, h["body"], t0=h["t0"], cid=client_id, again=h.get("alt"))
+            _on_its_way(client_id, h["body"])
     try:
         import propagation
         for who, lxm in propagation.take_sealed(bytes.fromhex(addr), notes=not _is_lxmf(client_id)):
@@ -1767,9 +1799,22 @@ def _deliver_held(client_id, addr):
                 continue
             body = SEALED_PREFIX + _b64(data=lxm)
             send_dm(who, nick, body, t0=_sd_since.pop(body[-SEAL_TAIL:], None), cid=client_id)
-            _was_delivered(body)
+            _on_its_way(client_id, body)
     except Exception as e:
         print("[rrc] sealed DMs on the SD card not delivered:", e)
+
+
+def _on_its_way(cid, body):
+    """A kept DM left for its reader: theirs in a browser; by radio, still
+    waiting for their app's proof (1.0.0-beta.162: said delivered before)."""
+    if not _is_lxmf(cid):
+        _was_delivered(body)
+        return
+    tail = body[-SEAL_TAIL:]
+    for box in _dms.values():
+        for m in box:
+            if m.get("wk") == tail:
+                m["w"] = "lora"
 
 
 def _was_delivered(body):
@@ -1921,11 +1966,12 @@ def has_key(client_id):
     return bool(u and u.get("pub"))
 
 
-def send_dm(from_nick, to_nick, body, audio=None, t0=None, cid=None, sealed=False, pieces=None):
+def send_dm(from_nick, to_nick, body, audio=None, t0=None, cid=None, sealed=False, pieces=None, again=None):
     """Queues a private message. Returns (ok, error_or_recipient_nick).
     t0: when it was written (steady ms), for one that was kept.
     sealed: its audio is a sealed note; pieces: ... in pieces, their group.
     cid: whose box, when it's known better than by a nick (a sealed DM).
+    again: the same DM, sealed again (split_copy), for one that was kept.
 
     Delivered by polling, same as room messages -- the recipient picks
     it up on their next cycle. Bounded per recipient as a safety valve
@@ -1945,8 +1991,17 @@ def send_dm(from_nick, to_nick, body, audio=None, t0=None, cid=None, sealed=Fals
     user = _users.get(cid) or _reachable.get(cid)
     now = unix_now()
     _prune_dms(cid)
+    if audio is None and body.startswith(SEALED_PREFIX):
+        # Its sender got no answer and sent the very same one again
+        # (1.0.0-beta.162). From the same name only.
+        if any(m["body"] == body and m["nick"] == from_nick for m in _dms.get(cid, ())):
+            return True, user["nick"]
     msg = {"id": _next_id[0], "ts": now, "nick": from_nick,
            "body": body, "kind": "dm", "t0": _steady_ms() if t0 is None else t0}
+    if _is_lxmf(cid):
+        again = again or _sealed_again(body)
+        if again:
+            msg["alt"] = again               # (letters.queue takes them)
     if audio is not None:
         msg["audio"] = audio
         if sealed:
@@ -1991,10 +2046,31 @@ def _bound_box(box):
 # with a DM, a copy sealed to the sender's own key: "/msg bob ...\n" and
 # "e2e1:...". It's kept in the sender's own box, with the DMs received: one
 # queue, the same 60 and the same 72 hours for both. The Stump can't read it.
+# For someone on LoRa the page seals the DM a few times more (1.0.0-beta.162):
+# the same message each time, so an app shows it once, but another packet.
+# Reticulum drops a packet it has seen: sent again as it was, one lost
+# behind another Stump never arrived. They follow the copy, a line each, and
+# are taken with their own DM only (send_dm), before anything else is read.
+AGAIN_MAX = 3
+_again = ["", []]              # the DM being taken: the end of its seal, the same one sealed again
+
+
+def _sealed_again(body):
+    tail, more = _again
+    if not more or body[-SEAL_TAIL:] != tail:
+        return []
+    _again[:] = ["", []]
+    to = sealed_to(body)
+    return [s for s in more if sealed_to(s) == to]
+
+
 def split_copy(text):
     """(the line, the sender's sealed copy or None)."""
     line, nl, copy = text.partition("\n")
+    copy, _, more = copy.strip().partition("\n")
     copy = copy.strip()
+    _again[:] = [line.strip()[-SEAL_TAIL:], [s for s in more.split("\n")[:AGAIN_MAX]
+                                             if s.startswith(SEALED_PREFIX) and len(s) <= LORA_SEALED]]
     if nl and copy.startswith(SEALED_PREFIX) and line[:5].lower() == "/msg ":
         return line, copy
     return text, None
@@ -2012,6 +2088,10 @@ def keep_sent(client_id, line, copy, replies):
     if cid is not None:
         to = (_users.get(cid) or _reachable.get(cid))["nick"]
     _prune_dms(client_id)
+    for m in _dms.get(client_id, ()):
+        if m["body"] == copy:
+            _last_held[:] = [None, None]
+            return m["id"]                   # (posted again: the answer to the first was lost)
     msg = {"id": _next_id[0], "ts": unix_now(), "nick": user["nick"], "body": copy, "kind": "dm",
            "t0": _steady_ms(), "to": to, "s": body.lstrip().startswith(SEALED_PREFIX)}
     if _last_held[0] is not None and _last_held[0] == body.strip():
@@ -2063,6 +2143,8 @@ def reset():
     _stumps.clear()
     _dms.clear()
     _voice_out.clear()
+    _sought.clear()
+    _again[:] = ["", []]
     _lora_invited.clear()
     LORA_LOCKED[0] = False
     _next_id[0] = 1

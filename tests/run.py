@@ -28,6 +28,7 @@ TEST_PLUGINS = [HERE / "plugins" / n for n in ("dice", "crashy", "future")]
 PACK_PLUGINS = [PACKS / "tavern-pack" / "tavern"]
 NOMADNET = [PACKS / "nomadnet-pack" / "nomadnet"]
 SIMPLE = [PACKS / "simple-pack" / "simple"]
+CANOPY = [PACKS / "canopy-pack" / "canopy"]
 METER = [PACKS / "meter-pack" / "meter"]
 MARCOPOLO = [PACKS / "marcopolo-pack" / "marcopolo"]
 
@@ -77,9 +78,12 @@ TESTS = [
     ("whole_list", "assert", []),
     ("loading_screen", "assert", []),
     ("lora_sealed", "assert", []),
+    ("arrives_once", "assert", []),
     ("sealed_notes", "assert", []),
     ("kept_names", "assert", []),
     ("who_is", "assert", []),
+    ("sync_lora", "assert", []),
+    ("answers_again", "assert", []),
     ("wild_rooms", "assert", []),
     ("stump_road", "assert", []),
     ("seams", "assert", []),
@@ -112,6 +116,7 @@ TESTS = [
     ("heltec_connect", "assert", []),
     ("mem_low", "assert", []),
     ("simple_pack", "assert", SIMPLE),
+    ("canopy_pack", "assert", CANOPY),
     ("meter_pack", "assert", METER),
     ("unix_ts", "assert", []),
     ("admin_stamps", "assert", []),
@@ -363,7 +368,8 @@ def main():
                          ("pc_conn", "conn_test.py"), ("pc_watchdog", "watchdog_test.py"),
                          ("pc_radio_only", "pc_radio_only_test.py"), ("pc_chain_radio", "pc_chain_radio_test.py"), ("pc_lora_client_chain", "pc_lora_client_chain_test.py"),
                          ("pc_three_stumps", "pc_three_stumps_test.py"), ("pc_pack_cards", "pack_cards_test.py"),
-                         ("pc_sealed_dm", "pc_sealed_dm_test.py"), ("pc_sealed_across", "pc_sealed_across_test.py"), ("pc_https", "pc_https_test.py"), ("pc_portal", "pc_portal_test.py"), ("pc_arrivals", "pc_arrivals_test.py"), ("pc_lora_sealed", "pc_lora_sealed_test.py")):
+                         ("pc_sealed_dm", "pc_sealed_dm_test.py"), ("pc_sealed_across", "pc_sealed_across_test.py"), ("pc_https", "pc_https_test.py"), ("pc_portal", "pc_portal_test.py"), ("pc_arrivals", "pc_arrivals_test.py"), ("pc_lora_sealed", "pc_lora_sealed_test.py"),
+                         ("pc_lossy", "pc_lossy_test.py")):
         if only and name not in only:
             continue
         missing = [m for m in ("cryptography", "serial") if importlib.util.find_spec(m) is None]

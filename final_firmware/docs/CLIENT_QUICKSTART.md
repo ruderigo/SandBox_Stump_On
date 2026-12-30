@@ -8,7 +8,7 @@ you hit `AUTH-CHALLENGE` cold and start reverse-engineering source.
 you're looking at (a forwarded zip, an older doc, a snippet someone
 pasted into chat) disagrees with what's there, the repo wins.
 
-**This page matches firmware 1.0.0-beta.92.** A section or rule added
+**This page matches firmware 1.0.0-beta.164.** A section or rule added
 after 1.0.0-beta.21 says which release brought it ("since 1.0.0-beta.N");
 everything in [CHANGELOG.md](../../CHANGELOG.md).
 
@@ -19,6 +19,17 @@ Read both: the number after `-beta.` or `.b.` is the beta. A release with neithe
 (`1.0.0`) comes after every beta. The changes a client
 most needs to know, newest first:
 
+- **Who's writing, inside the message** (beta.164), and `/key` without
+  entering a room. *Sealed DMs over LoRa*, below.
+- **One question to open a Stump over LoRa** (beta.163): `/sync`. *Opening a
+  Stump over LoRa*, below.
+- **The same message sent again must keep its LXMF hash** (beta.162): the
+  page then shows it once. Seal it anew, with the same text, time and
+  addresses; the very same packet is dropped by every node that saw it.
+- **Sealed DMs and voice notes with people in a browser** (beta.156 to
+  beta.159). *Sealed DMs over LoRa*, below.
+- **`boot`** (beta.155): changes when the Stump restarted; message numbers
+  start again. *RRC over HTTP*, below.
 - **Reticulum 1.6 stamps** (beta.92): a Stump stamps its announces, path
   requests and link requests. A Stump set to *closed* refuses your
   announces and path requests without a stamp, and link requests to it
@@ -395,7 +406,7 @@ a node exactly.
 1. Generate a Reticulum-format identity (or better, use an existing library for it)
 2. Implement the three-message `/auth` handshake above
 3. Support plain-text room posting and `/join <room>` — that's most of what a room actually is
-4. Handle DMs as a client-side concern: group by sender, echo your own sent messages locally
+4. Handle DMs as a client-side concern: group by sender, echo your own sent messages locally. Seal them (*Sealed DMs over LoRa*, below): `/msg` is read by the Stump
 5. Treat LoRa/LXMF and WiFi/HTTP as the same protocol over different pipes, not two different clients
 6. Pick the node's LXMF address from its latest announce, not a saved value — a reflashed node can come back with a new one
 7. Send text as UTF-8 (percent-encoded as UTF-8 bytes in form and URL fields) — that's what the server decodes
@@ -1120,6 +1131,54 @@ it's taken. It stays the same from announce-only to participant.
 
 **If the node is reflashed** it may come back with a new LXMF address.
 Re-pick it from its latest announce rather than keeping a saved one.
+
+## Opening a Stump over LoRa (since 1.0.0-beta.163)
+
+Send `/sync <people> <rooms> <board>` instead of the empty "I'm here": the
+hash of each part you have, `-` for none. It lands you as any message does.
+The answer is two messages at most, one packet each, with only what differs:
+
+```
+[SYNC] #main off p=1a2b3c r=4d5e6f b=0a1b2c
+[PEOPLE] #main: ann, bob*
+```
+```
+[ROOMS 4d5e6f] #main 3, #vip[hybrid] 1, +2
+[BOARD 0a1b2c] 12 #123456 Title of the newest
+```
+
+- First line: your room; voice notes over LoRa (`off`, `codec2`, `opus`: when
+  `off`, don't send any); the hash of each part now (`b=-`: no billboard).
+- `[PEOPLE]`: everyone, a line per room, `*` for away; `[PEOPLE] +12`: twelve
+  more. Also the answer to `/people` alone. `+2` in `[ROOMS]`: two more rooms.
+- Nothing changed: the first line only. Half an answer: ask again with the
+  hashes of what came. `[SYNC] ?`: asked too often, wait 10 s.
+- Ask on opening and when the person refreshes, never by yourself. Keep the
+  last list on the screen meanwhile, and one question at a time.
+- An older Stump doesn't know the command: `/people`, then `/names`.
+
+## Sealed DMs over LoRa (since 1.0.0-beta.156)
+
+What goes to the Stump as `/msg bob ...` is read by the Stump. Sealed is
+better, and is ordinary LXMF: a message to **bob's own address**.
+
+- **His address:** `/key bob` (1.0.0-beta.159). His announce comes first, then,
+  alone in its message, `[KEY] bob <address, 32 hex> page` (in a browser) or
+  `app`; `?`: ask again in a few seconds; `-`: no key, `/msg` is all there is.
+  Trust it because the Stump signed it, and check it against the announce.
+- **`page`: one packet per message, never a link:** 287 bytes of UTF-8 text at
+  most. Cut a longer text. The page opens it, and its receipt comes then: none
+  while the page is closed.
+- **From him to you:** an LXMF message from his address, nothing to do. His
+  first one to a FireFly says where he is (1.0.0-beta.164), in LXMF's fields:
+  `{0xFB: "at", 0xFC: [name, the Stump's address, signature]}`, bytes each. The
+  Stump signs `stump-at:<his address>:<your address>:<name>`: if it holds, the
+  message belongs in that Stump's conversations, under that name. Otherwise,
+  ask `/key`. Sent only to apps that say they're one (*Saying you're a Stump
+  app*, above).
+- **Voice notes:** pieces of one packet, `{0xFB: "vn", ...}`, if the Stump
+  allows them. [REFERENCE.md](../../docs/REFERENCE.md#chat-and-direct-messages)
+  has the format, and what the browser side does.
 
 ## Telling Stumps from people
 

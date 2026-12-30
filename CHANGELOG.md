@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.0.0-beta.164
+
+**A first message says where it comes from** (Rodrigo, 29 Dec; `claude/design-frontier.md`).
+- **"alice, at this Stump", inside the message.** Someone's first DM to a FireFly on LoRa came from an address that says nothing of their Stump: the app showed it among its other contacts until it had asked. It's now said in the sealed message, signed by the Stump for that reader: nobody else sees it, and it can't come late or get lost on its own. It takes about 100 bytes of the first packet, once a day at most for each app. Not in the person's announce, which everyone in range hears: a Stump never says who's in it.
+- **Asking who someone is no longer puts you in a room.** An app asks `/key` by itself, of Stumps its owner may never have opened, and showed up in their room. Every other message still does.
+- **A page's background texture covers the whole page again** (since 1.0.0-beta.163 it stopped where the text did; seen only with a pack that adds one).
+
+**The Canopy pack** (`packs/canopy-pack` 1.1, a gift made with Gemini): a look studio in `/admin`, in the three languages, with a live preview. Colours, fonts, textures, tile layout, and seven kinds of home page. Nothing changes before Apply; Reset gives back the look and the home page you had.
+
+**The documentation, brought up to date:** sealed messages, the welcome page and what's been tested in the README; the threat model said DMs are kept in the clear; the guide for app builders gains `/sync`, `/key` and sealed DMs over LoRa.
+
+Tests: `tests/mp/arrives_once.py`, `tests/mp/who_is.py`, `tests/mp/canopy_pack.py`, `tests/e2e/e2e_test.js`, `tests/pc/pc_lossy_test.py`.
+
+## 1.0.0-beta.163
+
+**Opening a Stump over LoRa: one question instead of several** (Rodrigo, 29 Dec; `claude/design-sync-over-lora.md`).
+- **`/sync`:** an app gets its room, who's here, the other rooms, the billboard's count and newest title, and whether voice notes go over LoRa, in that order, in two packets at most. It says what it already has, and gets only what changed: often one short line. A lost packet is asked for again alone. For the apps to use; nothing goes out unless asked.
+- **Answers first:** someone waiting at their screen gets their answer before the rooms' lines and what goes between Stumps, which they waited behind. Not for ever: after four answers, one of the others goes.
+- **The loading screen and the welcome page follow the theme.** They kept the browser's black text, unreadable on a dark theme, and white page. Every page now starts from the theme's colours, so a new one can't forget them.
+
+Test: `tests/mp/sync_lora.py`.
+
+## 1.0.0-beta.162
+
+**Private messages arrive, once, when things get lost on the way** (Rodrigo, 28 Dec: one whole assessment; `claude/review-delivery-2026-12-28.md`). Tested with real pages and Stumps over an air that loses packets on purpose, now a test of its own (`pc_lossy`).
+- **From a browser to an app on LoRa, sent again is another packet.** A sealed DM without a receipt was sent again as it was, and every Reticulum node drops a packet it has already seen: lost once behind another Stump, it never arrived, and with only its receipt lost, ⏳ stayed. The page now seals the same message a few times more: the app shows it once.
+- **A Stump that restarted has forgotten the way to an app:** the way is asked for again with each resend. A DM kept for someone the Stump no longer knows also asks for them, once in 10 minutes, a few in all.
+- **The answer to `/key` is alone in its message**, as the apps expect. The first one came with the landing line in front, and the app waited for nothing.
+- **The same message sealed again by an app shows once**, not each time.
+- **After a refresh, a conversation with someone on LoRa is in its order.** It showed all of yours, then all of theirs.
+- **An answer from the Stump that doesn't come back:** a sealed DM is posted again by itself, and is still one DM. One that really can't leave puts its words back in the box.
+- **⏳ until the app's receipt**, also for a DM that was kept first: it was said arrived as soon as it left. This browser remembers who is on LoRa, so a long text is cut to size even when the Stump doesn't know them yet.
+- **A guest keeps their chosen name when the Stump restarts** (Rodrigo, 28 Dec): the page gives it again, for the same key. A name that's a profile's, or taken meanwhile, stays theirs.
+
+Tests: `tests/mp/arrives_once.py`, `tests/pc/pc_lossy_test.py`.
+
+## 1.0.0-beta.161
+**Voice notes to LoRa are off until an admin turns them on** (Rodrigo's bench, 28 Dec: they sound bad). In `/admin`, On the air: none (now the default), Codec 2 or Opus. The sender is told why a note doesn't go. Texts to LoRa, and voice notes over Wi-Fi and between Stumps on Wi-Fi, are as before. Better sound over LoRa: later.
+A Stump whose On the air settings were saved since beta.158 keeps what was ticked then.
+
+## 1.0.0-beta.160
+**An answer to an app on LoRa is sent again until its receipt comes** (Rodrigo's bench, 28 Dec: "who's here" on three Stumps, one answered at the second try). It went once: lost on the air, the app waited for nothing.
+- The Stump's answers (`/people`, `/names`, `/key`...) and unsealed private messages, when they fit one packet: again after about 10, 20 and 40 seconds, then no more. The same message each time, so an app shows it once.
+- A room's lines go once, as before.
+- `/people` now always fits one packet. It could take 900 bytes, which needs a link over the radio. On a busy Stump: fewer names, then `[PEOPLE] +12`.
+
 ## 1.0.0-beta.159
 **After a restart, a Stump answers and names the people it knew** (Rodrigo's bench, 27 Dec).
 - A board keeps its routes across a restart, but not the keys. It had the way to a phone on LoRa and not its key: every answer to it was dropped, with nothing said, until the phone announced itself again. The key is now read from the signed announce kept with the route, and its signature is checked again.

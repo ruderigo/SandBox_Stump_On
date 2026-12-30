@@ -206,6 +206,43 @@ check("a busy Stump: a limit, and how many aren't listed", len("\n".join(p)) <= 
       and n + int(p[-1].split("+")[1]) == len([x for x in rrc.people() if x[0] != "macOS"]), (len("\n".join(p)), p[-1], n))
 rrc.is_away = was
 
+# Asking who someone is isn't visiting (1.0.0-beta.164)
+class Msg:
+    signature_validated = True
+    fields = {}
+    timestamp = None
+
+    def __init__(self, frm, text):
+        self.source_hash, self.text = frm, text
+
+    def content_as_string(self):
+        return self.text
+
+    def title_as_string(self):
+        return ""
+
+
+def says(text):
+    del rrc_mesh._send_queue[:]
+    rrc_mesh.on_message(R, Msg(NINA, text))
+    return [x[2] for x in rrc_mesh._send_queue]
+
+
+nina = Identity()
+NINA = rrc._lxmf_address(nina.get_public_key())
+put_announce(*ann_of(nina, "Nina"), AIR)
+SKIP[0] += 100
+lines = rrc._next_id[0]
+r = says("/key alice")
+check("/key from someone not here: answered, alone, no landing line", r == ["[KEY] alice %s page" % ALICE.hex()], r)
+check("... and they're in no room, and nobody was told of them", NINA.hex() not in rrc_mesh._peers and rrc._next_id[0] == lines
+      and not any("Nina" in l and "#" in l for l in ask("/people")), (list(rrc_mesh._peers), rrc._next_id[0] - lines))
+says("/sync")
+check("anything else still brings them in", NINA.hex() in rrc_mesh._peers)
+seen, SKIP[0] = rrc_mesh._peers[NINA.hex()]["last_seen"], SKIP[0] + 60
+says("/key alice")
+check("already here: still in the same room, no longer for having asked", rrc_mesh._peers[NINA.hex()]["last_seen"] == seen)
+
 # Two phones, one radio, out of range of each other
 AIR.sent.clear()
 q = Packet(letters._Raw(PAUL), os.urandom(120), const.PKT_DATA, header_type=const.HDR_2, transport_type=const.TRANSPORT_TRANSPORT,

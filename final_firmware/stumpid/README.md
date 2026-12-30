@@ -94,7 +94,7 @@ here overrides that.
 
 Two things worth knowing if you're touching this code:
 
-- rrc's own auto-generated placeholder (`guest-XXXX`) is deliberately
+- rrc's own auto-generated placeholder (`firefly-XXXX`, `guest-XXXX` before 1.0.0-beta.144) is deliberately
   never synced, checked by exact comparison against
   `rrc.default_nick(client_id)`. A prefix check isn't enough — a
   **rejected** `/nick` attempt still reaches the sync point with the

@@ -31,7 +31,7 @@ class Router:
     peers = {}
     delivery_destination = None
 
-    def send_message(self, dest, text, title="", fields=None, via=None):
+    def send_message(self, dest, text, title="", fields=None, via=None, again=False):
         pass
 
 
