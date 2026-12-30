@@ -2192,8 +2192,9 @@ def take_key(lang, nick):
         "<script src='/key.js'></script><script>if(window.KEY && window.E2E && window.isSecureContext) KEY.leave("
         + _js({"working": T("portal_working"), "unlock_failed": T("portal_unlock_failed"), "show": T("take_show"),
                "hide": T("take_hide"), "saved": T("take_saved"), "copied": T("take_copied"),
-               "paper_title": T("paper_title"), "paper_warn": T("take_warn"), "paper_back": T("paper_back"),
-               "paper_text": T("paper_text"), "paper_addr": T("paper_addr"), "paper_short": T("paper_short")})
+               "paper_id": T("paper_id"), "paper_address": T("paper_address"), "paper_cut": T("paper_cut"),
+               "paper_give": T("paper_give"), "paper_give_short": T("paper_give_short"), "paper_warn": T("take_warn"), "paper_back": T("paper_back"),
+               "paper_text": T("paper_text"), "paper_short": T("paper_short")})
         + "," + _js(nick) + "); else document.getElementById('take').remove();</script>")
 
 

@@ -20,7 +20,8 @@ import qr
 out = []
 for i in range(12):
     p = Identity(); raw = p.get_private_key(); t = base64.b32encode(raw).decode()
-    out.append({"raw": raw.hex(), "pub": p.get_public_key().hex(), "text": t, "qr": ["".join(str(b) for b in r) for r in qr.matrix(t)]})
+    out.append({"raw": raw.hex(), "pub": p.get_public_key().hex(), "text": t, "qr": ["".join(str(b) for b in r) for r in qr.matrix(t)],
+                "links": [[l, ["".join(str(b) for b in r) for r in qr.matrix(l)]] for l in ("lxma://" + raw[:16].hex() + ":" + p.get_public_key().hex(), "lxmf://" + raw[:16].hex())]})
 print(json.dumps(out))
 `;
 (async () => {
@@ -39,6 +40,10 @@ print(json.dumps(out))
   check("the identity it gives is that key's", (await Promise.all(keys.map(async (k) => hex((await E.fromRaw(K.fromText(k.text))).pub) === k.pub))).every(Boolean));
   const off = keys.map((k, i) => K.matrix(k.text).map((r) => r.join("")).join("\n") === k.qr.join("\n") ? -1 : i).filter((i) => i >= 0);
   check("its QR code: module for module, qr.py's (12 keys)", off.length === 0, off);
+  const same = (l) => K.matrix(l[0]).map((r) => r.join("")).join("\n") === l[1].join("\n");
+  check("an address's too: the whole link, and the short one", keys.every((k) => k.links.every(same)));
+  const who = { address: "a7".repeat(16), pub: k.pub };
+  check("... the links apps read", K.link(who) === "lxma://" + who.address + ":" + k.pub && K.link(who, true) === "lxmf://" + who.address);
   const fp = await E.fromPassword("Lune", "lune-moon-41"), id = await E.newIdentity(true), lk = await E.lock(id, fp.unlock);
   check("a profile's key opens with its password", hex(await E.unlockRaw(lk, fp.unlock)) === hex(await E.rawOf(id)));
   check("... and not with another", (await E.unlockRaw(lk, (await E.fromPassword("Lune", "another-one")).unlock)) === null);

@@ -8,7 +8,7 @@ you hit `AUTH-CHALLENGE` cold and start reverse-engineering source.
 you're looking at (a forwarded zip, an older doc, a snippet someone
 pasted into chat) disagrees with what's there, the repo wins.
 
-**This page matches firmware 1.0.0-beta.166.** A section or rule added
+**This page matches firmware 1.0.0-beta.167.** A section or rule added
 after 1.0.0-beta.21 says which release brought it ("since 1.0.0-beta.N");
 everything in [CHANGELOG.md](../../CHANGELOG.md).
 
@@ -19,6 +19,9 @@ Read both: the number after `-beta.` or `.b.` is the beta. A release with neithe
 (`1.0.0`) comes after every beta. The changes a client
 most needs to know, newest first:
 
+- **ID and ADDRESS on what a Stump prints** (beta.167): two QR codes. ID is
+  the private key, below; ADDRESS is `lxma://<address>:<public key>` (hex), or
+  `lxmf://<address>` on the small label. "Add someone" reads ADDRESS.
 - **Someone's own key, in and out** (beta.165). One format for FireFly, a
   Stump and Sideband: as text and in a QR code, the Base32 of the 64-byte
   Reticulum private key, alone (104 characters, `=` at the end, no prefix);

@@ -128,16 +128,20 @@ const [S, PW, WORK] = process.argv.slice(2), WORDS = JSON.parse(process.argv[5])
     out.pages[z] = [(t.match(/\/Type\s*\/Page\b(?!s)/g) || []).length, (t.match(/\/MediaBox\s*\[([^\]]*)\]/) || [])[1]];
     await a.emulateMedia({ media: "print" });
     out.pages[z].push(await a.evaluate(() => { const s = document.getElementById("keysheet");
-      return [[...document.body.children].filter((e) => e !== s && getComputedStyle(e).display !== "none").length, s.innerText]; }));
+      return [[...document.body.children].filter((e) => e !== s && getComputedStyle(e).display !== "none").length, s.innerText,
+        [...s.querySelectorAll("section")].map((p) => [p.className, p.querySelectorAll("svg path")[1].getAttribute("d")])]; }));
     await a.emulateMedia({ media: null });
   }
   // The other languages' words, longer, under the longest name: still one page.
   out.fits = [];
   for (const l of Object.keys(WORDS)) for (const z of Object.keys(out.pages)) {
-    await a.evaluate(([z, t, T]) => KEY.print(z, { nick: "WWMMWWMMWWMMWWMM", address: "a".repeat(32) }, t, T), [z, out.text, WORDS[l]]);
+    await a.evaluate(([z, t, T]) => KEY.print(z, { nick: "WWMMWWMMWWMMWWMM", address: "a".repeat(32), pub: "b".repeat(128) }, t, T), [z, out.text, WORDS[l]]);
     const n = ((await a.pdf({ preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
-    if (n !== 1) out.fits.push([l, z, n]);
+    if (n !== (z[0] === "l" && z !== "letter" ? 2 : 1)) out.fits.push([l, z, n]);
   }
+  // What each code should be: the key, and her address's links.
+  out.codes = await a.evaluate(async (t) => { const d = (x) => KEY.svg(x).split(" d='")[2].split("'")[0], id = await E2E.fromRaw(KEY.fromText(t)),
+    h = E2E.hex(id.address), p = E2E.hex(id.pub); return { id: d(t), ad: d("lxma://" + h + ":" + p), small: d("lxmf://" + h) }; }, out.text);
   out.printed = await a.evaluate(() => { dispatchEvent(new Event("afterprint")); return [window.printed, document.querySelectorAll("#keysheet").length, getComputedStyle(document.getElementById("keysheet")).display]; });
   await a.click("#outgo"); await a.waitForLoadState();
   await a.goto(S + "/rrc"); out.a_out = await a.evaluate(() => !!document.getElementById("register"));
@@ -182,8 +186,9 @@ import sys, json
 sys.path[:0] = sys.argv[1:3]
 import stump_host; stump_host.install(sys.argv[2])
 import i18n
-K = {"paper_title": "paper_title", "paper_warn": "take_warn", "paper_back": "paper_back", "paper_text": "paper_text",
-     "paper_addr": "paper_addr", "paper_short": "paper_short"}
+K = {"paper_id": "paper_id", "paper_address": "paper_address", "paper_cut": "paper_cut", "paper_give": "paper_give",
+     "paper_give_short": "paper_give_short", "paper_warn": "take_warn", "paper_back": "paper_back",
+     "paper_text": "paper_text", "paper_short": "paper_short"}
 print(json.dumps({l: {k: i18n.t(v, l) for k, v in K.items()} for l in ("fr", "en", "es")}))""",
                             os.path.join(ROOT, "pc", "pc_compat"), os.path.join(ROOT, "final_firmware")],
                            capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1]
@@ -203,12 +208,16 @@ print(json.dumps({l: {k: i18n.t(v, l) for k, v in K.items()} for l in ("fr", "en
         check("the file: the bare 64 bytes, named after her", len(raw) == 64 and out["file"][0] == "Lune.identity", out["file"][0])
         check("the text: their Base32, as Sideband writes it", out["text"] == base64.b32encode(raw).decode(), len(out["text"]))
         check("the QR code on the screen holds that text", out["qr"] is True)
-        want = {"letter": (215.9, 279.4), "a4": (210, 297), "r80": (80, 170), "r58": (58, 165), "l4x6": (101.6, 152.4), "l2x1": (57.15, 31.75)}
+        want = {"letter": (215.9, 279.4), "a4": (210, 297), "r80": (80, 262), "r58": (58, 245), "l4x6": (101.6, 152.4), "l2x1": (57.15, 31.75)}
         for z, (w, h) in want.items():
-            n, box, (others, words) = out["pages"].get(z, [0, "", [9, ""]])
+            n, box, (others, words, codes) = out["pages"].get(z, [0, "", [9, "", []]])
+            labels = z in ("l4x6", "l2x1")
             b = [float(x) for x in (box or "0 0 0 0").split()]
-            check("printed on %s: one page of that size, the key alone" % z, n == 1 and others == 0 and "Lune" in words
+            check("printed on %s: %s of that size, nothing else of the page" % (z, "two labels" if labels else "one page"), n == (2 if labels else 1) and others == 0 and "Lune" in words
                   and abs(b[2] - w / 25.4 * 72) < 1.5 and abs(b[3] - h / 25.4 * 72) < 1.5, (n, box, others, words[:80]))
+            check("... two QR codes: ID, her key; ADDRESS, her address", codes == [["kid", out["codes"]["id"]],
+                  ["kad", out["codes"]["small" if z == "l2x1" else "ad"]]] and "ID" in words and "ADDRESS" in words
+                  and ("Cut here" in words) != labels, words[:200])
         check("... in the three languages, the longest name", out["fits"] == [], out["fits"])
         check("... one sheet at a time, never shown on the screen", out["printed"] == [24, 1, "none"], out["printed"])
         r = subprocess.run([sys.executable, "-c", """
