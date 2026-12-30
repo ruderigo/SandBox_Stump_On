@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-beta.167
+
+**What you print has two QR codes: ID and ADDRESS** (Rodrigo, 30 Dec: his app expected an address, the receipt only had the key).
+- **ID** is your key, to keep: a Stump's welcome page takes it to bring you back.
+- **ADDRESS** is for anyone: FireFly, as it is today, adds you from it (Chats, +). It's the link LXMF apps use, `lxma://`, with your address and your public key.
+- **Paper and receipts:** both on one page, with a line to cut along: keep the top, give away the bottom.
+- **Labels:** two in the same print, one of each. On the small one, ADDRESS holds the address alone (`lxmf://`): the whole link is too fine for a label printer at that size.
+
+Tests: `tests/pc/pc_own_key_test.py`, `tests/e2e/key_test.js`.
+
 ## 1.0.0-beta.166
 
 **The address on a printed key can be used** (found on Rodrigo's first receipt, 30 Dec).

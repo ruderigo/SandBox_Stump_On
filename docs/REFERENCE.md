@@ -564,6 +564,9 @@ with its password, as one made there. `/profile` gives it back, after the
 password; the Stump hands out the locked copy only (`/portal/mine`) and the page
 opens it. Nothing about the key is ever sent. Printing: a sheet added to the
 page, which `@page` gives the size of (`KEY.SIZES`).
+Since 1.0.0-beta.167 it has two parts: *ID*, the key, and *ADDRESS*,
+`lxma://<address>:<public key>` in hex (`lxmf://<address>` on the small label);
+on one page, or a label each.
 
 A profile: a nickname and a password, HTTPS only. The password never
 leaves the browser: it derives a login value (PBKDF2-SHA256, 50,000

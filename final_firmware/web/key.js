@@ -45,10 +45,20 @@
   }
 
   // -- the QR code ----------------------------------------------------------
-  // qr.py's encoder (ISO/IEC 18004, after Project Nayuki's, MIT), for one
-  // size: a key's 104 characters are always version 6 (41 modules), error
-  // correction M. The same modules as qr.py's: tests/e2e/key_test.js.
-  var N = 41, ECL = 16, BLOCKS = 4, DATA = 108;
+  // qr.py's encoder (ISO/IEC 18004, after Project Nayuki's, MIT), error
+  // correction M, for the texts there are: a key's 104 characters
+  // (version 6, 41 modules), an address link's 168 (version 9, 53) and the
+  // short one's 39 (version 3, 29). The same modules as qr.py's:
+  // tests/e2e/key_test.js.
+  var KINDS = [{ ver: 3, n: 29, ecl: 26, blocks: 1, data: 44, align: [6, 22], max: 42 },
+               { ver: 6, n: 41, ecl: 16, blocks: 4, data: 108, align: [6, 34], max: 106 },
+               { ver: 9, n: 53, ecl: 22, blocks: 5, data: 182, align: [6, 26, 46], max: 180 }];
+  var N, ECL, BLOCKS, DATA, ALIGN, VER;
+  function size(text) {
+    var k = KINDS.filter(function (k) { return text.length <= k.max; })[0];
+    if (!k) throw new Error("too long for a QR code here");
+    N = k.n; ECL = k.ecl; BLOCKS = k.blocks; DATA = k.data; ALIGN = k.align; VER = k.ver;
+  }
   function mul(x, y) { var z = 0; for (var i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >> 7) * 0x11D); z ^= ((y >> i) & 1) * x; } return z; }
   function words(text) {
     var bits = [];
@@ -66,17 +76,20 @@
       for (j = 0; j < ECL; j++) { div[j] = mul(div[j], r); if (j + 1 < ECL) div[j] ^= div[j + 1]; }
       r = mul(r, 2);
     }
-    var len = DATA / BLOCKS, blocks = [];
-    for (var b = 0; b < BLOCKS; b++) {
-      var dat = data.slice(b * len, (b + 1) * len), ecc = div.map(function () { return 0; });
+    // The last blocks carry one byte more when they don't divide evenly.
+    var len = Math.floor(DATA / BLOCKS), short = BLOCKS - DATA % BLOCKS, blocks = [], at = 0, b;
+    for (b = 0; b < BLOCKS; b++) {
+      var dat = data.slice(at, at + len + (b < short ? 0 : 1)), ecc = div.map(function () { return 0; });
+      at += dat.length;
       dat.forEach(function (x) {
         var f = x ^ ecc.shift(); ecc.push(0);
         for (var k = 0; k < ECL; k++) ecc[k] ^= mul(div[k], f);
       });
-      blocks.push(dat.concat(ecc));
+      blocks.push([dat, ecc]);
     }
     var out = [];
-    for (i = 0; i < len + ECL; i++) for (b = 0; b < BLOCKS; b++) out.push(blocks[b][i]);
+    for (i = 0; i <= len; i++) for (b = 0; b < BLOCKS; b++) if (i < blocks[b][0].length) out.push(blocks[b][0][i]);
+    for (i = 0; i < ECL; i++) for (b = 0; b < BLOCKS; b++) out.push(blocks[b][1][i]);
     return out;
   }
   var MASKS = [
@@ -95,8 +108,17 @@
       }
     }
     for (i = 0; i < N; i++) { fn(6, i, i % 2 === 0); fn(i, 6, i % 2 === 0); }
-    box(3, 3, 4, [2, 4]); box(N - 4, 3, 4, [2, 4]); box(3, N - 4, 4, [2, 4]); box(34, 34, 2, [1]);
-    var r = mask;
+    box(3, 3, 4, [2, 4]); box(N - 4, 3, 4, [2, 4]); box(3, N - 4, 4, [2, 4]);
+    var last = ALIGN.length - 1;
+    ALIGN.forEach(function (ax, i) { ALIGN.forEach(function (ay, j) {
+      if (!(i === 0 && j === 0 || i === 0 && j === last || i === last && j === 0)) box(ax, ay, 2, [1]);
+    }); });
+    var r = VER;
+    if (VER >= 7) {
+      for (i = 0; i < 12; i++) r = (r << 1) ^ ((r >> 11) * 0x1F25);
+      for (i = 0; i < 18; i++) { var on = ((VER << 12 | r) >> i) & 1, p = N - 11 + i % 3, q = Math.floor(i / 3); fn(p, q, on); fn(q, p, on); }
+    }
+    r = mask;
     for (i = 0; i < 10; i++) r = (r << 1) ^ ((r >> 9) * 0x537);
     var fmt = (mask << 10 | r) ^ 0x5412, b = function (i) { return (fmt >> i) & 1; };
     for (i = 0; i < 6; i++) fn(8, i, b(i));
@@ -146,6 +168,7 @@
     return score + (Math.ceil(Math.abs(dark * 20 - N * N * 10) / (N * N)) - 1) * 10;
   }
   function matrix(text) {
+    size(text);
     var w = words(text), best = null, low = 0;
     for (var k = 0; k < 8; k++) { var m = grid(w, k), s = penalty(m); if (!best || s < low) { best = m; low = s; } }
     return best;
@@ -161,44 +184,60 @@
   }
 
   // -- on paper ---------------------------------------------------------------
-  // [page width, height, margin, QR code's side] in mm, and the text's size
-  // in points. "small": the QR code, the name and a short warning only.
+  // Two parts (Rodrigo, 30 Dec): ID, the key, to keep; ADDRESS, to give to
+  // anyone, as the link LXMF apps scan (lxma://). On one page with a line to
+  // cut along; on labels, one label each. Page and QR codes (ID's, the
+  // address's) in mm, text in points. "small": code, name and a few words.
   var SIZES = {
-    letter: { page: [215.9, 279.4], margin: 18, qr: 90, pt: 12 },
-    a4: { page: [210, 297], margin: 18, qr: 90, pt: 12 },
-    r80: { page: [80, 170], margin: 4, qr: 60, pt: 9 },
-    r58: { page: [58, 165], margin: 5, qr: 46, pt: 8 },
-    l4x6: { page: [101.6, 152.4], margin: 5, qr: 50, pt: 8 },
-    l2x1: { page: [57.15, 31.75], margin: 2, qr: 27, pt: 7, small: true }
+    letter: { page: [215.9, 279.4], margin: 15, qr: [66, 62], pt: 10.5 },
+    a4: { page: [210, 297], margin: 15, qr: [70, 66], pt: 11 },
+    r80: { page: [80, 262], margin: 4, qr: [58, 58], pt: 9 },
+    r58: { page: [58, 245], margin: 5, qr: [46, 46], pt: 8 },
+    l4x6: { page: [101.6, 152.4], margin: 5, qr: [56, 70], pt: 9, labels: true },
+    l2x1: { page: [57.15, 31.75], margin: 2, qr: [27, 27], pt: 7, labels: true, small: true }
   };
+  // The address with its public key: an app can write at once. On the small
+  // label, the address alone: the whole link's code is too fine for a label
+  // printer there (203 dpi: not read back). The app then asks the network.
+  function link(who, small) { return small ? "lxmf://" + who.address : "lxma://" + who.address + ":" + who.pub; }
   function sheet(size, who, text, T) {
     var z = SIZES[size], d = root.document, el = d.createElement("div");
-    el.id = "keysheet"; if (z.small) el.className = "small";
-    function add(tag, cls, t) { var x = d.createElement(tag); x.className = cls; x.textContent = t; el.appendChild(x); return x; }
-    var q = add("div", "kq", ""); q.innerHTML = svg(text);
-    if (z.small) {
-      add("b", "kn", who.nick); add("p", "", T.paper_short);
-    } else {
-      el.insertBefore(add("h1", "", T.paper_title), q);
-      el.insertBefore(add("b", "kn", who.nick), q);
+    el.id = "keysheet"; el.className = (z.small ? "small " : "") + (z.labels ? "labels" : "");
+    function part(cls, title, code) {
+      var box = d.createElement("section"); box.className = cls; el.appendChild(box);
+      function add(tag, c, t) { var x = d.createElement(tag); x.className = c; x.textContent = t; box.appendChild(x); return x; }
+      if (!z.small) { add("h1", "", title); add("b", "kn", who.nick); }
+      add("div", "kq", "").innerHTML = svg(code);
+      if (z.small) { add("b", "kn", title); add("b", "", who.nick); }
+      return add;
+    }
+    var add = part("kid", T.paper_id, text);
+    if (z.small) add("p", "", T.paper_short);
+    else {
       add("p", "kw", T.paper_warn);
       add("p", "", T.paper_back);
       add("p", "", T.paper_text);
       add("p", "kt", text.replace(/=+$/, "").match(/.{1,4}/g).join(" "));
-      add("p", "", T.paper_addr);
-      add("p", "kt", who.address);
     }
-    var s = d.createElement("style");
+    if (!z.labels) { var c = d.createElement("p"); c.className = "kc"; c.textContent = "\u2702 " + T.paper_cut; el.appendChild(c); }
+    add = part("kad", T.paper_address, link(who, z.small));
+    if (z.small) add("p", "", T.paper_give_short);
+    else { add("p", "", T.paper_give); add("p", "kt", who.address); }
+    var s = d.createElement("style"), S = "#keysheet";
     s.id = "keystyle";
-    s.textContent = "#keysheet{display:none}@page{size:" + z.page[0] + "mm " + z.page[1] + "mm;margin:0}" +      // (no margin of the page's: browsers print the date and the site there)
+    // No margin of the page's: browsers print the date and the site there.
+    s.textContent = S + "{display:none}@page{size:" + z.page[0] + "mm " + z.page[1] + "mm;margin:0}" +
       "@media print{html,body{background:#fff!important;margin:0!important;padding:0!important;max-width:none!important;min-height:0!important;height:auto!important}" +
       "body::before,body::after{display:none!important}body>*{display:none!important}" +
-      "body>#keysheet{display:block!important;box-sizing:border-box;padding:" + z.margin + "mm;color:#000;font:" + z.pt + "pt/1.35 sans-serif;text-align:center;overflow-wrap:anywhere}" +
-      "#keysheet h1{font-size:1.5em;color:#000;margin:0 0 .2em}#keysheet p{margin:.5em 0;color:#000;font-size:1em}#keysheet .kn{font-size:1.4em;color:#000}" +
-      "#keysheet .kw{font-weight:bold;border:1.5pt solid #000;padding:.4em}#keysheet .kt{font-family:monospace;overflow-wrap:break-word}" +
-      "#keysheet .kq svg{width:" + z.qr + "mm;height:" + z.qr + "mm;display:block;margin:2mm auto}" +
-      "body>#keysheet.small{display:grid!important;grid-template-columns:" + z.qr + "mm 1fr;column-gap:1mm;text-align:left;align-content:center}" +
-      "#keysheet.small .kq{grid-row:1/3}#keysheet.small .kq svg{margin:0}#keysheet.small .kn{align-self:end;overflow-wrap:anywhere}#keysheet.small p{margin:0}}";
+      "body>" + S + "{display:block!important;box-sizing:border-box;padding:" + (z.labels ? 0 : z.margin) + "mm;color:#000;font:" + z.pt + "pt/1.35 sans-serif;text-align:center;overflow-wrap:anywhere}" +
+      S + " section{break-inside:avoid}" + S + ".labels section{box-sizing:border-box;padding:" + z.margin + "mm;height:" + (z.page[1] - 0.5) + "mm;overflow:hidden}" +
+      S + ".labels .kid{break-after:page}" +
+      S + " h1{font-size:1.6em;color:#000;margin:0;text-shadow:none}" + S + " p{margin:.45em 0;color:#000;font-size:1em}" + S + " .kn{font-size:1.3em;color:#000}" +
+      S + " .kw{font-weight:bold;border:1.5pt solid #000;padding:.4em}" + S + " .kt{font-family:monospace;overflow-wrap:break-word}" +
+      S + " .kc{border-top:1.5pt dashed #000;margin:1em 0;padding-top:.2em;font-size:.9em}" +
+      S + " .kq svg{display:block;margin:1.5mm auto}" + S + " .kid .kq svg{width:" + z.qr[0] + "mm;height:" + z.qr[0] + "mm}" + S + " .kad .kq svg{width:" + z.qr[1] + "mm;height:" + z.qr[1] + "mm}" +
+      S + ".small section{display:grid;grid-template-columns:" + z.qr[0] + "mm 1fr;grid-template-rows:auto auto auto;column-gap:1mm;text-align:left;align-content:center}" +
+      S + ".small .kq{grid-row:1/4}" + S + ".small .kq svg{margin:0}" + S + ".small p{margin:0}}";
     return [s, el];
   }
   function clear() { ["keysheet", "keystyle"].forEach(function (i) { var e = root.document.getElementById(i); if (e) e.remove(); }); }
@@ -299,7 +338,8 @@
       }).then(function (r) { return r.json(); }).then(function (d) { return d.ok && d.lk ? E.unlockRaw(d.lk, unlock) : null; })
         .then(async function (raw) {
           if (!raw) { say(T.unlock_failed); return; }
-          who = { nick: nick, address: E.hex((await E.fromRaw(raw)).address), raw: raw }; text = toText(raw);
+          var id = await E.fromRaw(raw);
+          who = { nick: nick, address: E.hex(id.address), pub: E.hex(id.pub), raw: raw }; text = toText(raw);
           f.reset(); f.hidden = true; tools.hidden = false; say("");
         }).catch(function () { say("?"); });
     };
@@ -314,5 +354,5 @@
   }
 
   root.KEY = { own: null, portal: portal, leave: leave, toText: toText, fromText: fromText, fromFile: fromFile, matrix: matrix, svg: svg,
-               SIZES: SIZES, print: print, clear: clear, canScan: canScan, scan: scan };
+               SIZES: SIZES, link: link, print: print, clear: clear, canScan: canScan, scan: scan };
 })(typeof window !== "undefined" ? window : globalThis);
