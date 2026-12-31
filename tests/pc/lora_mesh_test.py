@@ -237,7 +237,7 @@ sent = []
 real_send = rrc_mesh._send_item
 rrc_mesh._send_item = lambda item: sent.append(item)
 del rrc_mesh._send_queue[:]
-rrc_mesh._send_queue.extend([("x", i) for i in range(20)])
+rrc_mesh._send_queue.extend([("x", bytes([i])) for i in range(20)])
 rrc_mesh._budget[0] = rrc_mesh.SENDS_PER_PASS
 asyncio.run(rrc_mesh._drain("test"))
 check("a burst: SENDS_PER_PASS this pass, the rest kept for the next",
