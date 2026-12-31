@@ -180,7 +180,7 @@ firmware, or a standalone relay) and sets up a Stump on a computer
 | Sealed messages: browser ↔ Android over LoRa through two Stumps, 400 characters in three packets | ✓ (beta.161, 28 Dec 2026) | ✓ |
 | Messages when packets, receipts or answers get lost, a Stump restarts | | ✓ (beta.162, real pages and Stumps over an air that loses packets) |
 | Sealed messages with Sideband and NomadNet | | ✓ (against Reticulum 1.6.2 and LXMF 1.3.2) |
-| Voice notes over LoRa (off by default: they sound bad for now) | in progress | ✓ |
+| Voice notes over LoRa (off by default; better since beta.169, still long on the air) | in progress | ✓ |
 | Reticulum 1.6 stamps, hybrid and closed | | ✓ (against Reticulum 1.6.1; beta.92) |
 | Stump OS on a Raspberry Pi | | ✓ (the image built and started in CI; beta.87) |
 

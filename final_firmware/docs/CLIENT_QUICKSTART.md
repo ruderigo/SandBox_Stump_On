@@ -8,7 +8,7 @@ you hit `AUTH-CHALLENGE` cold and start reverse-engineering source.
 you're looking at (a forwarded zip, an older doc, a snippet someone
 pasted into chat) disagrees with what's there, the repo wins.
 
-**This page matches firmware 1.0.0-beta.168.** A section or rule added
+**This page matches firmware 1.0.0-beta.169.** A section or rule added
 after 1.0.0-beta.21 says which release brought it ("since 1.0.0-beta.N");
 everything in [CHANGELOG.md](../../CHANGELOG.md).
 

@@ -469,8 +469,9 @@ def send_voice(client_id, to_nick, mode, audio):
 #           of its own, numbered inside. letters.py sends them.
 # How long it is, the sender's page says: the reader's checks it.
 # What may go by radio is the admin's to say (VOICE_LORA): "codec2" (about
-# 13 s of airtime for 15 s of voice), "opus" (about 70 s) or "off".
+# 35 s of airtime for 15 s of voice), "opus" (about 60 s) or "off".
 VOICE_LORA_MODES = ("off", "codec2", "opus")
+CODEC2_LORA = 9                # Codec 2 3200 (1200 until 1.0.0-beta.169: Rodrigo, by ear)
 VOICE_LORA = ["off"]           # (until an admin turns it on: Rodrigo, 28 Dec)
 VOICE_PIECES = 64              # in one note
 VOICE_HELD_BYTES = 400000      # notes kept in memory for readers who aren't here
@@ -505,7 +506,7 @@ def voice_plan(nick, lang="en"):
         return {"no": i18n.t(how["no"], lang)}
     if how.get("voice") == "off":
         return {"no": i18n.t("voice_lora_off", lang)}
-    out = {"mode": 4 if how.get("voice") == "codec2" else OPUS_OGG}
+    out = {"mode": CODEC2_LORA if how.get("voice") == "codec2" else OPUS_OGG}
     if how.get("lora"):
         out["lora"] = True
     return out

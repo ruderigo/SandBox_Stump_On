@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-beta.169
+
+**Private messages to a phone on LoRa arrive in the order they were written** (Rodrigo, 31 Dec: the second one came minutes before the first). Each message had its own clock: one lost on the air waited 40 s, 80 s, then 160 s, while the next went by. Now the oldest without a receipt goes again just before a new one, and as soon as the phone is heard. On the bench, with the first message lost once: the second came first, by about 30 s, before; in order now.
+
+**Voice notes to LoRa sound better** (Rodrigo's ears, blind, 31 Dec). Still off until an admin turns them on (`/admin`, On the air).
+- **The page cleans up the recording first** (`web/voice.js`): background noise lower, quiet and loud words closer, no silence at the ends. It made the difference for both codecs.
+- **Codec 2** is now 3200 instead of 1200: good enough for a passing note. About 35 s of radio for 15 s of voice (13 s before).
+- **Opus** is now 6 kbit/s instead of 8, and as good to his ears: about 60 s of radio (80 s before, measured on speech without a pause).
+- On Wi-Fi nothing changes. Apps have nothing to change: every LXMF app plays these.
+
+Tests: `tests/mp/arrives_once.py`, `tests/mp/sealed_notes.py`, `tests/e2e/e2e_test.js`, `tests/pc/pc_lora_sealed_test.py`.
+
 ## 1.0.0-beta.168
 
 **Long answers from Sideband and NomadNet arrive** (from the list of 28 Dec). An app sends someone in a browser a text of more than about 300 characters through a mailbox (a propagation node). With the Stump's own mailbox on (`/admin`, needs the SD card on a board), the page now gets it, whole and still sealed: at once when the person is here, else when they come back.

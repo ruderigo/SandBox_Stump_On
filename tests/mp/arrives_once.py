@@ -304,4 +304,65 @@ SKIP[0] += letters.AT_S + 10
 rrc.touch_user(A)
 put_announce(ZOE, ann_of(zoe, "zoe")[1], AIR)
 check("a signature only when it's needed: a few in a row, then none", len([1 for i in range(30) if (web('/rrc/send', '/nick a%d' % i, method='POST'), at_for("zoe"))[1]]) <= 12)
+# -- In the order they were written (1.0.0-beta.169) -------------------------
+# Rodrigo, 31 Dec: the first message to the phone was lost, the second came,
+# and the first only minutes later.
+
+
+def texts():
+    """What's on the air for zoe since last asked, opened."""
+    got = [zoe.decrypt(p.data) for p in out(const.PKT_DATA) if p.destination_hash == ZOE]
+    AIR.sent.clear()
+    return [next((t for t in ("un", "deux", "trois", "seul") if ("<%s>" % t).encode() in g), "?") for g in got]
+
+
+def on_air():
+    return [p for p in out(const.PKT_DATA) if p.destination_hash == ZOE]
+
+
+def write(t):
+    letters.queue(ZOE.hex(), {"nick": "alice", "body": b64(seal(alice, zoe.get_public_key(), "<%s>" % t)), "t0": rrc._steady_ms()})
+
+
+def proof(p):
+    h = p.get_hash()
+    q = Packet(letters._Raw(h[:16]), zoe.sign(h), const.PKT_PROOF, create_receipt=False)
+    q.pack()
+    Transport.inbound(bytes(q.raw), AIR)
+
+
+def fresh():
+    del letters._out[:]
+    letters._room.clear()
+    AIR.sent.clear()
+
+
+letters.ROOM_S = 0
+fresh()
+write("un"), go()
+check("one sent, no receipt", texts() == ["un"])
+SKIP[0] += 15
+go()
+check("... on its own, not again yet", texts() == [])
+write("deux"), go()
+check("a second one written: the first goes again just before it", texts() == ["un", "deux"])
+SKIP[0] += 15
+write("trois"), go()
+p = on_air()
+check("... and a third: the oldest, then the new one", texts() == ["un", "trois"])
+SKIP[0] += 30
+proof(p[-1])
+check("a receipt for the third says the phone hears: the bridge is woken", letters.NEXT[0])
+go()
+check("... the two still waiting go at once, in order", texts() == ["un", "deux"])
+fresh()
+write("seul"), go()
+AIR.sent.clear()
+times = 0
+for i in range(200):                      # heard every 10 s for half an hour, never a receipt
+    SKIP[0] += 10
+    letters.heard(ZOE.hex()), go()
+    times += len(on_air())
+    AIR.sent.clear()
+check("never receipted, the phone heard all the time: a few tries, further and further apart, none given up", 5 <= times <= 14 and len(letters._out) == 1, (times, len(letters._out)))
 print('FAILURES:', FAIL)

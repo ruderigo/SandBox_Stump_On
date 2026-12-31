@@ -2557,7 +2557,7 @@ async def _read_small_body(reader, length, chunk=1024, cap=None):
 # downloads, data). Only whole pages are redirected to HTTPS: redirecting
 # these would break a page still open over HTTP, since the browser
 # refuses a cross-origin redirect for them.
-_NO_REDIRECT = ("/home-file", "/tls-ok", "/rrc/poll", "/rrc/voice", "/rrc/send", "/download", "/codec2", "/opus.", "/billboard.json",
+_NO_REDIRECT = ("/home-file", "/tls-ok", "/rrc/poll", "/rrc/voice", "/rrc/send", "/download", "/codec2", "/opus.", "/voice.js", "/billboard.json",
                 "/files.json", "/plugins.json", "/chain.json", "/stumps.json", "/hw.json", "/admin/radio.json", "/admin/poweroff", "/admin/bluetooth.json", "/admin/bt.json", "/admin/radiolink.json", "/tool?", "/lang", "/upload", "/post", "/chat")
 
 
@@ -3808,7 +3808,7 @@ async def _serve(reader, writer, secure=False):
             await _r_post_rrc_voice(reader, writer, method, path, headers, ip, identifier, secure)
         elif method == "GET" and path.startswith("/rrc/voice"):
             await _r_get_rrc_voice(reader, writer, method, path, headers, ip, identifier, secure)
-        elif method == "GET" and path.split("?")[0] in ("/codec2.wasm", "/codec2.js", "/opus.wasm", "/opus.js", "/e2e.js", "/key.js"):
+        elif method == "GET" and path.split("?")[0] in ("/codec2.wasm", "/codec2.js", "/opus.wasm", "/opus.js", "/voice.js", "/e2e.js", "/key.js"):
             await _r_get_codecs(reader, writer, method, path, headers, ip, identifier, secure)
         elif path.split("?")[0] == "/rrc/key" and method in ("GET", "POST"):
             await _r_rrc_key(reader, writer, method, path, headers, ip, identifier, secure)

@@ -711,7 +711,9 @@ Every command and reply is in
   a random 32-bit number for the note, the piece (from 0), how many, the codec.
   Codec 2: whole frames, in the audio field too. Opus: no audio field, the
   bytes are a fifth item. What LoRa takes is `config.VOICE_LORA` (`off` by default; `/admin`, On
-  the air): `codec2`, `opus` or `off`. Between Stumps (beacon `vs`): `[DM>rod]
+  the air): `codec2`, `opus` or `off`. Since 1.0.0-beta.169 the page cleans the
+  recording up first (`web/voice.js`) and sends Codec 2 3200 (1200 before), or Opus
+  at 6 kbit/s (8 before): about 35 s and 60 s of radio for 15 s of voice. Between Stumps (beacon `vs`): `[DM>rod]
   <alice> ♪ 5.0 s` with the audio field, or, sealed, `{0xFB: "stump-sv", 0xFC:
   ["w" or "p", ms, bytes, group]}`; `[KEYVOICE] nick codec2` beside `[KEYVIA]`.
 - **Asked over LoRa** (1.0.0-beta.159). `/key <nick>`: that person's announce,

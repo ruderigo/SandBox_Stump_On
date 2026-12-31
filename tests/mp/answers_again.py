@@ -214,31 +214,33 @@ import steady
 
 
 def two(to, answered):
+    """How long each part waited for its turn, in ms, and what went out. (The
+    wait alone: signing takes seconds when the machine is busy.)"""
     clear()
     letters._room.clear()
     rrc_mesh._send_queue[:] = [(R, to, "one"), (R, to, "two")]
     rrc_mesh._first[0], rrc_mesh._budget[0] = 0, 8
-    seen = []
+    waits, room = [], letters.room
 
-    async def go2():
-        t = asyncio.create_task(rrc_mesh._drain("test"))
-        await asyncio.sleep(0.4)
-        seen.append(len(data()))
-        if answered:
+    async def timed(h):
+        t = steady.ms()
+        if waits and answered:
             receipt(data()[0])
-        await asyncio.sleep(0.3)
-        seen.append(len(data()))
-        await t
-        seen.append(len(data()))
-    t0 = steady.ms()
-    asyncio.run(go2())
-    return seen, steady.ms() - t0
+        await room(h)
+        waits.append(steady.ms() - t)
+    letters.room = timed
+    asyncio.run(rrc_mesh._drain("test"))
+    letters.room = room
+    return waits, len(data())
 
 
-got, ms = two(PHONE, True)
-check("the second part waits for the first one's receipt, then goes at once", got == [1, 2, 2], got)
-got, ms = two(PHONE, False)
-check("... no receipt: after 2 s, no longer", got == [1, 1, 2] and 1900 <= ms < 3500, (got, ms))
-got, ms = two(STUMP, False)
-check("... to another Stump: at once, as before", got[0] == 2, got)
+letters.ROOM_S = 60
+w, n = two(PHONE, True)
+check("the second part goes once the first one's receipt is in", n == 2 and w[1] < 30000, (w, n))
+letters.ROOM_S = 2
+w, n = two(PHONE, False)
+check("... no receipt: after 2 s", n == 2 and w[0] < 1000 and w[1] >= 1800, (w, n))
+letters.ROOM_S = 60
+w, n = two(STUMP, False)
+check("... to another Stump: no wait, as before", n == 2 and w[1] < 30000, (w, n))
 print('FAILURES:', FAIL)

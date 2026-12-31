@@ -200,7 +200,7 @@ def queue(to_hex, m, group=None):
     group: the voice note it's a piece of (rrc.put_pieces)."""
     while len(_out) >= MAX_OUT:
         _out.pop(0)
-    _out.append({"alt": m.pop("alt", None) or [], "sent": 0, "to": to_hex, "from": m["nick"], "body": m["body"], "t0": m["t0"], "tries": 0, "next": 0, "asked": 0,
+    _out.append({"alt": m.pop("alt", None) or [], "sent": 0, "to": to_hex, "from": m["nick"], "body": m["body"], "t0": m["t0"], "tries": 0, "next": 0, "last": 0, "asked": 0,
                  "g": group})
     for x in [x for x in _out if x["alt"]][:-MAX_ALT]:
         x["alt"] = []
@@ -231,11 +231,37 @@ async def room(h):
     _room.pop(h, None)
 
 
+# In the order they were written (1.0.0-beta.169; Rodrigo, 31 Dec: the second
+# message came minutes before the first). Each one had its own clock: one lost
+# on the air waited 40 s, 80 s, 160 s, while the next went by.
+# - A new one: the oldest still without a receipt goes again just before it.
+# - The app is heard (a receipt for anything, its announce): what's still
+#   without one goes again now. The way is open.
+HEARD_AGAIN_S = 10               # ... the same one after this, then twice as long each time
+
+
+def _late(x, s):
+    """Sent, no receipt, and not on its way this very moment."""
+    return x["g"] is None and x["sent"] and steady.ms() - x["last"] > (s * 1000 << min(x["sent"] - 1, 8))
+
+
+def _way_is_open(h, s):
+    late = [x for x in _out if x["to"] == h and _late(x, s)]
+    for x in late:
+        x["next"] = steady.s()
+        x["tries"] = min(x["tries"], MAX_TRIES - 1)      # (none given up for being tried now)
+    if late:
+        NEXT[0] = True
+        if NEXT[1] is not None:
+            NEXT[1]()
+
+
 def heard(h):
     """An app was heard again: what it never proved goes to it once more."""
+    _way_is_open(h, HEARD_AGAIN_S)
     now = steady.s()
     for x in _out:
-        if x["to"] == h and x["tries"] > len(RETRY_S) and x["next"] is None:
+        if x["to"] == h and x["tries"] > len(RETRY_S) and x["next"] is None and (x["g"] is not None or not x["sent"]):
             x["next"] = now
 
 
@@ -290,6 +316,8 @@ def _arrived(x):
             NEXT[0] = True                       # (at once: the bridge's pass is every 5 s)
             if NEXT[1] is not None:
                 NEXT[1]()
+        if x["g"] is None:
+            _way_is_open(x["to"], ROOM_S + 1)
 
 
 def _writer(x):
@@ -321,6 +349,11 @@ async def run():
     from urns.identity import Identity
     now = steady.s()
     NEXT[0] = False
+    for x in [x for x in _out if not x["sent"] and x["g"] is None and x["next"] is not None and x["next"] <= now]:
+        first = next((y for y in _out if y["to"] == x["to"] and y["g"] is None), x)
+        if first is not x and _late(first, ROOM_S + 1) and (first["next"] is None or first["next"] > now):
+            first["next"] = now
+            first["tries"] = min(first["tries"], MAX_TRIES - 1)
     for x in list(_out):
         if x not in _out or x["next"] is None or x["next"] > now:
             continue
@@ -376,6 +409,7 @@ async def run():
             p.receipt.set_delivery_callback(lambda r, x=x: _arrived(x))
         x["tries"] = n + 1
         x["sent"] += 1
+        x["last"] = steady.ms()
         x["next"] = now + RETRY_S[n] if n < len(RETRY_S) else None      # (None: when it's heard again)
         await asyncio.sleep(0.03)
 

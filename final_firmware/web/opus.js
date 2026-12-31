@@ -7,7 +7,8 @@
 //   OpusHead page, OpusTags page, then ~1 s of 60 ms packets per page; the
 //   pre-skip from the encoder's lookahead; the last page's granule position
 //   trims the padding; end-of-stream flag on the last page.
-// Encoding: mono 16 kHz, 8 kbit/s constrained VBR, VOIP, complexity 10.
+// Encoding: mono 16 kHz, 8 kbit/s constrained VBR, VOIP, complexity 10. For
+// LoRa (1.0.0-beta.169): 6 kbit/s, and one page for the whole note.
 // Decoding: mono at 48 kHz (a stereo file is mixed down by libopus).
 var Opus = (function () {
   var ex = null, loading = null;
@@ -62,10 +63,17 @@ var Opus = (function () {
     return out;
   }
 
-  // pcm: Int16Array, mono 16 kHz. Returns a Uint8Array Ogg Opus file.
-  function encode(pcm) {
+  // pcm: Int16Array, mono 16 kHz. lora: smaller, for the radio.
+  // Returns a Uint8Array Ogg Opus file.
+  function encode(pcm, lora) {
     var e = ex.op_enc_create();
     if (!e) throw new Error('opus encoder');
+    if (lora) {
+      var pv = ex.op_alloc(8);
+      new Int32Array(ex.memory.buffer, pv, 1)[0] = 6000;
+      ex.opus_encoder_ctl(e, 4002, pv);                                 // OPUS_SET_BITRATE
+      ex.op_free(pv);
+    }
     var la = ex.op_enc_lookahead(e), preSkip = la * 3;
     var frames = Math.ceil((pcm.length + la) / 960);
     var pIn = ex.op_alloc(960 * 2), pOut = ex.op_alloc(1500), packets = [], f, i;
@@ -91,8 +99,9 @@ var Opus = (function () {
     tv.setUint32(12 + vendor.length, 0, true);                           // no comments
     pages.push(page([tags], 0, serial, seq++, 0));
     var end = preSkip + pcm.length * 3;                                  // true end, at 48 kHz
-    for (f = 0; f < packets.length; f += 16) {
-      var group = packets.slice(f, f + 16), last = f + 16 >= packets.length;
+    var per = lora ? 250 : 16;                                           // packets in a page (255 at most)
+    for (f = 0; f < packets.length; f += per) {
+      var group = packets.slice(f, f + per), last = f + per >= packets.length;
       var granule = last ? end : (f + group.length) * 2880;
       pages.push(page(group, granule, serial, seq++, last ? 0x04 : 0));
     }
