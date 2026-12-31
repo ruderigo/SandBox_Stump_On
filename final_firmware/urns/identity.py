@@ -38,6 +38,7 @@ class Identity:
 
     known_destinations = {}
     known_ratchets = {}
+    checked = {}                 # destination -> the last announce whose signature was checked (its hash)
     storagepath = "/rns"  # Set by Reticulum.__init__
 
     # Reticulum 1.6.1 stamps announces: it appends to the app data a marker
@@ -321,20 +322,15 @@ class Identity:
                         log("Announce from " + destination_hash.hex()[:8] + " without a stamp: refused", LOG_DEBUG)
                     return False
 
-            # Fast path: skip expensive Ed25519 verify (~24s on ESP32) for
-            # already-known destinations whose public key matches.  The
-            # signature was validated on first receipt; an attacker cannot
-            # forge a new announce for the same dest hash without a hash
-            # collision on the truncated identity hash.
-            if not only_validate_signature and destination_hash in Identity.known_destinations:
-                cached = Identity.known_destinations[destination_hash]
-                if cached[2] == public_key:
-                    if sl(LOG_VERBOSE):
-                        log("Announce from known dest " + destination_hash.hex()[:8] + ", skip verify", LOG_VERBOSE)
+            # Every announce is checked, from someone known too: its route, its
+            # name, its ratchet and its costs are only as good as its signature
+            # (1.0.0-beta.170). Skipped for the very one just checked, heard
+            # again from a relay: same bytes, same answer.
+            seen = None
+            if not only_validate_signature:
+                seen = Identity.full_hash(bytes([packet.context_flag]) + destination_hash + bytes(packet.data))
+                if Identity.checked.get(destination_hash) == seen and destination_hash in Identity.known_destinations:
                     Identity.remember(packet.get_hash(), destination_hash, public_key, app_data, stamped)
-                    Identity._note_link_cost(destination_hash, lr_fp)
-                    if ratchet:
-                        Identity._remember_ratchet(destination_hash, ratchet)
                     return True
 
             announced_identity = Identity(create_keys=False)
@@ -395,6 +391,9 @@ class Identity:
 
                     if ratchet:
                         Identity._remember_ratchet(destination_hash, ratchet)
+                    while len(Identity.checked) >= const.MAX_DESTINATIONS:
+                        Identity.checked.pop(next(iter(Identity.checked)))
+                    Identity.checked[destination_hash] = seen
 
                     return True
                 else:

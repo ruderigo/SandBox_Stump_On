@@ -1418,6 +1418,32 @@ def _hw_brief(can_edit=False):
 _LOCAL = ("127.0.0.1", "::1", "localhost")
 
 
+def _from_another_site(method, headers):
+    """A command (a POST) sent by a page that isn't this Stump's. A browser
+    says where it comes from, in Origin and Sec-Fetch-Site; an app, curl or
+    the Stop file says nothing, and isn't a page."""
+    if method in ("GET", "HEAD"):
+        return False
+    site = headers.get("sec-fetch-site", "").lower()
+    if site:
+        return site not in ("same-origin", "none")
+    origin = headers.get("origin", "").lower()
+    if not origin:
+        return False
+    return origin.split("://", 1)[-1] != headers.get("host", "").lower()
+
+
+def _own_name(headers):
+    """Asked for by this computer's own name, 127.0.0.1 or localhost? (No
+    Host: not a browser.)"""
+    host = headers.get("host", "").lower()
+    if host[:1] == "[":
+        host = host[1:].split("]", 1)[0]
+    else:
+        host = host.rsplit(":", 1)[0]
+    return not host or host in _LOCAL or (host[:4] == "127." and all(c in "0123456789." for c in host))
+
+
 def _radio_editor(identifier, headers):
     """Who may change the radio from the chat: the person on the computer
     the Stump runs on, or someone logged in to /admin (its session
@@ -2371,6 +2397,9 @@ async def _send(writer, status, body, content_type="text/html"):
     keep = getattr(writer, "_stump_may_keep", False)
     resp = ("HTTP/1.1 " + status + "\r\nContent-Type: " + content_type +
              ("\r\nSet-Cookie: " + cookie if cookie else "") +
+             # Shown inside another site's page, a click there would be a
+             # click here (1.0.0-beta.170).
+             ("\r\nX-Frame-Options: SAMEORIGIN" if content_type[:9] == "text/html" else "") +
              "\r\nContent-Length: " + str(len(body)) +
              ("\r\nCache-Control: no-store" if no_store else
               "\r\nCache-Control: no-cache" if no_cache else "") +
@@ -3463,11 +3492,13 @@ async def _r_portal(reader, writer, method, path, headers, ip, identifier, secur
             await answer({"error": T("profile_wait", s=wait)})
         elif not ok:
             await answer({"error": T("profile_wrong")})
+        elif not d.get("lk") or not profiles.valid_password(login):
+            # (Before anything is written: without its locked identity, a new
+            # password would erase the one kept. 1.0.0-beta.170.)
+            await answer({"error": T("profile_err_password", n=profiles.PW_MIN)})
         elif not guard.pw_budget():
             await answer({"error": T("profile_wait", s=2)})
-        elif not profiles.set_password(pn, login, digested=await profiles.prepare(login)
-                                       if profiles.valid_password(login) else None,
-                                       locked=str(d.get("lk") or "")) or not d.get("lk"):
+        elif not profiles.set_password(pn, login, digested=await profiles.prepare(login), locked=str(d["lk"])):
             await answer({"error": T("profile_err_password", n=profiles.PW_MIN)})
         else:
             # A new password ends every session, this one too: back in.
@@ -3553,17 +3584,11 @@ async def _r_post_upload(reader, writer, method, path, headers, ip, identifier, 
         st, code, key, params = fserv.upload_gate(guard._k(identifier), length)
         await fserv.drain(reader, length)
         await _result(writer, as_json, st, code, i18n.t(key, i18n.get_lang(identifier), **params))
-    elif not fserv.make_room_fifo(length):
-        # Checked (and, if needed, evicted the oldest shared
-        # files to make room) BEFORE reading a single byte of
-        # the body -- same reasoning as the checks above it:
-        # rejecting after the fact would still mean the upload
-        # had to arrive first. TOOLS_DIR/FW_DIR/ABOUT_DIR are
-        # never eligible for eviction (see make_room_fifo's own
-        # docstring), so this can still legitimately fail on a
-        # card that's genuinely full even after clearing every
-        # shared file -- that's a real "no room" answer, not a
-        # bug.
+    elif not fserv.can_fit(length):
+        # Checked BEFORE reading a single byte of the body, as
+        # the checks above it. The oldest shared files make room
+        # only once this one is here, whole (1.0.0-beta.170):
+        # announcing an upload removes nothing.
         await fserv.drain(reader, length)
         await _result(writer, as_json, "507 Insufficient Storage", "full",
                       "Card capacity exceeded (75% threshold limit).")
@@ -3577,7 +3602,10 @@ async def _r_post_upload(reader, writer, method, path, headers, ip, identifier, 
         fserv.upload_start(who)
         written = 0
         try:
+            fserv.make_place(length)
             ok, written = await fserv.stream_to_file(reader, dest, length)
+            if ok:
+                fserv.make_room_fifo(0, but=dest)
         finally:
             fserv.upload_end(who, written if written >= length else 0)
 
@@ -3651,8 +3679,7 @@ async def _r_plugin_page(reader, writer, method, path, headers, ip, identifier, 
                                       cap=plugins.PAGE_BODY_MAX)
     status, out, ctype, raw = await plugins.handle_page(method, path, headers, body, identifier, lang)
     if status.startswith("303"):
-        loc = out if isinstance(out, str) and out.startswith("/") and "\r" not in out \
-            and "\n" not in out else "/"
+        loc = webtext.local_path(out if isinstance(out, str) else "/")
         await writer.awrite("HTTP/1.1 303 See Other\r\nLocation: " + loc +
                             "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
     elif raw:
@@ -3731,6 +3758,16 @@ async def _serve(reader, writer, secure=False):
 
         peer = writer.get_extra_info("peername")
         ip = billboard._extract_ip(peer)
+        if _from_another_site(method, headers):
+            # Another site's page, or another Stump's, open in the same
+            # browser: it commands nothing here (1.0.0-beta.170).
+            await fserv.drain(reader, content_length)
+            await _send(writer, "403 Forbidden", "This came from another site's page.", "text/plain")
+            return
+        if ip in _LOCAL and not _own_name(headers):
+            # From this computer, but to a name that isn't its own: a site
+            # that points its name here, or a proxy. Not its owner.
+            ip = "0.0.0.0"
         # Who this is: a logged-in profile ("p:<nick>"), else the browser's
         # visitor cookie, else -- a client that keeps no cookies, like the
         # FireFly app (its one-button /auth included) -- its address, as

@@ -73,6 +73,7 @@ MESSAGE_EXPIRY = 30 * 24 * 3600    # upstream MESSAGE_EXPIRY
 MAX_PER_RECIPIENT = 100
 MAX_TOTAL_BYTES = 50 * 1024 * 1024
 MAX_PENDING = 50                   # uploads waiting for their stamp check
+MAX_SLOW = 10                      # of them, those that need the long check (30 s each on a CAM)
 ROUNDS_PER_STEP = 2                # ~60 ms of work per step on the CAM
 
 try:
@@ -96,6 +97,7 @@ _node_name = "Stump"
 _enabled = False
 _entries = {}        # transient_id -> [recipient, path, received, size, local]
 _pending = []        # paths in PENDING_DIR, oldest first
+_light = set()       # those whose stamp today's LXMF made: checked already, they go first
 _workblock = None    # one 256 KB buffer, reused for every check
 _mailbox = None      # test mailbox: [Destination(IN), identity]
 _mailbox_inbox = []  # newest last: {"text", "from", "at"}
@@ -216,6 +218,7 @@ def _storage_ready():
 def _load_store():
     _entries.clear()
     del _pending[:]
+    _light.clear()
     floor = _clock_floor()
     now = unix_now()
     for name in os.listdir(STORE_DIR):
@@ -302,7 +305,11 @@ def _park(transient_data):
     name = tid.hex()
     if tid in _entries or any(p.endswith(name) for p in _pending):
         return  # already have it
-    if len(_pending) >= MAX_PENDING:
+    # The quick check first (one SHA-256): junk only ever fills the few places
+    # of the long one, and never makes a good message wait or go
+    # (1.0.0-beta.170).
+    light = _stamp_light(transient_data)
+    if not light and len(_pending) - len(_light) >= MAX_SLOW or len(_pending) >= MAX_PENDING:
         stats["dropped"] += 1
         print("[pn] check queue full, upload dropped")
         return
@@ -315,6 +322,8 @@ def _park(transient_data):
         print("[pn] could not park upload:", e)
         return
     _pending.append(path)
+    if light:
+        _light.add(path)
 
 
 # ---- background stamp checks ----
@@ -326,6 +335,9 @@ async def checker_loop():
     while True:
         if not _pending:
             await asyncio.sleep(2)
+            continue
+        _take_light()
+        if not _pending:
             continue
         path = _pending[0]
         _doing("propagation node: a stamp check")
@@ -360,6 +372,33 @@ async def checker_loop():
             pass
 
 
+def _take_light():
+    """Those already checked (_park): in, at once. Between two steps of a long
+    check too."""
+    for path in [p for p in _pending if p in _light]:
+        _pending.remove(path)
+        _light.discard(path)
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            if _stamp_light(data):                  # (as it is on the card)
+                stats["valid"] += 1
+                _accept(data)
+        except Exception as e:
+            print("[pn] could not store checked message:", e)
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def _stamp_light(transient_data):
+    """LXMF 1.3's stamp: the work block is the message's id itself."""
+    tid = Identity.full_hash(bytes(transient_data[:-STAMP_SIZE]))
+    h = Identity.full_hash(tid + bytes(transient_data[-STAMP_SIZE:]))
+    return int.from_bytes(h, "big") <= 1 << (256 - _min_cost())
+
+
 def _min_cost():
     return max(0, STAMP_COST - STAMP_FLEX)
 
@@ -375,7 +414,7 @@ async def _check_stamp(transient_data):
     lxm, stamp = transient_data[:-STAMP_SIZE], transient_data[-STAMP_SIZE:]
     tid = Identity.full_hash(bytes(lxm))
     target = 1 << (256 - _min_cost())
-    if int.from_bytes(Identity.full_hash(tid + bytes(stamp)), "big") <= target:
+    if _stamp_light(transient_data):
         return True
     if _workblock is None:
         _workblock = bytearray(WORKBLOCK_ROUNDS * 256)
@@ -385,6 +424,8 @@ async def _check_stamp(transient_data):
                                          salt=Identity.full_hash(tid + umsgpack.packb(n)),
                                          context=None)
         if n % ROUNDS_PER_STEP == ROUNDS_PER_STEP - 1:
+            if _light:
+                _take_light()
             await asyncio.sleep(0)
     # SHA-256 over work block + stamp, fed in place: building that 256 KB
     # string first copied the block twice per check, and the second check

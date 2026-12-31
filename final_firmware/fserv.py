@@ -141,7 +141,7 @@ def upload_gate(key, length, now=None):
                 {"n": int(_cfg("UPLOAD_FILES_PER_HOUR", UPLOAD_FILES_PER_HOUR))})
     total, _, _ = get_storage_stats()
     if length > total * MAX_SD_RATIO:
-        return None            # bigger than the whole card: "full" (507) says it better
+        return None            # bigger than the whole card: can_fit says "full" (507), better
     room = int(total * MAX_SD_RATIO * float(_cfg("UPLOAD_DAY_SHARE", UPLOAD_DAY_SHARE)))
     if total and sum(e[1] for e in log) + length > room:
         return ("429 Too Many Requests", "quota", "upload_quota", {"mb": room // (1024 * 1024)})
@@ -951,65 +951,82 @@ def get_storage_stats():
         return (0, 0, 1.0)
 
 
-def make_room_fifo(incoming_length):
-    """Evicts the OLDEST files in SHARED_DIR (by mtime), one at a time,
-    until incoming_length fits under MAX_SD_RATIO of total card
-    capacity -- or returns False if it can't be made to fit even after
-    removing every shared file.
+def _oldest_first(but=None):
+    """The shared files that may make room: [(mtime, size, path)], oldest
+    first. Never a file shared in the last FRESH_S: one visitor flooding the
+    card can't wipe what was just shared. A time in the future -- the board's
+    clock started again from 2000 after a power cut, with no network time --
+    doesn't count as fresh, or nothing could ever make room.
 
-    Only ever touches SHARED_DIR. TOOLS_DIR, FW_DIR, and ABOUT_DIR are
-    never even listed here, let alone eligible for removal -- there is
-    no code path in this function that can reach them, not just a
-    check that happens to exclude them. A technician's tools, firmware
-    images, and the About page's own gallery must never be silently
-    deleted just because visitors filled the shared folder.
-
-    Never raises: a listing or stat failure on one file is skipped
-    (that file simply can't be evicted this pass) rather than aborting
-    the whole eviction attempt over one bad entry.
-    """
-    total, free, _ = get_storage_stats()
-    if total == 0:
-        return False   # no card / couldn't read it -- get_storage_stats() already logged nothing, nothing safe to promise here
-    used = total - free
-    max_allowed = int(total * MAX_SD_RATIO)
-    if used + incoming_length <= max_allowed:
-        return True
-
+    Only ever SHARED_DIR: TOOLS_DIR, FW_DIR and ABOUT_DIR are never listed
+    here. A file that can't be read is skipped."""
     try:
         names = os.listdir(SHARED_DIR)
     except OSError:
-        return False
-
-    entries = []
+        return []
+    now, fresh, out = time.time(), int(_cfg("FRESH_S", FRESH_S)), []
     for name in names:
         path = SHARED_DIR + "/" + name
+        if path == but:
+            continue
         try:
             st = os.stat(path)
-            entries.append((st[8], st[6], path))   # (mtime, size, path)
         except OSError:
             continue
-    entries.sort(key=lambda e: e[0])   # oldest mtime first
+        if not (0 <= now - st[8] < fresh):
+            out.append((st[8], st[6], path))
+    out.sort(key=lambda e: e[0])
+    return out
 
-    # Shared in the last FRESH_S: not pushed out for someone else's upload
-    # (one visitor flooding the card can't wipe what was just shared). A
-    # time in the future -- the board's clock started again from 2000
-    # after a power cut, with no network time -- doesn't count as fresh,
-    # or nothing could ever make room.
-    now = time.time()
-    fresh = int(_cfg("FRESH_S", FRESH_S))
-    entries = [e for e in entries if not (0 <= now - e[0] < fresh)]
 
-    for mtime, size, path in entries:
+def _evict(files, need):
+    """Removes files, in order, until `need` bytes are free of them. True if so."""
+    for _, size, path in files:
+        if need <= 0:
+            break
         try:
             os.remove(path)
         except OSError:
             continue
-        used -= size
-        if used + incoming_length <= max_allowed:
-            return True
+        need -= size
+    return need <= 0
 
-    return False
+
+def can_fit(length):
+    """Whether `length` more bytes could fit under MAX_SD_RATIO of the card,
+    the oldest shared files making room. Nothing is removed: that waits for the
+    file to be here (make_room_fifo, 1.0.0-beta.170). False with no card."""
+    total, free, _ = get_storage_stats()
+    if total == 0:
+        return False
+    over = total - free + length - int(total * MAX_SD_RATIO)
+    return over <= 0 or over <= sum(e[1] for e in _oldest_first())
+
+
+def make_room_fifo(incoming_length, but=None):
+    """The OLDEST shared files removed, one at a time, until incoming_length
+    more bytes fit under MAX_SD_RATIO of the card. False, with nothing
+    removed, when even all of them wouldn't be enough. but: a file that stays
+    (the one just received)."""
+    total, free, _ = get_storage_stats()
+    if total == 0:
+        return False   # no card, or it couldn't be read
+    over = total - free + incoming_length - int(total * MAX_SD_RATIO)
+    if over <= 0:
+        return True
+    files = _oldest_first(but)
+    return over <= sum(e[1] for e in files) and _evict(files, over)
+
+
+def make_place(length):
+    """Before an upload's bytes come: the space above MAX_SD_RATIO holds them,
+    nearly always. When the card has less than that left, the oldest files make
+    up the difference, and no more."""
+    total, free, _ = get_storage_stats()
+    if total and free < length:
+        files = _oldest_first()
+        if length - free <= sum(e[1] for e in files):
+            _evict(files, length - free)
 
 
 def delete_file(filename):

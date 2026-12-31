@@ -148,7 +148,7 @@ class DoorInterface(UDPInterface):
         """rest: what follows HELLO (or HELLO+ACK). A marked one goes
         through the pack's check; True if this Stump may be learned."""
         if rest[:1] != STUMP_MARK:
-            return True                    # an app's hello, or a Stump from before the seam
+            return ip not in self.refused  # an app's hello, or a Stump from before the seam
         if not _passes(ip, rest[1:]):
             self._refuse(ip)
             return False
