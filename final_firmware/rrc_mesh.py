@@ -903,13 +903,20 @@ def _still_here(h):
         p["last_seen"] = steady.s()
 
 
+def _is_a_stump(h):
+    return rrc.is_stump(h) or bool((_peers.get(h) or {}).get("stump"))
+
+
 def _watch_proof(h, msg):
     """Its proof, when it comes, keeps a room peer here (an opportunistic
     message: one packet, its receipt). None, twice running, over a route
     while it's heard over another: that route is set aside (beta.80)."""
+    rc = getattr(getattr(msg, "packet", None), "receipt", None)
+    if rc is not None and not _is_a_stump(h):
+        letters.sent_to(h)
+        rc.set_delivery_callback(lambda r, h=h: letters.receipt_from(h))
     if h not in _peers:
         return
-    rc = getattr(getattr(msg, "packet", None), "receipt", None)
     if rc is not None:
         rc.set_timeout(PROOF_WAIT_S)
         rc.set_delivery_callback(lambda r, h=h: _proof_back(h))
@@ -930,6 +937,7 @@ _misses = {}
 
 
 def _proof_back(h):
+    letters.receipt_from(h)
     _misses.pop(h, None)
     _still_here(h)
 
@@ -3940,7 +3948,10 @@ async def _drain(what):
     import uasyncio as asyncio
     while _send_queue and _budget[0] > 0:
         _doing(what)
-        _send_item(_next_item())
+        item = _next_item()
+        if item[0] != "lb":
+            await letters.room(item[1].hex())        # (its receipt for the last one first)
+        _send_item(item)
         _budget[0] -= 1
         await asyncio.sleep(SEND_GAP_S)
 

@@ -26,8 +26,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # After a merge, main often holds exactly the files its pull request was
+  # tested with: then they aren't tested again (Rodrigo, 30 Dec 2026: about 20
+  # hours in December). Any doubt, and everything runs. A tag always runs the
+  # whole suite before publishing (release.yml).
+  already:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v5
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 2
+      - name: The same files, passed on their pull request?
+        id: look
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/already_tested.sh >> "$GITHUB_OUTPUT"
+
   test:
-    if: github.event_name != 'schedule' && !inputs.mac
+    needs: already
+    if: ${{ !cancelled() && needs.already.outputs.passed != 'true' && github.event_name != 'schedule' && !inputs.mac }}
     runs-on: ubuntu-24.04   # Playwright 1.56 has no Chromium for 26.04 yet (Arborist's test)
     timeout-minutes: 40
     steps:
@@ -107,12 +132,13 @@ jobs:
   # change shows up here. (Their names are required checks on main.)
   reference:
     name: Tests (reference rns ${{ matrix.rns }})
-    if: github.event_name != 'schedule' && !inputs.mac
+    needs: already
+    if: ${{ !cancelled() && needs.already.outputs.passed != 'true' && github.event_name != 'schedule' && !inputs.mac }}
     runs-on: ubuntu-24.04   # Playwright 1.56 has no Chromium for 26.04 yet (Arborist's test)
     # Each step has its own limit, so a stuck one is named and the others
     # still run (13 Dec: a stuck NomadNet step used up the job's 10 minutes
     # and showed only as "cancelled").
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -145,11 +171,17 @@ jobs:
         if: matrix.rns == 'latest'
         timeout-minutes: 8
         run: python tests/pc/pc_lora_names_test.py
+      - name: "A long answer from an LXMF app (Sideband, NomadNet) to someone in a browser, through the Stump's mailbox"
+        if: matrix.rns == 'latest'
+        timeout-minutes: 14
+        run: python tests/pc/pc_long_answer_test.py
 
   # Stump on a computer (docs/PC.md) on the systems people will run it on:
   # a Stump folder made by the Provisioner, started, every page checked.
   # (The chain half, with a MicroPython CAM, runs in the Linux job above.)
   computer:
+    needs: already
+    if: ${{ !cancelled() && needs.already.outputs.passed != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -206,7 +238,8 @@ jobs:
   # board has on its filesystem (config.py, main.py, the plugin folders,
   # web, lib); the Stump runs from the frozen modules.
   frozen:
-    if: github.event_name != 'schedule' && !inputs.mac
+    needs: already
+    if: ${{ !cancelled() && needs.already.outputs.passed != 'true' && github.event_name != 'schedule' && !inputs.mac }}
     runs-on: ubuntu-24.04   # Playwright 1.56 has no Chromium for 26.04 yet (Arborist's test)
     timeout-minutes: 40
     steps:

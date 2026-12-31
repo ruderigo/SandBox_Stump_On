@@ -69,7 +69,14 @@ rrc_mesh._prune_peers(steady.s() + 200)
 check("... so not dropped 5 minutes after its last message", FF in rrc_mesh._peers)
 SENT.clear()
 rrc_mesh._send_item((Router(), bytes.fromhex("ab" * 16), "to someone not in a room", ""))
-check("to someone not in a room: nothing watched", SENT and SENT[-1].packet.receipt.cb is None)
+# (Its receipt only makes room for the next packet to it, letters.room.)
+import letters
+OUTSIDE, was, here = "ab" * 16, rrc_mesh._still_here, []
+rrc_mesh._still_here = lambda h: here.append(h)
+check("to someone not in a room: its receipt is waited for", SENT and OUTSIDE in letters._room)
+SENT[-1].packet.receipt.cb(SENT[-1].packet.receipt)
+rrc_mesh._still_here = was
+check("... and says nothing about who's here", not here and OUTSIDE not in rrc_mesh._peers and OUTSIDE not in letters._room, here)
 
 # -- an announce of its own counts -----------------------------------------------
 real = (rrc_mesh._note_stump_beacon, rrc_mesh._is_person)

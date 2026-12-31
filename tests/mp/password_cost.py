@@ -109,4 +109,41 @@ s, d = portal("/portal/login", nick="Kim", login=L("nope1111"))
 check("... a wrong one: refused, nothing handed back", not d.get("ok") and "lk" not in d, d)
 s, d = portal("/portal/login", secure=False, nick="Kim", login=L("kimpass1"))
 check("... on plain HTTP: refused (profiles are HTTPS only)", s.startswith("403") and not d.get("ok"), (s, d))
+
+# 6. One address's share (1.0.0-beta.168): what it does wrong costs the others
+# nothing.
+guard.reset()
+guard.PW_BUDGET = 10
+for i in range(60):
+    asyncio.run(barkeep._profile_pw("ana", L("bad%05d" % i), "10.0.6.1"))
+ok, wait = asyncio.run(barkeep._profile_pw("kim", L("kimpass1"), "10.0.6.2"))
+check("an address locked out goes on trying: someone else still logs in", ok and wait == 0, (ok, wait))
+guard.reset()
+guard.PW_BUDGET = 1000
+made = [bool(portal("/portal/register", nick="Many%d" % i, login=L("manypass%d" % i), lk=LK, pub=PUB)[1].get("ok")) for i in range(14)]
+check("new profiles from one address: ten an hour, then it's said", made == [True] * 10 + [False] * 4, made)
+real = guard._clock
+guard._clock = lambda: real() + 3601 * 1000
+check("... an hour later, again", portal("/portal/register", nick="Later", login=L("laterpass"), lk=LK, pub=PUB)[1].get("ok"))
+guard._clock = real
+
+# 7. A lock stays until its time, whoever else tries what.
+guard.reset()
+for i in range(barkeep.ADMIN_LOCK_AFTER):
+    barkeep._check_admin_pw("nope", "10.0.7.%d" % i)
+for i in range(5):
+    asyncio.run(barkeep._profile_pw("rod", L("wrong%03d" % i), "10.0.8.%d" % i))
+for i in range(300):
+    asyncio.run(barkeep._profile_pw("nobody%d" % i, L("x%07d" % i), "10.1.%d.%d" % (i // 250, i % 250)))
+check("300 names nobody has, from 300 addresses: /admin's lock holds", guard.locked("door:admin") > 0, len(guard._fails))
+check("... and rod's", guard.locked("nick:rod") > 0)
+check("... in bounded memory", len(guard._fails) <= guard.MAX_KEYS, len(guard._fails))
+guard.reset()
+for i in range(barkeep.ADMIN_LOCK_AFTER - 1):
+    barkeep._check_admin_pw("nope", "10.0.7.%d" % i)
+for i in range(300):
+    asyncio.run(barkeep._profile_pw("nobody%d" % i, L("x%07d" % i), "10.1.%d.%d" % (i // 250, i % 250)))
+barkeep._check_admin_pw("nope", "10.0.7.99")
+check("... wrong tries at /admin aren't forgotten either", guard.locked("door:admin") > 0)
+guard.PW_BUDGET = 1000
 print('FAILURES:', FAIL)

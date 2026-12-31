@@ -908,9 +908,16 @@ holds messages for people who are offline: a phone (FireFly, Sideband)
 that picks it as its propagation node leaves messages for absent people,
 who collect them with a sync. It can't read them. It follows upstream
 LXMF 1.2.0 field for field, with one difference: each message's
-proof-of-work stamp takes the CAM **~30 s** to check, so receipt is
-confirmed at once and stamps are checked in the background, ~60 ms at a
-time; only a message whose stamp checks out is stored.
+proof-of-work stamp can take the CAM **~30 s** to check (one made before
+LXMF 1.3, or a worthless one), so receipt is confirmed at once and stamps
+are checked in the background, ~60 ms at a time; only a message whose
+stamp checks out is stored. LXMF 1.3's own stamps are taken since
+1.0.0-beta.168.
+
+What an app leaves there for someone in a browser goes to their page
+(1.0.0-beta.168): that's how Sideband and NomadNet send a text too long
+for one packet. Up to 4 KB, still sealed; at once if they're here, else
+when they come back.
 
 Limits: 15 KB per message, 100 per recipient, 50 MB in all, 30 days.
 `/admin` shows the status and has a test mailbox and *leave a message

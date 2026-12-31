@@ -50,7 +50,7 @@ from urns.crypto.hkdf import hkdf
 STAMP_SIZE = 32                    # LXStamper.STAMP_SIZE
 DEST_LEN = 16                      # LXMessage.DESTINATION_LENGTH
 LXMF_OVERHEAD = 112                # LXMessage.LXMF_OVERHEAD
-WORKBLOCK_ROUNDS = 1000            # LXStamper.WORKBLOCK_EXPAND_ROUNDS_PN
+WORKBLOCK_ROUNDS = 1000            # LXStamper.WORKBLOCK_EXPAND_ROUNDS_PN_LEGACY
 PEERING_COST = 18                  # LXMRouter.PEERING_COST (announced; peering is Phase B)
 MESSAGE_GET_PATH = "/get"          # LXMPeer.MESSAGE_GET_PATH
 OFFER_REQUEST_PATH = "/offer"      # LXMPeer.OFFER_REQUEST_PATH
@@ -365,12 +365,18 @@ def _min_cost():
 
 
 async def _check_stamp(transient_data):
-    """upstream LXStamper.validate_pn_stamp(): work block from the message's
-    id, then full_hash(workblock + stamp) must be at or below the target."""
+    """upstream LXStamper.validate_pn_stamp(): full_hash(workblock + stamp)
+    must be at or below the target. The work block is the message's id itself
+    (LXMF 1.3), else, from an older app, the id expanded: 256 KB, about 30 s
+    on the CAM. Only the older was known before 1.0.0-beta.168: nothing today's
+    Sideband or NomadNet left here was kept."""
     import uasyncio as asyncio
     global _workblock
     lxm, stamp = transient_data[:-STAMP_SIZE], transient_data[-STAMP_SIZE:]
     tid = Identity.full_hash(bytes(lxm))
+    target = 1 << (256 - _min_cost())
+    if int.from_bytes(Identity.full_hash(tid + bytes(stamp)), "big") <= target:
+        return True
     if _workblock is None:
         _workblock = bytearray(WORKBLOCK_ROUNDS * 256)
     wb = _workblock
@@ -387,7 +393,6 @@ async def _check_stamp(transient_data):
     h.update(wb)
     h.update(bytes(stamp))
     result = h.digest()
-    target = 1 << (256 - _min_cost())
     return int.from_bytes(result, "big") <= target
 
 
@@ -405,6 +410,11 @@ def _accept(transient_data):
         _deliver_here(lxm, _mailbox[0], to_mailbox=True)
         return
     _store(tid, recipient, lxm + stamp, local=False)
+    try:
+        import rrc
+        rrc.mail_came(recipient.hex())
+    except Exception as e:
+        print("[pn] not handed to the chat:", e)
 
 
 def _store(tid, recipient, data, local, tag=""):
@@ -632,6 +642,28 @@ def take_sealed(recipient, notes=True):
         except (OSError, ValueError):
             continue
         out.append((nick, data[:-STAMP_SIZE]))
+        _remove(t)
+    return out
+
+
+# Someone in a browser here can't collect their own mail, as an app does: the
+# chat does it for them (rrc.mail_came). Long texts, not attachments: a page
+# shows no files, and an app with the same key may still want them.
+MAIL_MAX = 4096
+
+
+def take_uploaded(recipient):
+    """What apps left here for recipient, still sealed, removed from the store."""
+    out = []
+    for t, e in list(_entries.items()):
+        if e[0] != recipient or e[4] or e[3] - STAMP_SIZE > MAIL_MAX:
+            continue
+        try:
+            with open(e[1], "rb") as f:
+                data = f.read()
+        except OSError:
+            continue
+        out.append(data[:-STAMP_SIZE])
         _remove(t)
     return out
 

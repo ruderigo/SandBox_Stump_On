@@ -8,7 +8,7 @@ you hit `AUTH-CHALLENGE` cold and start reverse-engineering source.
 you're looking at (a forwarded zip, an older doc, a snippet someone
 pasted into chat) disagrees with what's there, the repo wins.
 
-**This page matches firmware 1.0.0-beta.167.** A section or rule added
+**This page matches firmware 1.0.0-beta.168.** A section or rule added
 after 1.0.0-beta.21 says which release brought it ("since 1.0.0-beta.N");
 everything in [CHANGELOG.md](../../CHANGELOG.md).
 
@@ -19,6 +19,9 @@ Read both: the number after `-beta.` or `.b.` is the beta. A release with neithe
 (`1.0.0`) comes after every beta. The changes a client
 most needs to know, newest first:
 
+- **A long text to someone in a browser** (beta.168): send it `PROPAGATED`
+  through their Stump's mailbox, as Sideband does by itself. Their page
+  gets it, up to 4 KB.
 - **ID and ADDRESS on what a Stump prints** (beta.167): two QR codes. ID is
   the private key, below; ADDRESS is `lxma://<address>:<public key>` (hex), or
   `lxmf://<address>` on the small label. "Add someone" reads ADDRESS.
@@ -1369,9 +1372,10 @@ recipients who are offline; it can't read them.
 
 What's different from an upstream `lxmd`, and what to plan for:
 
-- **Receipt is confirmed before the stamp is checked.** Checking a
-  stamp takes this board ~30 s, so it happens in the background after
-  your upload is confirmed. A message with a bad stamp is dropped
+- **Receipt is confirmed before the stamp is checked.** Checking
+  a stamp made the old way (before LXMF 1.3) takes this board ~30 s, so it
+  happens in the background after your upload is confirmed. LXMF 1.3's own
+  stamps are taken since 1.0.0-beta.168, and quicker. A message with a bad stamp is dropped
   afterwards, without telling you — compute stamps properly (upstream
   does) and this never matters.
 - **15 KB per message** (`data[3]` in the announce). Every voice format

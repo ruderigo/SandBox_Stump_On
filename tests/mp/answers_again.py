@@ -208,4 +208,37 @@ p = "\n".join(rrc_mesh._people_answer())
 m = R.send_message(PHONE, p)
 from urns.lxmf import LXMessage
 check("/people on a busy Stump: one packet, and how many more", m.method == LXMessage.OPPORTUNISTIC and "[PEOPLE] +" in p and "quelqu" in p, (len(p), p))
+# Two parts of an answer: the second one after the first one's receipt, or
+# after ROOM_S (1.0.0-beta.168: sent at once, it met the receipt on the air)
+import steady
+
+
+def two(to, answered):
+    clear()
+    letters._room.clear()
+    rrc_mesh._send_queue[:] = [(R, to, "one"), (R, to, "two")]
+    rrc_mesh._first[0], rrc_mesh._budget[0] = 0, 8
+    seen = []
+
+    async def go2():
+        t = asyncio.create_task(rrc_mesh._drain("test"))
+        await asyncio.sleep(0.4)
+        seen.append(len(data()))
+        if answered:
+            receipt(data()[0])
+        await asyncio.sleep(0.3)
+        seen.append(len(data()))
+        await t
+        seen.append(len(data()))
+    t0 = steady.ms()
+    asyncio.run(go2())
+    return seen, steady.ms() - t0
+
+
+got, ms = two(PHONE, True)
+check("the second part waits for the first one's receipt, then goes at once", got == [1, 2, 2], got)
+got, ms = two(PHONE, False)
+check("... no receipt: after 2 s, no longer", got == [1, 1, 2] and 1900 <= ms < 3500, (got, ms))
+got, ms = two(STUMP, False)
+check("... to another Stump: at once, as before", got[0] == 2, got)
 print('FAILURES:', FAIL)
