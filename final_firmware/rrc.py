@@ -1165,10 +1165,18 @@ def _prune_users(now=None):
         _remember(cid, _users.pop(cid))
     # Hard ceiling as a second line of defence: if somehow still over
     # the cap, drop the least recently seen.
-    if len(_users) > MAX_USERS:
-        ordered = sorted(_users.items(), key=lambda kv: kv[1]["last_seen"])
-        for cid, _ in ordered[:len(_users) - MAX_USERS]:
-            _remember(cid, _users.pop(cid))
+    # From the address with the most guests first, and profiles last: one
+    # browser making up visitors pushes out its own (1.0.0-beta.170).
+    while len(_users) > MAX_USERS:
+        from guard import _k
+        per = {}
+        for cid in _users:
+            if cid[:2] != "p:":
+                per.setdefault(_k(cid), []).append(cid)
+        most = max((len(v) for v in per.values()), default=0)
+        of = [c for v in per.values() if len(v) == most for c in v] or list(_users)
+        cid = min(of, key=lambda c: _users[c]["last_seen"])
+        _remember(cid, _users.pop(cid))
 
 
 def _is_browser(cid):

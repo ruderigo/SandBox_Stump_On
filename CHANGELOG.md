@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.170
+
+**Security: Operation Woodpecker.** Please update every Stump, computers and boards.
+
+Apps have nothing to change.
+
 ## 1.0.0-beta.169
 
 **Private messages to a phone on LoRa arrive in the order they were written** (Rodrigo, 31 Dec: the second one came minutes before the first). Each message had its own clock: one lost on the air waited 40 s, 80 s, then 160 s, while the next went by. Now the oldest without a receipt goes again just before a new one, and as soon as the phone is heard. On the bench, with the first message lost once: the second came first, by about 30 s, before; in order now.

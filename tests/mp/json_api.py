@@ -22,8 +22,8 @@ print("  Files page            ->", req('/upload', b'hello again', ('X-Filename:
 print("  no filename           ->", req('/upload', b'x', J + ('X-Filename: ',))[2])
 print("  empty                 ->", req('/upload', b'', J + ('X-Filename: e.txt',), method='POST')[2])
 fserv.sd_ok = False; print("  no card               ->", req('/upload', b'x', J + ('X-Filename: a.txt',))[2]); fserv.sd_ok = True
-r = fserv.make_room_fifo; fserv.make_room_fifo = lambda n: False
-print("  card full             ->", req('/upload', b'x', J + ('X-Filename: a.txt',))[2]); fserv.make_room_fifo = r
+r = fserv.can_fit; fserv.can_fit = lambda n: False
+print("  card full             ->", req('/upload', b'x', J + ('X-Filename: a.txt',))[2]); fserv.can_fit = r
 print("  interrupted           ->", req('/upload', b'only part', J + ('X-Filename: cut.txt',), declared=500)[:1], req('/upload', b'only part', J + ('X-Filename: cut2.txt',), declared=500)[2])
 print("== GET /tools.json")
 for n2, sz in (("FireFly-Android-0.2.11.apk", 4000), ("FireFly-Android-0.2.9.apk", 100), ("FireFly-RK3326-0.6.2.zip", 2000), ("provisioner.py", 300)):
