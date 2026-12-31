@@ -157,14 +157,22 @@ try:
         made = False
     check("its announce stamps made here (provisioner --stamp-announces)", made)
 
+    def reachable(h, secs):
+        """A path and its identity (its announce brings both), asked for again every
+        10 s: asked once, one lost request ended the test in a crash (CI, December 2026)."""
+        t0 = asked = time.time()
+        RNS.Transport.request_path(h)
+        while time.time() - t0 < secs:
+            if RNS.Transport.has_path(h) and RNS.Identity.recall(h) is not None:
+                return True
+            time.sleep(0.5)
+            if time.time() - asked > 10:
+                asked = time.time()
+                RNS.Transport.request_path(h)
+        return False
+
     # Like NomadNet: ask for a path, then open a link.
-    t0 = time.time()
-    RNS.Transport.request_path(node)
-    while not RNS.Transport.has_path(node) and time.time() - t0 < 120:
-        time.sleep(0.5)
-        if int(time.time() - t0) % 10 == 0:
-            RNS.Transport.request_path(node)
-    check("its NomadNet node answers a path request", RNS.Transport.has_path(node))
+    check("its NomadNet node answers a path request", reachable(node, 120))
     ident = RNS.Identity.recall(node)
     dest = RNS.Destination(ident, RNS.Destination.OUT, RNS.Destination.SINGLE, "nomadnetwork", "node")
     link = RNS.Link(dest)
@@ -206,12 +214,7 @@ try:
     import cbor2, os as _os
     hubh = RNS.Destination.hash(stump_id, "rrc", "hub")
     check("the rooms page links each room into NomadNet's chat", "`rrc://" + hubh.hex() + "/main]" in (rooms_page or ""), rooms_page)
-    RNS.Transport.request_path(hubh)
-    t0 = time.time()
-    while not RNS.Transport.has_path(hubh) and time.time() - t0 < 60:
-        time.sleep(0.5)
-        if int(time.time() - t0) % 10 == 0:
-            RNS.Transport.request_path(hubh)
+    check("its RRC hub answers a path request", reachable(hubh, 90))
     hdest = RNS.Destination(RNS.Identity.recall(hubh), RNS.Destination.OUT, RNS.Destination.SINGLE, "rrc", "hub")
     got = []
     hl = RNS.Link(hdest)
@@ -336,10 +339,7 @@ try:
     # ── Joining another community's hub (rrcd) ─────────────────────
     if hub_hash:
         import cbor2
-        RNS.Transport.request_path(hub_hash)
-        t0 = time.time()
-        while not RNS.Transport.has_path(hub_hash) and time.time() - t0 < 60:
-            time.sleep(1)
+        check("the other community's hub answers a path request", reachable(hub_hash, 90))
         zoe = RNS.Identity()
         zl = RNS.Link(RNS.Destination(RNS.Identity.recall(hub_hash), RNS.Destination.OUT, RNS.Destination.SINGLE, "rrc", "hub"))
         t0 = time.time()

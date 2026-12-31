@@ -12,8 +12,9 @@
 #                           LOCK_MAX_S). A right password clears it.
 #
 # Keys are whatever identifies a sender: a visitor's IP on the web, an
-# LXMF address on the mesh. The tables are bounded: the oldest key goes
-# first, so a crowd of addresses can't fill the memory.
+# LXMF address on the mesh. The tables are bounded: the key used longest ago
+# goes first, so a crowd of addresses can't fill the memory -- but a lock
+# that's still on goes last, and a door's own count never (1.0.0-beta.168).
 #
 # The chat sets the current caller (caller()) for the length of one line,
 # so a password check deep inside a plugin's command knows who's asking
@@ -28,7 +29,7 @@ LOCK_MAX_S = 900
 
 _buckets = {}       # (kind, key) -> [milli-tokens, last_ms]
 _windows = {}       # (kind, key) -> [times_ms]
-_fails = {}         # key -> [count, locked_until_ms, lock_s]
+_fails = {}         # key -> [count, locked_until_ms, lock_s, last_ms]
 _caller = ["?"]
 # A visitor's ID (a browser's cookie, a logged-in profile) -> its network
 # address: the limits count per address, so a new cookie or another
@@ -39,7 +40,7 @@ _net = {}
 def net(visitor, address):
     if visitor and address and visitor != address:
         _net[visitor] = address
-        _bound(_net)
+        _bound(_net, None)
 
 
 def _k(key):
@@ -56,13 +57,23 @@ def _clock():
     return steady.ms()
 
 
-def _bound(table):
+def _bound(table, last):
+    """Down to MAX_KEYS: the ones used longest ago go. last(value): when it
+    was used (a board's dict keeps no order); None: any."""
     while len(table) > MAX_KEYS:
-        oldest = None
-        for k in table:
-            oldest = k
-            break
-        table.pop(oldest, None)
+        table.pop(min(table, key=lambda k: last(table[k])) if last else next(iter(table)))
+
+
+def _bound_fails(new):
+    """The same for wrong passwords. Not the one just counted, nor a door
+    ("door:admin"); first those that aren't locked, then the lock that ends
+    soonest."""
+    now = _clock()
+    while len(_fails) > MAX_KEYS:
+        can = [k for k in _fails if k != new and not str(k).startswith("door:")]
+        if not can:
+            return
+        _fails.pop(min(can, key=lambda k: (_fails[k][1] > now, _fails[k][1] if _fails[k][1] > now else _fails[k][3])))
 
 
 def allow(kind, key, every=2, burst=3):
@@ -74,7 +85,7 @@ def allow(kind, key, every=2, burst=3):
     b = _buckets.get(k)
     if b is None:
         b = _buckets[k] = [full, now]
-        _bound(_buckets)
+        _bound(_buckets, lambda v: v[1])
     tokens = min(full, b[0] + (now - b[1]) * 1000 // every_ms)
     b[1] = now
     if tokens < 1000:
@@ -84,18 +95,19 @@ def allow(kind, key, every=2, burst=3):
     return True
 
 
-def window(kind, key, n=3, per=60):
+def window(kind, key, n=3, per=60, count=True):
     """True if fewer than n happened in the last `per` seconds (and counts
-    this one); False otherwise."""
+    this one, unless count=False: only asked); False otherwise."""
     now = _clock()
     k = (kind, _k(key))
     times = [t for t in _windows.get(k, []) if now - t < per * 1000]
     if len(times) >= n:
         _windows[k] = times
         return False
-    times.append(now)
-    _windows[k] = times
-    _bound(_windows)
+    if count:
+        times.append(now)
+        _windows[k] = times
+        _bound(_windows, lambda v: v[-1] if v else 0)
     return True
 
 
@@ -112,8 +124,9 @@ def _fail(key, after=LOCK_AFTER):
     """One more wrong password for key: seconds it's locked now (0: not)."""
     f = _fails.get(key)
     if f is None:
-        f = _fails[key] = [0, 0, LOCK_S // 2]
-        _bound(_fails)
+        f = _fails[key] = [0, 0, LOCK_S // 2, 0]
+    f[3] = _clock()
+    _bound_fails(key)
     f[0] += 1
     if f[0] >= after:
         f[2] = min(LOCK_MAX_S, f[2] * 2)
@@ -131,8 +144,12 @@ PW_BUDGET = 10
 PW_BUDGET_S = 10
 
 
-def pw_budget():
-    """True if one more costly password check may run now (counts it)."""
+def pw_budget(*keys):
+    """True if one more costly password check may run now (counts it). keys:
+    who's asking, and for whom -- one that's locked is refused without a
+    check, so it costs the others nothing (1.0.0-beta.168)."""
+    if any(locked(k) for k in keys):
+        return True
     return window("pwcost", "*", PW_BUDGET, PW_BUDGET_S)
 
 
@@ -196,18 +213,7 @@ def password(check, key=None):
     if ok:
         _fails.pop(key, None)
         return True, 0
-    f = _fails.get(key)
-    if f is None:
-        f = _fails[key] = [0, 0, LOCK_S // 2]
-        _bound(_fails)
-    f[0] += 1
-    if f[0] >= LOCK_AFTER:
-        f[2] = min(LOCK_MAX_S, f[2] * 2)
-        f[1] = _clock() + f[2] * 1000
-        f[0] = LOCK_AFTER - 1        # one more wrong one locks again, for longer
-        print("[guard] %s: too many wrong passwords, locked for %d s" % (key, f[2]))
-        return False, f[2]
-    return False, 0
+    return False, _fail(key)
 
 
 def caller(key):

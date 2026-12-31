@@ -1322,6 +1322,31 @@ def drop_user(client_id):
         _remember(client_id, u, back=False)
 
 
+# Who just left by the portal or logged out: what their page had already
+# sent comes in after the "leave", and signed them in again under the same
+# name, "here" for as long as anyone quiet (1.0.0-beta.168).
+_left = {}
+
+
+def leave(*client_ids):
+    now = steady.s()
+    for k in [k for k, t in _left.items() if now - t > BYE_LATE_S]:
+        _left.pop(k)
+    for cid in client_ids:
+        drop_user(cid)
+        _left[cid] = now
+
+
+def just_left(client_id):
+    t = _left.get(client_id)
+    return t is not None and steady.s() - t <= BYE_LATE_S
+
+
+def comes_in(client_id):
+    """At the portal again: at once, however lately they left."""
+    _left.pop(client_id, None)
+
+
 def get_user(client_id):
     return _users.get(client_id) or touch_user(client_id)
 
@@ -1800,8 +1825,33 @@ def _deliver_held(client_id, addr):
             body = SEALED_PREFIX + _b64(data=lxm)
             send_dm(who, nick, body, t0=_sd_since.pop(body[-SEAL_TAIL:], None), cid=client_id)
             _on_its_way(client_id, body)
+        mail_came(addr, client_id)
     except Exception as e:
         print("[rrc] sealed DMs on the SD card not delivered:", e)
+
+
+MAIL_LONG = 10
+
+
+def mail_came(addr, cid=None):
+    """A text too long for one packet, from Sideband or NomadNet: they ask for a
+    link, which only the browser could open, then leave it at a propagation
+    node. Left at this one, for someone in a browser here (cid, when it's
+    known): theirs, as any sealed DM (1.0.0-beta.168). Still sealed: this
+    Stump can't read it."""
+    cid = cid or holder_of(addr)
+    if cid is None or not _is_browser(cid):
+        return 0                                 # (an app collects its own)
+    import propagation
+    got = propagation.take_uploaded(bytes.fromhex(addr))
+    for lxm in got:
+        body = SEALED_PREFIX + _b64(data=lxm)
+        send_dm("", None, body, cid=cid, most=len(body))
+    # Memory: the latest few of these only.
+    box = _dms.get(cid, [])
+    for m in [m for m in box if len(m["body"]) > SEALED_MAX_LEN][:-MAIL_LONG]:
+        box.remove(m)
+    return len(got)
 
 
 def _on_its_way(cid, body):
@@ -1966,12 +2016,13 @@ def has_key(client_id):
     return bool(u and u.get("pub"))
 
 
-def send_dm(from_nick, to_nick, body, audio=None, t0=None, cid=None, sealed=False, pieces=None, again=None):
+def send_dm(from_nick, to_nick, body, audio=None, t0=None, cid=None, sealed=False, pieces=None, again=None, most=0):
     """Queues a private message. Returns (ok, error_or_recipient_nick).
     t0: when it was written (steady ms), for one that was kept.
     sealed: its audio is a sealed note; pieces: ... in pieces, their group.
     cid: whose box, when it's known better than by a nick (a sealed DM).
     again: the same DM, sealed again (split_copy), for one that was kept.
+    most: a longer limit than a page's, for one an app left (mail_came).
 
     Delivered by polling, same as room messages -- the recipient picks
     it up on their next cycle. Bounded per recipient as a safety valve
@@ -1981,7 +2032,7 @@ def send_dm(from_nick, to_nick, body, audio=None, t0=None, cid=None, sealed=Fals
     RAM, so the oldest are dropped rather than new ones refused, but
     only once time-based pruning alone hasn't kept the count down.
     """
-    body = _clean(body, SEALED_MAX_LEN if str(body).startswith(SEALED_PREFIX) else MAX_MESSAGE_LEN)
+    body = _clean(body, max(most, SEALED_MAX_LEN) if str(body).startswith(SEALED_PREFIX) else MAX_MESSAGE_LEN)
     if not body:
         return False, "nothing to send"
     if cid is None:

@@ -907,6 +907,7 @@ STRINGS = {
     "profile_created": {"fr": "Profil créé : bienvenue, {nick}. Tes crédits y sont passés.", "en": "Profile created: welcome, {nick}. Your credits moved into it.", "es": "Perfil creado: bienvenido/a, {nick}. Tus créditos pasaron a él."},
     "profile_welcome": {"fr": "Bon retour, {nick}.", "en": "Welcome back, {nick}.", "es": "Bienvenido/a de nuevo, {nick}."},
     "profile_wrong": {"fr": "Pseudo ou mot de passe incorrect.", "en": "Wrong nickname or password.", "es": "Apodo o contraseña incorrectos."},
+    "profile_err_many": {"fr": "Trop de nouveaux profils depuis cet appareil : réessaie dans une heure.", "en": "Too many new profiles from this device: try again in an hour.", "es": "Demasiados perfiles nuevos desde este dispositivo: vuelve a probar en una hora."},
     "profile_wait": {"fr": "Trop d'essais : réessaie dans {s} s.", "en": "Too many tries: try again in {s} s.", "es": "Demasiados intentos: vuelve a probar en {s} s."},
     "profile_bye": {"fr": "Déconnecté·e. Ton profil t'attend.", "en": "Logged out. Your profile is waiting for you.", "es": "Has salido. Tu perfil te espera."},
     "profile_changed": {"fr": "Mot de passe changé. Les autres appareils devront se reconnecter.", "en": "Password changed. Your other devices will need to log in again.", "es": "Contraseña cambiada. Tus otros dispositivos tendrán que volver a entrar."},

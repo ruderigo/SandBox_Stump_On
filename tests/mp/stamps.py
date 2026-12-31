@@ -117,7 +117,21 @@ d = ra[0] if ra else b""
 check("as Reticulum 1.6 writes it: destination, our id, a tag, 0xC1 0x00 and the 14-byte stamp (64 bytes)",
       len(d) == 64 and d[:16] == far and d[16:32] == Transport.identity.hash and d[48] == 0xC1 and d[49] == 0, d.hex())
 check("... the stamp is worth the cost for that destination and tag", stamps.pr_ok(d[:16], d[32:48], d[48:]))
-check("... and for no other tag", not stamps.pr_ok(d[:16], bytes(16), d[48:]))
+
+# What isn't a stamp is checked at a real one's cost: at the light one above,
+# any 14 bytes pass once in 362 (this test failed on it 8 times, December 2026).
+LIGHT, REAL = stamps.PR_COST_FP, 40 * 256
+
+
+def worthless(dest, tag, ext):
+    stamps.PR_COST_FP = REAL
+    try:
+        return not stamps.pr_ok(dest, tag, ext)
+    finally:
+        stamps.PR_COST_FP = LIGHT
+
+
+check("... and for no other tag", worthless(d[:16], bytes(16), d[48:]))
 check("counted", stamps.stats["pr_made"] >= 1 and stamps.stats["pr_tries"] >= 1)
 Transport.request_path(far)
 work()
@@ -161,7 +175,7 @@ arrives(unknown2 + os.urandom(16) + tag2, A)
 rb = requests(B)
 check("hybrid: an unstamped request (Reticulum before 1.6) is passed on too, marked as unstamped (0xC1 0xFF)",
       len(rb) == 1 and rb[0][32:48] == tag2 and rb[0][48:50] == b"\xc1\xff" and rb[0][50:] == bytes(14), rb)
-check("... the mark is no stamp", not stamps.pr_ok(unknown2, tag2, rb[0][48:]))
+check("... the mark is no stamp", worthless(unknown2, tag2, rb[0][48:]))
 
 stamps.set_mode("closed")
 check("closed", stamps.mode() == "closed" and stamps.CLOSED[0])
@@ -171,10 +185,12 @@ n0 = stamps.stats["refused_prs"]
 arrives(os.urandom(16) + os.urandom(16) + os.urandom(16), A)
 arrives(os.urandom(16) + os.urandom(16), A)
 u3 = os.urandom(16)
+stamps.PR_COST_FP = REAL
 arrives(u3 + os.urandom(16) + os.urandom(16) + stamps.pr_ext_relayed(), A)
 arrives(u3 + os.urandom(16) + os.urandom(16) + stamps.pr_ext(os.urandom(14)), A)
 check("closed: a request without a stamp, marked unstamped, or with a wrong one is dropped",
       not requests(B) and stamps.stats["refused_prs"] == n0 + 4, (len(requests(B)), stamps.stats["refused_prs"] - n0))
+stamps.PR_COST_FP = LIGHT
 data, tag = stamped_request(os.urandom(16))
 arrives(data, A)
 check("... a stamped one is taken", len(requests(B)) == 1)

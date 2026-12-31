@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0-beta.168
+
+**Long answers from Sideband and NomadNet arrive** (from the list of 28 Dec). An app sends someone in a browser a text of more than about 300 characters through a mailbox (a propagation node). With the Stump's own mailbox on (`/admin`, needs the SD card on a board), the page now gets it, whole and still sealed: at once when the person is here, else when they come back.
+- **The mailbox refused everything today's LXMF apps left in it.** LXMF 1.3 makes the stamp on an upload another way. Both ways are taken now, and today's is much quicker to check.
+- Up to 4 KB; the ten latest long ones in memory for each person. A bigger one (a file) stays for an app.
+
+**Fewer packets lost while a phone syncs over LoRa** (Rodrigo's test of 29 Dec: a private message sent during a sync didn't come). A radio is deaf while it talks: the Stump sent the next packet while the phone was sending its receipt for the last one, and both were lost. A private message caught in that came 40 s later. The Stump now waits for the receipt, 2 s at most, before it sends that app anything else. On the bench, 50 messages sent during 50 syncs: 45 packets lost before, 10 now; the slowest message 43 s before, under 10 s now.
+
+**Security:** the last three points of the review of 23 Dec. One can be seen: ten new profiles an hour from one device.
+
+**Leaving is leaving:** a page's request still on its way when someone logged out could sign them back in as a guest.
+
+**Fewer failed runs.** The tests that failed now and then, each found and fixed, none removed: port 443 already taken on GitHub's machine (reproduced; each such test now has a network of its own), stamps that were good by chance (1 in 362), two that didn't wait or look right, and the log-out above, which was a real fault. After a merge, what already passed on the pull request with the very same files isn't run again; a tag still runs everything.
+
+Tests: `tests/pc/pc_long_answer_test.py` (new: the real Reticulum and LXMF), `tests/mp/lora_sealed.py`, `answers_again.py`, `presence.py`, `password_cost.py`, `stamps.py`.
+
 ## 1.0.0-beta.167
 
 **What you print has two QR codes: ID and ADDRESS** (Rodrigo, 30 Dec: his app expected an address, the receipt only had the key).

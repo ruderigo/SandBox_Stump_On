@@ -36,6 +36,7 @@ PROOF_S = 120                    # ... for this long
 INTRO_S = 6 * 3600               # an app is told an address again after this
 INTRO_GAP_S = 1.5                # the announce first, then the message
 FAR_GAP_S = 4                    # ... to an app on another Stump's radio
+ROOM_S = 2                       # an app's receipt: nothing more is sent before it, or this long
 FAR = [None]                     # rrc_mesh: asks that Stump to tell its app, at once
 ASK_S = 12                       # the writer's address asked of their Stump: waited for
 RETRY_S = (40, 80, 160)          # no proof: the same packet again
@@ -205,6 +206,31 @@ def queue(to_hex, m, group=None):
         x["alt"] = []
 
 
+# A radio is deaf while it talks. What followed at once (the rest of an
+# answer, a DM, its writer's announce) left while the app sent its receipt:
+# both were lost, and the DM went again 40 s later (measured during a /sync,
+# 1.0.0-beta.168: 45 packets lost in 50 syncs, then 10).
+_room = {}                       # app (hex) -> when it was sent something it has still to receipt
+
+
+def sent_to(h):
+    while len(_room) >= MAX_ADDRS:
+        _room.pop(next(iter(_room)))
+    _room[h] = steady.ms()
+
+
+def receipt_from(h):
+    _room.pop(h, None)
+
+
+async def room(h):
+    """Waits until the app has said it got the last one: ROOM_S at most."""
+    import uasyncio as asyncio
+    while h in _room and steady.ms() - _room[h] < ROOM_S * 1000:
+        await asyncio.sleep(0.05)
+    _room.pop(h, None)
+
+
 def heard(h):
     """An app was heard again: what it never proved goes to it once more."""
     now = steady.s()
@@ -247,6 +273,7 @@ def at_stamp(cid, k):
 
 
 def _arrived(x):
+    receipt_from(x["to"])
     if x in _out and x["g"] is None:
         a = _at.get((_writer(x), x["to"]))
         if a is not None and a[2] is None and a[0] == x["from"]:
@@ -322,6 +349,9 @@ async def run():
                 _way.pop(k)
             _way[x["to"]] = now
             Transport.request_path(to)
+        await room(x["to"])
+        if x not in _out:
+            continue                     # (that receipt was for this one)
         told = _ready(x, now)
         if told is None:
             continue                     # their Stump was asked for the writer's address: next pass
@@ -341,6 +371,7 @@ async def run():
         if x["g"] is not None:
             _busy[x["to"]] = [x, steady.s()]
         if p.receipt is not None:
+            sent_to(x["to"])
             p.receipt.set_timeout(PROOF_S)
             p.receipt.set_delivery_callback(lambda r, x=x: _arrived(x))
         x["tries"] = n + 1

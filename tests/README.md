@@ -18,6 +18,7 @@ file's first lines.
 |---|---|
 | `sealed_dm`, `sealed_across`, `lora_sealed`, `sealed_notes`; `pc_sealed_dm`, `pc_sealed_across`, `pc_lora_sealed`; `e2e/e2e_test.js` | Sealed messages and voice notes: on the board, in a real browser, and the page's cryptography alone |
 | `arrives_once`, `pc_lossy` | A message arrives, once, when packets, receipts or answers are lost, or a Stump restarts. `pc_lossy`: real pages and two Stumps over an air that loses what it's told to |
+| `pc_long_answer` | A long answer from an LXMF app (the real Reticulum and LXMF) reaches someone in a browser through the Stump's mailbox; the Stump never has its text |
 | `sync_lora`, `who_is` | What an app asks over LoRa: `/sync`, `/people`, `/key` |
 | `portal`, `pc_portal` | The welcome page: guests and profiles |
 | `pc_own_key`, `e2e/key_test.js` | Your own key in and out: file, text, QR code, camera, and each printed size |

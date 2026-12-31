@@ -222,4 +222,22 @@ d1, d2 = poll(A), poll(A, 'wifi-mesh')
 check("a Stump in #wifi-mesh: listed from #main too", 'Voisine' in d1["stumps"] and 'Voisine' in d1["users"], (d1["stumps"], d1["users"]))
 check("... and once in its own room", d2["users"].count('Voisine') == 1, d2["users"])
 check("... not in #main's own list (/names, its count)", 'Voisine' not in rrc.users_in_room('main') and 'Voisine' in rrc.users_in_room('wifi-mesh'))
+
+# -- Leaving, with a request of theirs still on its way (1.0.0-beta.168) ----
+# It came in after the "leave", and signed them in again, under the same name.
+rrc.drop_user(B)
+D = 'v' + 'd' * 20
+i18n.set_lang(D, 'en')
+poll(D)
+nd = rrc.get_user(D)["nick"]
+check("a guest, listed", where(A, nd) is not None)
+web('/portal/leave', b'{}', D, 'POST')
+check("... leaves: gone at once", where(A, nd) is None, where(A, nd))
+late = poll(D)
+check("... his page's last request, just after: still gone", where(A, nd) is None and nd not in rrc.users_in_room('main'), (where(A, nd), late))
+web('/rrc/bye', b'', D, 'POST')
+check("... its goodbye too", where(A, nd) is None, where(A, nd))
+web('/portal/guest', b'', D, 'POST')
+poll(D)
+check("... back as a guest at once: listed", where(A, rrc.get_user(D)["nick"]) is not None)
 print('FAILURES:', FAIL)

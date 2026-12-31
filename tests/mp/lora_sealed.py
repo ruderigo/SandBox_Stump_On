@@ -259,6 +259,9 @@ check("an app writes '/msg alice': it's told her address, once", [x.destination_
 paul = Identity()
 PAUL, PANN = ann_of(paul, "Paul")
 put_announce(PAUL, PANN, AIR)
+# (Reticulum also passes his announce on by itself, after a random pause: once
+# in 256 it's none, and the packet counted below. CI, 30 Dec 2026.)
+Transport.announce_table.clear()
 AIR.sent.clear()
 rrc_mesh._introduce(PHONE.hex(), "/msg Paul bonjour")
 rrc_mesh._introduce(PHONE.hex(), "/msg Paul encore")
@@ -375,4 +378,68 @@ for _ in range(6):
 heard = [r[18:34] for r in AIR.sent]
 check("... then each in its turn, once: none lost", sorted(heard) == sorted(rrc._lxmf_address(i.get_public_key()) for i in some)
       and not AIR._announce_queue, (len(heard), len(set(heard))))
+# -- Long texts an app left at this Stump's mailbox (1.0.0-beta.168) -------
+import propagation
+propagation.STORE_DIR = ROOT + '/pn'
+propagation.PENDING_DIR = ROOT + '/pn/pending'
+os.mkdir(propagation.STORE_DIR)
+os.mkdir(propagation.PENDING_DIR)
+MU = Identity()
+MUA = rrc._lxmf_address(MU.get_public_key())
+M = 'v' + 'e' * 20
+i18n.set_lang(M, 'en')
+
+
+def left(n, to=None, tail=b"\x00" * 32):
+    return (to or MUA) + os.urandom(n) + tail
+
+
+def longs():
+    return [m["body"] for m in rrc._dms.get(M, []) if len(m["body"]) > rrc.SEALED_MAX_LEN]
+
+
+def proves():
+    rrc.touch_user(M, nick="Mu")
+    rrc.prove_key(M, MU.get_public_key().hex(), MU.sign(("stump-key:" + rrc.key_challenge(M)).encode()).hex())
+
+
+early = left(2500)
+propagation._accept(early)
+check("a long text left for someone not here: kept", len(propagation._entries) == 1 and not longs())
+proves()
+check("... theirs when they come, whole, still sealed, and gone from the card",
+      longs() == [rrc.SEALED_PREFIX + rrc._b64(data=early[:-32])] and not propagation._entries, (len(longs()), len(propagation._entries)))
+now_ = left(3000)
+propagation._accept(now_)
+check("... at once when they're here", longs()[1:] == [rrc.SEALED_PREFIX + rrc._b64(data=now_[:-32])], len(longs()))
+propagation._accept(left(9000))
+check("one too big for a page (a file): stays for an app", len(longs()) == 2 and len(propagation._entries) == 1)
+propagation._accept(left(2500, to=PHONE))
+check("someone on LoRa: their app collects its own", len(propagation._entries) == 2)
+for i in range(14):
+    propagation._accept(left(2000 + i))
+check("many: the latest ten kept in memory", len(longs()) == rrc.MAIL_LONG, len(longs()))
+
+# The stamp of an upload, as today's LXMF makes it (1.3: over the message's id
+# itself) and as older ones did (the id expanded).
+cost = propagation.STAMP_COST
+propagation.STAMP_COST, propagation.WORKBLOCK_ROUNDS, propagation._workblock = 11, 4, None      # light, so the test is quick
+lxm = left(500, tail=b"")
+tid = Identity.full_hash(lxm)
+
+
+def stamp_over(block):
+    while True:
+        st = os.urandom(32)
+        if int.from_bytes(Identity.full_hash(block + st), "big") <= 1 << (256 - propagation._min_cost()):
+            return st
+
+
+from urns.crypto.hkdf import hkdf
+old = b"".join(hkdf(length=256, derive_from=tid, salt=Identity.full_hash(tid + umsgpack.packb(n)), context=None) for n in range(4))
+check("a stamp as LXMF 1.3 makes it: taken", asyncio.run(propagation._check_stamp(lxm + stamp_over(tid))))
+check("... as an older LXMF made it: taken too", asyncio.run(propagation._check_stamp(lxm + stamp_over(old))))
+propagation.STAMP_COST = 60
+check("... none worth it: refused", not asyncio.run(propagation._check_stamp(lxm + os.urandom(32))))
+propagation.STAMP_COST = cost
 print('FAILURES:', FAIL)

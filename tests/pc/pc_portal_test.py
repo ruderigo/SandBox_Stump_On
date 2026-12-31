@@ -18,6 +18,9 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 builtins.input = lambda *a: ""
 import provisioner as P
+sys.path.insert(0, HERE)
+from own_network import own_network
+own_network()          # port 443, with nobody else on it
 
 FAIL = []
 IN_CI = bool(os.environ.get("GITHUB_ACTIONS") or os.environ.get("CI"))

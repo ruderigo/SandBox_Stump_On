@@ -14,6 +14,9 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 builtins.input = lambda *a: ""
 import provisioner as P
+sys.path.insert(0, HERE)
+from own_network import own_network
+own_network()          # port 443, with nobody else on it
 
 FAIL = []
 # On GitHub (CI) nothing is skipped: what this test needs is set up there,

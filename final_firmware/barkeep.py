@@ -1102,6 +1102,7 @@ def _check_admin_pw(pw, who=None):
 
 
 ADMIN_LOCK_AFTER = 20
+REGISTER_MAX = 10          # new profiles an hour from one address (a kiosk is one address)
 
 
 async def _profile_pw(nick, pw, ip):
@@ -1109,10 +1110,11 @@ async def _profile_pw(nick, pw, ip):
     the Stump; all checks together are budgeted (guard.pw_budget); wrong
     ones lock the address AND the profile -- guesses from many devices
     lock the account too."""
-    if not guard.pw_budget():
+    # A name nobody has locks the address alone: made-up names filled the table.
+    keys = [ip] + (["nick:" + profiles.key(nick)] if nick and profiles.is_registered(nick) else [])
+    if not guard.pw_budget(*keys):
         return False, 2
-    return await guard.password_async(lambda: profiles.check_async(nick, pw),
-                                      [ip, "nick:" + profiles.key(nick or "")])
+    return await guard.password_async(lambda: profiles.check_async(nick, pw), keys)
 
 
 def _check_admin_pw_now(pw):
@@ -3346,7 +3348,9 @@ def _leave(writer, headers, identifier):
         profiles.end_session(tok)
         _profile_cookie(writer, None)
     _portal_cookie(writer, None)
-    rrc.drop_user(identifier)
+    # Logged out, their page's last requests read as this browser's guest.
+    vid = _cookie(headers, VISITOR_COOKIE)
+    rrc.leave(identifier, *([vid] if _valid_visitor_id(vid) and vid != identifier else []))
 
 
 async def _portal_json(reader, headers):
@@ -3382,6 +3386,7 @@ async def _r_portal(reader, writer, method, path, headers, ip, identifier, secur
         if not _valid_visitor_id(vid):
             vid = identifier if _valid_visitor_id(identifier) else _new_visitor_id()
             _add_cookie(writer, _visitor_cookie(vid))
+        rrc.comes_in(vid)
         _portal_cookie(writer, vid)
         await writer.awrite("HTTP/1.1 303 See Other\r\nLocation: /rrc\r\nSet-Cookie: "
                             + "\r\nSet-Cookie: ".join(writer._stump_set_cookie)
@@ -3404,6 +3409,9 @@ async def _r_portal(reader, writer, method, path, headers, ip, identifier, secur
         if rrc.nick_taken(nick, identifier) and not profiles.is_registered(nick):
             await answer({"error": T("profile_taken", nick=nick)})
             return
+        if not guard.window("register", ip, REGISTER_MAX, 3600, count=False):
+            await answer({"error": T("profile_err_many")})
+            return
         if not guard.pw_budget():
             await answer({"error": T("profile_wait", s=2)})
             return
@@ -3415,6 +3423,7 @@ async def _r_portal(reader, writer, method, path, headers, ip, identifier, secur
         if rec is None:
             await answer({"error": T("profile_err_" + why, nick=nick, n=profiles.PW_MIN)})
             return
+        guard.window("register", ip, REGISTER_MAX, 3600)
         fserv.move_credits(identifier, "p:" + profiles.key(nick))
         _log_in(writer, identifier, rec["nick"])
         await answer({"ok": True, "nick": rec["nick"]})      # (the chat page gives the key, with its proof)
@@ -3773,6 +3782,11 @@ async def _serve(reader, writer, secure=False):
         if method == "GET" and path.startswith("/concierge"):
             # HF-003: the Concierge, unlinked (see docs/HIDDEN_FEATURES.md).
             await _send(writer, "200 OK", _page(_render_concierge_page(i18n.get_lang(identifier))))
+            return
+
+        if path.startswith("/rrc/") and rrc.just_left(identifier):
+            # What a page had sent before its "leave" (rrc.leave).
+            await _send(writer, "403 Forbidden", json.dumps({"error": "left"}), "application/json")
             return
 
         if method == "POST" and path.startswith("/chat"):
