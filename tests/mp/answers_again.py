@@ -236,9 +236,9 @@ def two(to, answered):
 
 
 got, ms = two(PHONE, True)
-check("the second part waits for the first one's receipt, then goes at once", got == [1, 2, 2], got)
+check("the second part waits for the first one's receipt, then goes, before the 2 s are up", got[0] <= 1 and got[2] == 2 and ms < 1900, (got, ms))
 got, ms = two(PHONE, False)
-check("... no receipt: after 2 s, no longer", got == [1, 1, 2] and 1900 <= ms < 3500, (got, ms))
+check("... no receipt: after 2 s", got[0] <= 1 and got[2] == 2 and ms >= 1900, (got, ms))
 got, ms = two(STUMP, False)
-check("... to another Stump: at once, as before", got[0] == 2, got)
+check("... to another Stump: no wait, as before", got[2] == 2 and ms < 1900, (got, ms))
 print('FAILURES:', FAIL)

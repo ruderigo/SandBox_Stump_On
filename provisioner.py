@@ -393,7 +393,7 @@ EXPECTED_FILE_HASHES = {
     "i18n.py": "3df40a205ca1aee4",
     "keepalive.py": "54b215e7c3b83e7a",
     "layout.py": "48b030ed144b50fd",
-    "letters.py": "ea0b3f51e308c5c6",
+    "letters.py": "c173be9ce829304f",
     "lib/bz2_fast_xtensawin.mpy": "ac55d9eda2126432",
     "lib/ed25519_iram.mpy": "96e74dac45f91687",
     "librarian.py": "1d92d849fe11b612",
