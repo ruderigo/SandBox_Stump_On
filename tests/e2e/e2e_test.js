@@ -129,6 +129,19 @@ function cat0(s) { return require("crypto").createHash("sha256").update(s).diges
   await Opus.load(fs.readFileSync(path.join(ROOT, "final_firmware", "web", "opus.wasm")));
   const real = Opus.encode(new Int16Array(16000 * 3).map((_, i) => Math.sin(i / 9) * 9000));
   check("... an Opus note's too, as opus.js says it", E.noteMs(16, real) === Math.floor(Opus.durationMs(real)) && Math.abs(E.noteMs(16, real) - 3000) < 100, [E.noteMs(16, real), Opus.durationMs(real)]);
+  // By radio (1.0.0-beta.169): the recording cleaned up (web/voice.js), Opus smaller
+  const Prep = require(path.join(ROOT, "final_firmware", "web", "voice.js"));
+  const talk = (rate, secs, from, to) => Int16Array.from({ length: rate * secs }, (_, i) => {      // syllables between from and to, a hiss all along
+    const t = i / rate, on = t > from && t < to && Math.sin(t * 9) > -0.3;
+    return (on ? 7000 * Math.sin(2 * Math.PI * 180 * t) + 4000 * Math.sin(2 * Math.PI * 720 * t) : 0) + ((i * 7919 + (i * i) % 1013 * 31) % 801 - 400);
+  });
+  const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length), spoken = talk(16000, 6, 1.5, 4.5), tidy = Prep.run(spoken, 16000);
+  check("a recording for the radio: the silence at both ends cut", tidy.length > 16000 * 3 && tidy.length < 16000 * 3.8, tidy.length / 16000);
+  check("... its hiss lower against the voice", rms(tidy.slice(0, 1200)) / rms(tidy) < 0.5 * rms(spoken.slice(0, 1200)) / rms(spoken), [rms(tidy.slice(0, 1200)) / rms(tidy), rms(spoken.slice(0, 1200)) / rms(spoken)]);
+  check("... a quick word stays a note (0.6 s at least), and silence is no trouble", Prep.run(talk(8000, 1, 0.4, 0.6), 8000).length >= 4800 && Prep.run(new Int16Array(8000), 8000).every((v) => v === 0));
+  const long = talk(16000, 15, 0, 15), big = Opus.encode(long), small = Opus.encode(long, true);
+  check("Opus for the radio: smaller, as long, still a file every player reads", small.length < 0.85 * big.length && Opus.durationMs(small) === Opus.durationMs(big) && Opus.decode(small).length === Opus.decode(big).length, [small.length, big.length]);
+  check("... fits in the pieces a note may have", (await E.sealPieces(me, you.pub, { mode: 16, bits: small })).length <= 64);
   // The stamp on the page's announce (1.0.0-beta.159), as Reticulum 1.6.2 checks it
   const nh = E.unhex(cat0("lxmf.delivery").slice(0, 20)), mat = Buffer.concat([Buffer.from(await E.lxmfAddress(me.pub)), Buffer.from(me.pub), Buffer.from(nh)]);
   const st = E.stampWork(new Uint8Array(mat), crypto.getRandomValues(new Uint8Array(14)));

@@ -110,7 +110,7 @@ P = on_lora(APP, "Odile")
 del letters._out[:]
 check("to LoRa: none, until the admin says otherwise (1.0.0-beta.161)", rrc.VOICE_LORA[0] == "off" and "no" in web('/rrc/voice?for=Odile', who=A)[1])
 rrc.set_voice_lora("codec2")
-check("Odile on LoRa: Codec 2, in pieces", web('/rrc/voice?for=Odile', who=A)[1] == {"mode": 4, "lora": True})
+check("Odile on LoRa: Codec 2, in pieces", web('/rrc/voice?for=Odile', who=A)[1] == {"mode": 9, "lora": True})
 d = web('/rrc/voice?to=Odile&sealed=p&ms=9000&part=0', blob(APP, 3), A, 'POST')[1]
 d2 = web('/rrc/voice?to=Odile&sealed=p&ms=9000&part=1', blob(APP, 2), A, 'POST')[1]
 check("a note in five pieces, two requests: all on their way", d["replies"][0] == d2["replies"][0] == "[DM] <alice>: ♪ 9.0 s" and len(letters._out) == 5
@@ -185,7 +185,7 @@ peer = {"nick": "LaBuche", "room": "wifi-mesh", "stump": True}
 key = rrc._b64(data=ROD.get_public_key())
 rrc_mesh._from_stump(H, peer, "[KEY] Rod " + key, R)
 rrc_mesh._wifi_road = lambda d: None
-check("a Stump reached by radio only: the radio's rule, whole", web('/rrc/voice?for=Rod@LaBuche', who=A)[1] == {"mode": 4})
+check("a Stump reached by radio only: the radio's rule, whole", web('/rrc/voice?for=Rod@LaBuche', who=A)[1] == {"mode": 9})
 rrc_mesh._wifi_road = lambda d: "door"
 check("on Wi-Fi: Opus", web('/rrc/voice?for=Rod@LaBuche', who=A)[1] == {"mode": 16})
 del Q[:]

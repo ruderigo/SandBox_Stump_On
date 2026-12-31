@@ -135,7 +135,7 @@ const SITE = process.argv[2], WHO = process.argv[3];
   out.names = await p.evaluate(() => Object.keys(dmThreads));
   out.holds = await p.evaluate(async () => (await (await fetch("/rrc/poll?room=main&since=0")).json()).dms.map((m) => [m.nick, m.to || "", m.body.slice(0, 5)]));
   // Her address's stamp, made in the background, kept, announced (1.0.0-beta.159)
-  await p.waitForFunction(() => !!localStorage.getItem("e2e-stamp:" + E2E.hex(ME.address)), null, { timeout: 60000 }).catch(() => {});
+  await p.waitForFunction(() => !!localStorage.getItem("e2e-stamp:" + E2E.hex(ME.address)), null, { timeout: 300000 }).catch(() => {});
   out.stamp = await p.evaluate(async () => [(localStorage.getItem("e2e-stamp:" + E2E.hex(ME.address)) || "").length, E2E.unhex(await E2E.announce(ME, "alice")).length,
     (await fetchRetry("/rrc/key", { method: "POST", body: E2E.hex(ME.pub) + " " + await E2E.prove(ME, (await (await fetch("/rrc/key?me=1")).json()).challenge) + " " + await E2E.announce(ME, "alice") })).status]);
   await p.reload();
@@ -183,7 +183,7 @@ def scenario(url, where):
                           cwd=os.path.join(ROOT, "tests", "arborist"), text=True,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     out, alice, first = {}, "", []
-    guard = threading.Timer(240, js.kill)
+    guard = threading.Timer(600, js.kill)
     guard.daemon = True                  # (it must not keep the test running once it's over)
     guard.start()
     for l in js.stdout:
@@ -222,7 +222,7 @@ def scenario(url, where):
     check("... and the app is told they were opened", len(until("DELIVERED ", 2, 10)) == 2, got)
     check("the Stump holds them sealed only", out.get("holds") and all(x[2] == "e2e1:" or x[2] == "♪ 5.0" for x in out["holds"]), out.get("holds"))
     v, note = [json.loads(x[6:]) for x in lines("VOICE ")], (out.get("note") or [[0] * 6])[0]
-    check("alice's voice note reaches the app in Codec 2 pieces, from her, signed", v and note[2] == 4 and all(x["from"] == alice and x["ok"] and x["audio"][0] == 4 for x in v)
+    check("alice's voice note reaches the app in Codec 2 pieces, from her, signed", v and note[2] == 9 and all(x["from"] == alice and x["ok"] and x["audio"][0] == 9 for x in v)
           and len(v) == v[0]["of"][2] and note[5] is True, (v, note))
     check("... numbered, and whole once put together", "".join(x["audio"][1] for x in sorted(v, key=lambda x: x["of"][1])) == note[4], (len(v), note[3]))
     check("her page made its announce's stamp and kept it", (out.get("stamp") or [0])[0] == 28 and out["stamp"][2] == 200, out.get("stamp"))

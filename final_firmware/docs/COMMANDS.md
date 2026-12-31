@@ -669,6 +669,7 @@ accepts the certificate (it fetches `/tls-ok` first).
 | GET | `/codec2.js` | Its JavaScript glue |
 | GET | `/opus.wasm` | libopus 1.5.2 for the browser (BSD-style licence) |
 | GET | `/opus.js` | Its JavaScript glue: Ogg Opus writer and reader |
+| GET | `/voice.js` | A recording cleaned up before it goes by LoRa (1.0.0-beta.169) |
 | GET | `/billboard` | Bulletin board page |
 | GET | `/billboard.json` | Bulletin board as JSON: `{"posts": [{"id","title","body","sig"}]}`; `?q=` search, `?sort=newest\|oldest\|title` |
 | POST | `/post` | New notice: `title=` (required), `body=` (optional), or a JSON body; legacy `entry=` = title only. With `Accept: application/json`: `201` + the new post's `id`, or `400`/`507` with an `error` token |

@@ -1170,8 +1170,8 @@ Sideband unchanged:
   `web/codec2.js`, loaded only on first use). Recordings are decoded,
   brought to 8 kHz through a windowed-sinc low-pass at 3.6 kHz (aliasing
   measured >80 dB down), DC-filtered, levelled to ~70 % peak with at
-  most 4× gain, capped at 15 s, refused under 0.6 s, then encoded at
-  1200 and posted as raw frames to `POST /rrc/voice?to=&mode=`. Playback
+  most 4× gain, capped at 15 s, refused under 0.6 s, then encoded
+  and posted as raw frames to `POST /rrc/voice?to=&mode=`. Playback
   fetches `GET /rrc/voice?id=` (the recipient's own notes only).
 - **Two ways to record, one pipeline.** On a node with a certificate
   (`docs/HTTPS_SETUP.md`), ♪ opens a small HTTPS window that records the

@@ -883,8 +883,8 @@ function esc(s){
 }
 
 // ---- Voice notes ----
-// Codec 2 1200 (LXMF mode 4), the same notes FireFly sends (its voice-note
-// spec). Two ways to record, one pipeline after that:
+// Opus, or what the Stump says to send by radio (rrc.voice_plan; cleaned up
+// first by web/voice.js, 1.0.0-beta.169). Two ways to record, one pipeline after that:
 //  - On a secure (HTTPS) page -- a node with a certificate, see
 //    docs/HTTPS_SETUP.md -- the microphone is recorded live (getUserMedia
 //    + MediaRecorder): tap ♪, tap ■ to send.
@@ -892,9 +892,8 @@ function esc(s){
 //    Capture, <input type=file accept=audio/* capture>, which hands the
 //    job to the device's own recorder and gives back a file. On iPhone,
 //    Safari may offer a file picker instead of a recorder.
-// Either way the audio is decoded, brought to 8 kHz, levelled and encoded
-// here, then sent as raw Codec 2 frames to /rrc/voice: small enough for
-// LoRa, and playable by FireFly.
+// Either way the audio is decoded, brought to the codec's rate, levelled and
+// encoded here, then sent to /rrc/voice.
 // Notes are sent in Opus (LXMF mode 16, an Ogg Opus file), FireFly's
 // default; Codec 2 notes (modes 3-9) from others still play.
 var VOICE=I18N_VOICE, VOICE_MODE=16, VOICE_RATE=16000, VOICE_MAX_S=15, VOICE_MIN_S=0.6;
@@ -995,10 +994,12 @@ function sendVoiceFrom(buf, toNick){
   decoded.then(function(ab){
     return key.then(function(pub){ return plan(0).then(function(how){
       if(how.no){ line(esc(how.no),'local'); return; }
-      var mode=how.mode===4 ? 4 : VOICE_MODE, pcm=prepVoice(ab, mode===4 ? 8000 : VOICE_RATE);
+      var mode=how.mode||VOICE_MODE, air=how.lora||mode!==16, rate=mode===16 ? VOICE_RATE : 8000, pcm=prepVoice(ab, rate);
       if(!pcm){ line(esc(VOICE.length),'local'); return; }
-      return voiceEngine(mode===16).then(function(){
-        var note={mode:mode, bits:mode===16 ? Opus.encode(pcm) : Codec2.encode(mode, pcm)}, ms=0, d;
+      // By radio: cleaned up first (web/voice.js), it's small and shows it.
+      return (air ? loadScript('/voice.js') : Promise.resolve()).then(function(){ return voiceEngine(mode===16); }).then(function(){
+        if(air) pcm=VoicePrep.run(pcm, rate);
+        var note={mode:mode, bits:mode===16 ? Opus.encode(pcm, how.lora) : Codec2.encode(mode, pcm)}, ms=0, d;
         if(!pub) d=post(q+'&mode='+mode, note.bits);
         else{
           ms=E2E.noteMs(mode, note.bits);
