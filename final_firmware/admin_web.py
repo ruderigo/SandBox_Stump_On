@@ -935,6 +935,12 @@ def _render_admin_health(lang, pw):
                 + _render_admin_restart_form(lang, pw).replace(
                     T("admin_setup_restart") + "</button>", T("admin_rescue_try") + "</button>")
                 + "</div>")
+    import frontier
+    if frontier.on() and not frontier.held():
+        return ("<div class='panel rescue'><p class='sub'>" + T("gate_held_off", by=esc(str(frontier.settings()["by"])))
+                + "</p><form method='POST' action='/admin/panel'><input type='hidden' name='admin_pass' value='" + esc(pw)
+                + "'><input type='hidden' name='plugin' value='frontier'><button type='submit'>" + T("gate_open_all")
+                + "</button></form></div>")
     if st["cause"] == "watchdog":
         return "<p class='sub'><b>" + T("admin_watchdog_note") + "</b></p>"
     return ""
@@ -1846,7 +1852,12 @@ async def _r_post_admin_panel(reader, writer, method, path, headers, ip, identif
         await B._send(writer, "403 Forbidden", "Invalid admin password", "text/plain")
         return
     lang = i18n.get_lang(identifier)
-    msg = plugins.admin_panel_post(fields.get("plugin", ""), fields, lang)
+    import frontier
+    if fields.get("plugin") == "frontier":
+        # A tribe's gate whose pack isn't running (_render_admin_health).
+        msg = i18n.t("gate_opened", lang) if not frontier.held() and frontier.put(None) else None
+    else:
+        msg = plugins.admin_panel_post(fields.get("plugin", ""), fields, lang)
     names = fserv._list_files() if fserv.sd_ok else []
     notice = "<p class='sub'>" + billboard._esc(msg) + "</p>" if msg else ""
     await B._send(writer, "200 OK", B._page(notice + _render_admin_file_list_page(lang, names, pw)))

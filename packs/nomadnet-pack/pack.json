@@ -1,6 +1,6 @@
 {
   "name": "nomadnet",
-  "version": "1.4",
+  "version": "1.5",
   "author": "Project Stump",
   "license": "MIT",
   "stump_api": 3,
@@ -11,6 +11,6 @@
   ],
   "hashes": {},
   "plugin_hashes": {
-    "nomadnet": "9395db7786a5bf8b"
+    "nomadnet": "9fd0e061e061f3b2"
   }
 }

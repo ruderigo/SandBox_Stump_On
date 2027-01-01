@@ -149,6 +149,11 @@ def find_(ctx, arg):
     try:
         import features
         files_on, board_on = features.enabled("files"), features.enabled("billboard")
+        import frontier
+        if ctx.get("room") in frontier.lobbies():
+            # Said in a tribe's lobby: what's behind the gate isn't (1.0.0-beta.172).
+            files_on = files_on and frontier.open_to("files") == "all"
+            board_on = board_on and frontier.open_to("billboard") == "all"
     except ImportError:
         files_on = board_on = True
     r = librarian.search(arg, files_on, board_on, FIND_LIMIT)

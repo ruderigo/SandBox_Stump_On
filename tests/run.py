@@ -30,6 +30,7 @@ NOMADNET = [PACKS / "nomadnet-pack" / "nomadnet"]
 SIMPLE = [PACKS / "simple-pack" / "simple"]
 CANOPY = [PACKS / "canopy-pack" / "canopy"]
 METER = [PACKS / "meter-pack" / "meter"]
+TRIBENET = [PACKS / "tribenet-pack" / "tribenet"]
 MARCOPOLO = [PACKS / "marcopolo-pack" / "marcopolo"]
 
 # name, kind, extra plugin folders
@@ -38,6 +39,7 @@ TESTS = [
     ("access_golden", "snapshot", []),
     ("mesh_golden", "snapshot", []),
     ("plugin_api", "assert", TEST_PLUGINS),
+    ("tribe_gate", "assert", TRIBENET),
     ("plugin_web", "assert", TEST_PLUGINS),
     ("safe_mode", "safe", TEST_PLUGINS),
     ("fservbot_storage", "snapshot", []),
@@ -370,7 +372,7 @@ def main():
                          ("pc_radio_only", "pc_radio_only_test.py"), ("pc_chain_radio", "pc_chain_radio_test.py"), ("pc_lora_client_chain", "pc_lora_client_chain_test.py"),
                          ("pc_three_stumps", "pc_three_stumps_test.py"), ("pc_pack_cards", "pack_cards_test.py"),
                          ("pc_sealed_dm", "pc_sealed_dm_test.py"), ("pc_sealed_across", "pc_sealed_across_test.py"), ("pc_https", "pc_https_test.py"), ("pc_portal", "pc_portal_test.py"), ("pc_own_key", "pc_own_key_test.py"), ("pc_arrivals", "pc_arrivals_test.py"), ("pc_lora_sealed", "pc_lora_sealed_test.py"),
-                         ("pc_lossy", "pc_lossy_test.py")):
+                         ("pc_lossy", "pc_lossy_test.py"), ("pc_tribe_gate", "pc_tribe_gate_test.py")):
         if only and name not in only:
             continue
         missing = [m for m in ("cryptography", "serial") if importlib.util.find_spec(m) is None]

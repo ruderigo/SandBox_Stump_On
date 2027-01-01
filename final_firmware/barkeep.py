@@ -29,6 +29,7 @@ import plugins
 import theme
 import layout
 import features
+import frontier  # a tribe's gate: who sees what (1.0.0-beta.172)
 import radio
 import settings as stump_settings
 import profiles
@@ -675,6 +676,8 @@ def home_tile_items(lang, all=False):
     for key, feat, href, icon, label, sub in _HOME_TILES:
         if feat is not None and not features.enabled(feat):
             continue
+        if not all and not frontier.here("tools" if key == "tools" else feat):
+            continue                     # (behind the tribe's gate)
         name = i18n.t(label, lang)
         items[key] = (key, name, "<a class='tile' href='" + href + "'>" + icon +
                       "<div class='tile-text'><span>" + name + "</span>"
@@ -682,6 +685,8 @@ def home_tile_items(lang, all=False):
         keys.append(key)
     for c in plugins.home_cards(lang):
         # Cards plugins asked for (stump.page(..., nav="Polls")).
+        if not all and not frontier.card(c["plugin"]):
+            continue
         key = "p:" + c["href"]
         items[key] = (key, c["label"], "<a class='tile' href='" + _attr_esc(c["href"]) + "'>" + _ICON_PLUGIN +
                       "<div class='tile-text'><span>" + billboard._esc(c["label"]) + "</span>"
@@ -735,13 +740,20 @@ def _clean_filename(name):
     return name.strip()
 
 
+def _shown(feature):
+    """On here, and for whoever asks (a tribe's gate)."""
+    return features.enabled(feature) and frontier.here(feature)
+
+
 def _librarian(text, lang):
     """BarKeep as the librarian (librarian.py): (reply HTML, data) for a
     question. Every name and text from the node is escaped, every link
     percent-encoded as UTF-8."""
     import librarian
-    files_on, board_on = features.enabled("files"), features.enabled("billboard")
+    files_on, board_on = _shown("files"), _shown("billboard")
     r = librarian.search(text, files_on, board_on)
+    if not frontier.here("tools"):
+        r["apps"] = []
     esc = billboard._esc
     out = []
     topic = esc(r["topic"])
@@ -873,6 +885,8 @@ def _process_command(text, identifier, lang):
 
 
     if lower == "files":
+        if not _shown("files"):
+            return i18n.t("lib_files_off", lang)
         if not fserv.sd_ok:
             return i18n.t("bot_files_no_card", lang)
         names = fserv._list_files()
@@ -1058,6 +1072,8 @@ def _nav(lang, *keys):
     for k in keys:
         feat = _NAV_FEATURE.get(k)
         if feat is not None and not features.enabled(feat):
+            continue
+        if not frontier.here("tools" if k == "tools" else feat):
             continue
         href, icon, label_key = _DESTINATIONS[k]
         name = _attr_esc(i18n.t(label_key, lang))
@@ -1337,7 +1353,7 @@ def _render_profile_page(lang, identifier, notice=""):
                 "<form id='logoutf' method='POST' action='/profile/logout' class='post-form'>"
                 "<button type='submit'>" + T("profile_logout") + "</button></form></div>"
                 "<details class='inner'><summary>" + T("profile_change") + "</summary>"
-                "<form id='pwchange' class='post-form setup' autocomplete='off' data-nick='" + esc(nick) + "'>"
+                "<form id='pwchange'" + rrc_ui.HELD + " class='post-form setup' autocomplete='off' data-nick='" + esc(nick) + "'>"
                 "<label>" + T("profile_current") + "<br><input type='password' name='old' required autocomplete='current-password'></label>"
                 "<label>" + T("profile_new") + " " + T("profile_pw_rule", n=profiles.PW_MIN)
                 + "<br><input type='password' name='pw' required minlength='"
@@ -1387,6 +1403,7 @@ def _log_in(writer, identifier, nick):
     rrc.touch_user(pid, nick=profiles.get(nick)["nick"], room=old.get("room") if old else None)
     if old is not None and identifier != pid:
         rrc.drop_user(identifier)
+    frontier.became(identifier, pid)
     if identifier in i18n._prefs:
         i18n.set_lang(pid, i18n._prefs[identifier])
 
@@ -2586,6 +2603,7 @@ async def _read_small_body(reader, length, chunk=1024, cap=None):
 # downloads, data). Only whole pages are redirected to HTTPS: redirecting
 # these would break a page still open over HTTP, since the browser
 # refuses a cross-origin redirect for them.
+_GATED_PAGES = ("", "/files", "/billboard", "/about", "/tools", "/address", "/profile")
 _NO_REDIRECT = ("/home-file", "/tls-ok", "/rrc/poll", "/rrc/voice", "/rrc/send", "/download", "/codec2", "/opus.", "/voice.js", "/billboard.json",
                 "/files.json", "/plugins.json", "/chain.json", "/stumps.json", "/hw.json", "/admin/radio.json", "/admin/poweroff", "/admin/bluetooth.json", "/admin/bt.json", "/admin/radiolink.json", "/tool?", "/lang", "/upload", "/post", "/chat")
 
@@ -2796,6 +2814,16 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
             "users": [], "stumps": [], "node": rrc.NODE, "registered": False, "renamed": {},
             "banned": True, "topic": no}), "application/json")
         return
+    if frontier.shut(identifier):
+        # A tribe with no lobby, and not a member: nothing to read.
+        u = rrc.touch_user(identifier)
+        await _send(writer, "200 OK", json.dumps({
+            "room": u["room"], "nick": u["nick"], "rooms": [], "messages": [], "dms": [],
+            "users": [], "people": [], "stumps": [], "node": rrc.NODE, "registered": identifier.startswith("p:"),
+            "renamed": {}, "rel": (rrc.NODE_INFO or {}).get("release"), "boot": rrc.BOOT[0],
+            "gate": {"in": False, "me": False, "keepers": []},
+            "topic": frontier.shut_text(i18n.get_lang(identifier))}), "application/json")
+        return
     user = rrc.touch_user(identifier)
     # "hid=1": the page asks, but isn't on the screen (a locked phone on its
     # charger, another tab): nobody's looking (1.0.0-beta.152).
@@ -2809,15 +2837,14 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
     import mods
     if (not rrc.room_exists(actual) or not rrc.room_allows(identifier, actual)
             or mods.join_refusal(identifier, actual)):         # banned or kicked: back to #main
-        actual = rrc.DEFAULT_ROOM
-        rrc.touch_user(identifier, room=actual)
+        actual = rrc.touch_user(identifier, room=rrc.DEFAULT_ROOM)["room"]
     if actual != q_room:
         since_id = 0
     payload = {
         "room": actual,
         "nick": user["nick"],
         "topic": rrc.topic(actual, i18n.get_lang(identifier)),
-        "rooms": rrc.room_names(),
+        "rooms": rrc.room_names(identifier),
         "messages": rrc.for_reader(rrc.since(actual, since_id)),
         # Private messages ride the same poll rather than a
         # second endpoint: one request per cycle instead of two
@@ -2873,6 +2900,7 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
         if not arrivals.ready():
             payload["sync"] = arrivals.screen()
         payload["arriving"] = arrivals.arriving()
+    frontier.poll(identifier, payload, i18n.get_lang(identifier))
     if not _may_read(identifier):
         # Mandatory: nothing to read before /auth -- the room's
         # name and the rooms list stay, so the client still works,
@@ -2934,7 +2962,9 @@ async def _r_get_rrc_voice(reader, writer, method, path, headers, ip, identifier
     # (rrc.voice_plan), asked before recording is encoded.
     who = _query(path, "for")
     if who:
-        await _send(writer, "200 OK", json.dumps(rrc.voice_plan(billboard._url_decode(who), i18n.get_lang(identifier))),
+        who = billboard._url_decode(who)
+        await _send(writer, "200 OK", json.dumps(rrc.voice_plan(who, i18n.get_lang(identifier))
+                                                 if frontier.sees_nick(identifier, who) else {"no": rrc.no_such(who)}),
                     "application/json")
         return
     try:
@@ -2999,11 +3029,16 @@ async def _r_rrc_key(reader, writer, method, path, headers, ip, identifier, secu
     state = None
     if nick:
         nick = billboard._url_decode(nick)
-        k = rrc.key_of(nick=nick)
-        if k is None:
-            k, state = rrc.remote_key(nick)
+        if frontier.sees_nick(identifier, nick):
+            k = frontier.key_of(nick)
+            if k is None:
+                k, state = rrc.remote_key(nick)
+        else:
+            k, state = None, "gone"       # (in the lobby: of those there, and the gatekeepers, only)
     else:
         k = rrc.key_of(addr=addr) if addr else None
+        if k is not None and not frontier.may_seal(identifier, k["nick"], k["addr"]):
+            k = None
     if k is None:
         d = {"error": "unknown"}
         if state in ("asking", "gone"):
@@ -3121,7 +3156,8 @@ async def _r_get_rrc(reader, writer, method, path, headers, ip, identifier, secu
     insecure = not secure and tls.status().get("active") and tls.ca_pem() is not None
     await _send(writer, "200 OK", rrc_ui.render_page(user["room"], user["nick"],
                                                      lang, rec_url=rec, insecure=insecure,
-                                                     profile=user["nick"] if identifier.startswith("p:") else ""))
+                                                     profile=user["nick"] if identifier.startswith("p:") else "",
+                                                     inside=frontier.inside(identifier)))
 
 
 
@@ -3257,7 +3293,7 @@ async def _r_get_node_json(reader, writer, method, path, headers, ip, identifier
     info["proto"] = chain.PROTO        # the chain protocol (chain.py)
     st = chain.status()
     info["chain"] = st if st.get("enabled") else None
-    info["features"] = [f for f in features.ALL if features.enabled(f)]
+    info["features"] = [f for f in features.ALL if _shown(f)]
     # "rescue": a rescue start after failed ones (keepalive.py) --
     # no radio, no chain, no plugins for now.
     info["mode"] = keepalive.mode()
@@ -3303,7 +3339,7 @@ async def _r_get_chain_json(reader, writer, method, path, headers, ip, identifie
 async def _r_get_plugins_json(reader, writer, method, path, headers, ip, identifier, secure):
     # What the plugins add, for clients: their commands (to offer
     # as suggestions), the trigger prefix, and their pages.
-    await _send(writer, "200 OK", json.dumps(plugins.public_info()), "application/json")
+    await _send(writer, "200 OK", json.dumps(plugins.public_info(identifier)), "application/json")
 
 
 
@@ -3693,7 +3729,7 @@ async def _r_plugin_page(reader, writer, method, path, headers, ip, identifier, 
 async def _r_default(reader, writer, method, path, headers, ip, identifier, secure):
     lang = i18n.get_lang(identifier)
     await _send(writer, "200 OK", _page(_render_chat_page(lang) + (
-        _ask_drawer(lang) if features.enabled("files") or features.enabled("billboard") else ""), _stump_name()))
+        _ask_drawer(lang) if _shown("files") or _shown("billboard") else ""), _stump_name()))
 
 
 
@@ -3773,6 +3809,7 @@ async def _serve(reader, writer, secure=False):
         # FireFly app (its one-button /auth included) -- its address, as
         # before. Limits (guard.py) still count per address.
         identifier = _visitor(writer, headers, ip, method, path)
+        frontier.asks(identifier)
 
         # HTTPS (stump_tls.py): /admin, where a password is typed; the
         # voice recorder (/rrc/rec), the microphone needing a secure page;
@@ -3785,7 +3822,10 @@ async def _serve(reader, writer, secure=False):
         # otherwise it stays on HTTP, with no warning -- and the chat says
         # it isn't secure there (Rodrigo, 20 Dec).
         if not secure and method == "GET" and "plain=1" not in path and (
-                path.startswith("/admin") or path == "/rrc" or path.startswith("/rrc?")):
+                path.startswith("/admin") or path == "/rrc" or path.startswith("/rrc?")
+                # A tribe's member is known by their profile, on HTTPS only:
+                # every page that shows more to them tries it too.
+                or (frontier.on() and identifier != ip and path.split("?")[0].rstrip("/") in _GATED_PAGES)):
             target = tls.https_redirect(ip, path)
             if target:
                 await _send(writer, "200 OK", _https_upgrade_page(target, path))
@@ -3811,7 +3851,9 @@ async def _serve(reader, writer, secure=False):
 
         # A feature the technician turned off (features.py) is gone,
         # not just unlinked: every one of its addresses answers 404.
-        if features.path_blocked(path):
+        # So is, for someone in the lobby, what's behind the tribe's gate.
+        if features.path_blocked(path) or frontier.path_blocked(identifier, path):
+            await fserv.drain(reader, content_length)
             await _send(writer, "404 Not Found",
                         i18n.t("feature_off", i18n.get_lang(identifier)), "text/plain")
             return
@@ -3913,6 +3955,7 @@ async def _serve(reader, writer, secure=False):
         print("[barkeep] request error:", e)
         _not_kept(writer)
     finally:
+        frontier.asks(None)
         # Kept for a next request (HTTPS, _send said keep-alive): the
         # connection's loop (_handle) goes on; otherwise it closes here.
         if not getattr(writer, "_stump_kept", False):

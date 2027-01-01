@@ -11,7 +11,7 @@
 
 import time
 
-VERSION = "1.4"
+VERSION = "1.5"
 # Its card, the answer to a private message (Stump 1.0.0-beta.116, PLUGINS.md):
 # its name, what it does, its license and what it uses, how to use it.
 ABOUT = {
@@ -150,12 +150,18 @@ def _get(data, key):
     return _str((data or {}).get(key)) if isinstance(data, dict) else ""
 
 
-def _on(feature):
+def _on(feature, who=None):
+    """Is it offered here, and to this visitor (a tribe's gate, 1.0.0-beta.172)?"""
     try:
         import features
-        return features.enabled(feature)
+        on = features.enabled(feature)
     except Exception:
         return True
+    try:
+        import frontier
+    except ImportError:
+        return on                       # (a Stump from before it)
+    return on and frontier.offers(_lxmf_of(who), feature)
 
 
 def _mode():
@@ -178,6 +184,12 @@ def _lxmf_of(who):
 
 
 def _may_read(cid):
+    try:
+        import frontier
+        if frontier.on():
+            return bool(cid) and not frontier.shut(cid)
+    except ImportError:
+        pass
     try:
         import stumpid.core as sc
         return sc.can_read(cid) if cid else sc.AUTH_MODE != "mandatory"
@@ -202,13 +214,13 @@ def _head(title):
     return ("`c`!" + _inline(_name()) + "`!\n`a\n-\n>" + _inline(title) + "\n\n")
 
 
-def _nav():
+def _nav(who=None):
     links = ["`[" + _t("nav_home") + "`:/page/index.mu]"]
-    if _on("chat"):
+    if _on("chat", who):
         links.append("`[" + _t("nav_rooms") + "`:/page/rooms.mu]")
-    if _on("billboard"):
+    if _on("billboard", who):
         links.append("`[" + _t("nav_board") + "`:/page/board.mu]")
-    if _on("files"):
+    if _on("files", who):
         links.append("`[" + _t("nav_files") + "`:/page/files.mu]")
     return "\n-\n`F79d" + "  ".join(links) + "`f\n"
 
@@ -227,8 +239,8 @@ def _ago(ts):
     return _t("ago_d", n=s // 86400)
 
 
-def _off(feature_key):
-    return _head(_t(feature_key)) + _t("off") + "\n" + _nav()
+def _off(feature_key, who=None):
+    return _head(_t(feature_key)) + _t("off") + "\n" + _nav(who)
 
 
 # ── pages ────────────────────────────────────────────────────────────
@@ -245,9 +257,9 @@ def _index(path, data, who):
     out += _t("home_intro") + "\n\n"
     if _on("chat"):
         out += "`F79d`[" + _t("nav_rooms") + "`:/page/rooms.mu]`f  " + _t("home_rooms") + "\n"
-    if _on("billboard"):
+    if _on("billboard", who):
         out += "`F79d`[" + _t("nav_board") + "`:/page/board.mu]`f  " + _t("home_board") + "\n"
-    if _on("files"):
+    if _on("files", who):
         out += "`F79d`[" + _t("nav_files") + "`:/page/files.mu]`f  " + _t("home_files") + "\n"
     try:
         import rrc
@@ -260,8 +272,15 @@ def _index(path, data, who):
     return out
 
 
-def _room_list():
+def _room_list(cid=None):
+    """The rooms this visitor may see."""
     import rrc
+    try:
+        import frontier
+        if frontier.on():
+            return [r for r in rrc.room_names() if _room_open(r) and frontier.room_ok(cid, r)]
+    except ImportError:
+        pass
     return [r for r in rrc.room_names() if _room_open(r)]
 
 
@@ -269,10 +288,10 @@ def _rooms(path, data, who):
     if not _on("chat"):
         return _off("rooms_title")
     if not _may_read(_lxmf_of(who)):
-        return _head(_t("rooms_title")) + _t("mandatory") + "\n" + _nav()
+        return _head(_t("rooms_title")) + _t("mandatory") + "\n" + _nav(who)
     import rrc
     out = _head(_t("rooms_title"))
-    for r in _room_list():
+    for r in _room_list(_lxmf_of(who)):
         n = len(rrc.names_in_room(r))
         try:
             topic = rrc.topic(r, _lang()) or ""
@@ -282,16 +301,17 @@ def _rooms(path, data, who):
                 + _t("people", n=n) + ("  " + _inline(topic[:80]) if topic else "") + "\n")
         if _hub[0] is not None:
             out += "    " + _hub_link(r) + "\n"
-    return out + _nav()
+    return out + _nav(who)
 
 
 def _room_page(room, who, note=""):
     import rrc
+    lx = _lxmf_of(who)
     room = rrc.canon(room or rrc.MESH_ROOM)
-    if not _on("chat") or room not in _room_list():
-        return _head(_t("rooms_title")) + _t("no_room") + "\n" + _nav()
+    if not _on("chat") or room not in _room_list(lx):
+        return _head(_t("rooms_title")) + _t("no_room") + "\n" + _nav(who)
     if not _may_read(_lxmf_of(who)):
-        return _head("#" + room) + _t("mandatory") + "\n" + _nav()
+        return _head("#" + room) + _t("mandatory") + "\n" + _nav(who)
     out = _head("#" + room)
     lines = [m for m in rrc.since(room, 0) if m.get("kind") in ("msg", "me", "action", "system")][-ROOM_LINES:]
     if not lines:
@@ -315,7 +335,7 @@ def _room_page(room, who, note=""):
     out += "`F79d`[" + _t("refresh") + "`:/page/room.mu`room=" + room + "]`f\n"
     if _hub[0] is not None:
         out += _hub_link(room) + "  " + _t("hub_why") + "\n"
-    return out + _nav()
+    return out + _nav(who)
 
 
 def _room(path, data, who):
@@ -365,14 +385,14 @@ def _say(path, data, who):
     room = rrc.canon(_get(data, "var_room") or rrc.MESH_ROOM)
     msg = _get(data, "field_msg").strip()
     note = ""
-    if msg and _on("chat") and room in _room_list() and who:
+    if msg and _on("chat") and room in _room_list(_lxmf_of(who)) and who:
         note = _speak(who, room, msg)
     return _room_page(room, who, note)
 
 
 def _board_page(who, note=""):
-    if not _on("billboard"):
-        return _off("board_title")
+    if not _on("billboard", who):
+        return _off("board_title", who)
     import billboard
     out = _head(_t("board_title"))
     try:
@@ -399,7 +419,7 @@ def _board_page(who, note=""):
                 + " `B444`<40x3|body`>`b\n`F79d`[" + _t("notice_send") + "`:/page/notice.mu`title|body]`f\n")
     else:
         out += "`*" + _t("identify") + "`*\n"
-    return out + _nav()
+    return out + _nav(who)
 
 
 def _board(path, data, who):
@@ -411,14 +431,14 @@ def _notice(path, data, who):
     title = _get(data, "field_title").replace("\n", " ").strip()
     body = _get(data, "field_body").strip()
     note = ""
-    if title and who and _on("billboard"):
+    if title and who and _on("billboard", who):
         note = _speak(who, rrc.MESH_ROOM, "/post " + title + (" | " + body if body else ""))
     return _board_page(who, note)
 
 
 def _files(path, data, who):
-    if not _on("files"):
-        return _off("files_title")
+    if not _on("files", who):
+        return _off("files_title", who)
     import fserv
     out = _head(_t("files_title"))
     names = fserv._list_files()
@@ -430,7 +450,7 @@ def _files(path, data, who):
     if len(names) > FILES_SHOWN:
         out += _t("files_more", n=len(names) - FILES_SHOWN) + "\n"
     out += "\n" + _t("files_how") + "\n"
-    return out + _nav()
+    return out + _nav(who)
 
 
 def _size(n):

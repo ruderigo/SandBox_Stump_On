@@ -165,6 +165,9 @@ def rank(cid, room):
     r = _load()["roles"].get(k) if k else None
     if not r:
         return None
+    import frontier
+    if not frontier.inside(cid):
+        return None                     # (in the lobby: nobody's op from there)
     if _scopes_cover(r.get("op", []), room):
         return "op"
     if _scopes_cover(r.get("mod", []), room):
@@ -473,6 +476,10 @@ def command(client_id, room, text, lang):
     cmd = parts[0][1:].lower()
     args = parts[1:]
     usage = [i18n.t("mod_usage_" + cmd, lang)]
+    import frontier
+    inside = frontier.inside(client_id)
+    if cmd == "roles" and not inside:
+        return [frontier.refusal(lang)], None
     if cmd == "roles":
         return _roles(args, lang), None
     # The admin: the password first (/op and /deop: only the admin).
@@ -488,6 +495,8 @@ def command(client_id, room, text, lang):
         if not rooms._pw_ok(args[0], client_id):
             return ["✗ " + i18n.t("room_bad_pw", lang)], None
         admin, args = True, args[1:]
+    if not admin and not inside:
+        return [frontier.refusal(lang)], None      # (not even whether that room exists)
     if cmd == "bans":
         return _bans(client_id, args, admin, lang), None
     if not args:
@@ -609,6 +618,9 @@ def _list_add(what, key, label, cid, scope, by, rest, lang):
     if until:
         entries[key]["until"] = int(until)
     _save()
+    if what == "ban" and scope in (STUMP, rrc.DEFAULT_ROOM):
+        import frontier
+        frontier.banned(key)             # ... and of the tribe
     if what == "ban" and cid is not None:
         if scope in (STUMP, rrc.DEFAULT_ROOM):
             _shut_out(cid)               # a total ban: out of the chat altogether

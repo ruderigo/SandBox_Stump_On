@@ -94,8 +94,8 @@
   ],
   "hashes": {
     "fservbot/__init__.py": "f164090d81312df8",
-    "fservbot/core.py": "524672db1ea8a749",
-    "fservbot/templates.py": "07cafec55a529efe",
+    "fservbot/core.py": "831875f8c73dc4d0",
+    "fservbot/templates.py": "bb19df01617b1f42",
     "fservbot/install.py": "3963addd00d4556e",
     "fservbot/README.md": "b13272f8f4ea0a92"
   }

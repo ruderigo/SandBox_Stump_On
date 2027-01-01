@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0-beta.172
+
+**TribeNet, first step: the gate, on one Stump** (Rodrigo, 1 Jan 2027). A new pack, `tribenet`, makes a Stump a tribe's. It does nothing until you make a tribe in `/admin`, and a Stump without one doesn't change.
+- **The lobby.** Everyone starts there, except the admin. People in it talk together, see the gatekeepers, always, and can write to them. Of the rest nothing shows: no room, no name, no tile, no link.
+- **Gatekeepers** let people in and put them out. They send a code by private message: it works once, for that person only, for minutes, hours or days. A tap on it is enough; a browser guest then makes a profile, and is in.
+- **Behind the gate:** for files, billboard, About, tools and each pack, the admin chooses off, the tribe, or everyone.
+- **FireFly, Sideband and NomadNet** come to the lobby like anyone else, and have nothing to change (tried with FireFly's own code on a slow radio).
+- **Other Stumps are outside.** While a Stump is a tribe's, it shares no room and no name with them. Several Stumps in one tribe is the next step.
+- **Closed if in doubt.** If the pack isn't running, nobody is a member, rather than everybody; `/admin` says so and can open the Stump. The pack starts even after a start that was cut short, as `stumpid` does.
+
+**Security:** one fix on the welcome page and `/profile`, for a fault older than the gate. Please update every Stump.
+
+**For packs** (Plugin API 7): `stump.frontier()`. Nomadnet 1.5 shows its visitors what the gate lets them see.
+
+Tests: `tests/mp/tribe_gate.py`, `tests/pc/pc_tribe_gate_test.py`, `tests/pc/pc_portal_test.py`.
+
 ## 1.0.0-beta.171
 
 **Security: Operation Woodpecker, second pass.** Please update every Stump, computers and boards.

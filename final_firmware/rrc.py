@@ -34,6 +34,7 @@ import steady              # durations and ages (1.0.0-beta.110)
 import i18n
 import plugins
 import guard
+import frontier            # who is in the tribe, who in its lobby (1.0.0-beta.172)
 
 # A message's "ts" is Unix time on every Stump (1.0.0-beta.88). A board's
 # MicroPython counts from 2000, 946684800 s after Unix's 1970: without
@@ -164,7 +165,7 @@ def lora_refusal(lang):
 
 
 def room_allows(client_id, room):
-    return canon(room) != MESH_ROOM or lora_allows(client_id)
+    return frontier.room_ok(client_id, room) and (canon(room) != MESH_ROOM or lora_allows(client_id))
 
 
 def canon(room):
@@ -442,6 +443,8 @@ def send_voice(client_id, to_nick, mode, audio):
     no = mods.total_refusal(client_id, lang)
     if no:
         return ["✗ " + no]
+    if not frontier.sees_nick(client_id, target):
+        return [no_such(target)]
     no = voice_plan(target, lang).get("no")
     if no:
         return [no]
@@ -534,6 +537,8 @@ def _voice_may(client_id, target, ms, lang):
     no = mods.total_refusal(client_id, lang)
     if no:
         return "✗ " + no
+    if not frontier.sees_nick(client_id, target):
+        return no_such(target)
     return voice_plan(target, lang).get("no")
 
 
@@ -551,6 +556,8 @@ def send_sealed_voice(client_id, to_nick, ms, raw):
     raw = bytes(raw)
     if not 112 < len(raw) <= VOICE_MAX_BYTES:
         return [i18n.t("voice_bad", lang)]
+    if not frontier.may_seal(client_id, target, raw[:16].hex()):
+        return [no_such(target)]
     user, label = _users[client_id], voice_label_ms(ms)
     where = to = None
     cid = find_client_by_nick(target)
@@ -633,6 +640,8 @@ def send_voice_pieces(client_id, to_nick, ms, blob, part):
     pieces = split_pieces(blob)
     if pieces is None or (part and v["n"] + len(pieces) > VOICE_PIECES):
         return [i18n.t("voice_bad", lang)]
+    if not frontier.may_seal(client_id, target, pieces[0][:16].hex()):
+        return [no_such(target)]
     user, cid = _users[client_id], find_client_by_nick(target)
     if cid is None:
         return [no_such(target)]
@@ -1028,7 +1037,7 @@ def stump_nicks():
     out = []
     for cid in _stumps:
         u = _users.get(cid) or _reachable.get(cid)
-        if u is not None:
+        if u is not None and frontier.stump_ok(cid):
             out.append(u["nick"])
     return sorted(out)
 
@@ -1329,6 +1338,8 @@ def touch_user(client_id, nick=None, room=None):
             u["room"] = room
         u["last_seen"] = now
         _heard_again(u)
+    if frontier.on():
+        u["room"] = frontier.place(client_id, u["room"])     # (not a member: the lobby, whatever was asked)
     _from(client_id, u)
     _prune_users(now)
     return u
@@ -1503,6 +1514,7 @@ def names_marked(room):
     for cid, u in _users.items():
         if u["room"] == room and same_web(cid) is None and cid not in _hidden and not mods.total(cid):
             here[u["nick"]] = mods.mark(cid, room) + u["nick"]
+    frontier.names(room, here)
     return [here[n] for n in sorted(here)] + sorted(remote_names(room))
 
 
@@ -1510,13 +1522,16 @@ def names_marked(room):
 # Rooms and messages
 # ---------------------------------------------------------------------
 
-def room_names():
-    """'main' always first, the rest alphabetical -- a stable order, so
+def room_names(client_id=None):
+    """(client_id: as this person sees them; someone in the lobby, the lobby.)
+    'main' always first, the rest alphabetical -- a stable order, so
     the room list doesn't reshuffle under someone mid-click."""
     # #lora-mesh shows when there's a radio, on this Stump or on one it
     # reaches (1.0.0-beta.123, M1.4: a channel per transport that exists).
     others = sorted(r for r in _rooms if r != DEFAULT_ROOM
                     and not (r == MESH_ROOM and (no_lora() or not auto_open_ok(MESH_ROOM))))
+    if client_id is not None and frontier.on():
+        return [r for r in [DEFAULT_ROOM] + others if frontier.room_ok(client_id, r)]
     return [DEFAULT_ROOM] + others
 
 
@@ -1528,6 +1543,8 @@ def topic(room, lang=None):
     room = canon(room)
     if room == MESH_ROOM and no_lora():
         return "⊘ " + i18n.t("lora_none", lang or i18n.DEFAULT_LANG)
+    if frontier.on() and room in frontier.lobbies() and not _topics.get(room):
+        return frontier.topic(room, lang or i18n.DEFAULT_LANG)
     if room in _topics:
         return _topics[room]
     key = _DEFAULT_TOPIC_KEYS.get(room)
@@ -2275,7 +2292,7 @@ def _board_find(ref):
 
 def board_command(client_id, cmd, arg, lang):
     import features
-    if not features.enabled("billboard"):
+    if not features.enabled("billboard") or not frontier.offers(client_id, "billboard"):
         return [i18n.t("board_off", lang)]
     import billboard
     arg = (arg or "").strip()
@@ -2414,6 +2431,11 @@ def handle_input(client_id, room, text):
     no = mods.total_refusal(client_id, lang)
     if no and text.lower().split(" ", 1)[0] not in ("/help", "/?"):
         return ["✗ " + no], DEFAULT_ROOM if room != DEFAULT_ROOM else None
+    if frontier.on():
+        room = frontier.place(client_id, room)
+        no = frontier.line(client_id, room, text, lang)
+        if no is not None:
+            return no, None
     if _speaks(text) and not guard.allow("chat", client_id, CHAT_EVERY, CHAT_BURST):
         # Said in the log, so a "too fast" nobody expected can be traced
         # (who, which line).
@@ -2532,7 +2554,7 @@ def _handle_core(client_id, room, text, user, lang):
                 return "  [LoRa]" if LORA_LOCKED[0] and not no_lora() else ""
             sc = rooms.scope(r) if r not in (DEFAULT_ROOM, CHAIN_ROOM) else "local"
             return {"wifi": "  [Wi-Fi]", "lora": "  [LoRa ⚠]"}.get(sc, "")
-        return [rooms_line(r, len(names_in_room(r)), topic(r, lang)) + where(r) for r in room_names()], None
+        return [rooms_line(r, len(names_in_room(r)), topic(r, lang)) + where(r) for r in room_names(client_id)], None
 
     if cmd == "lora":
         # /lora, /lora invite <nick>, /lora uninvite <nick>: who may use the

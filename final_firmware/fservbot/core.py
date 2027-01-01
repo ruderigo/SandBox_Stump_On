@@ -223,7 +223,7 @@ def active_triggers():
     return out
 
 
-def _ctx():
+def _ctx(room=None):
     """Everything a template is allowed to know. Passed in rather than
     imported by templates.py so the template pack stays a file of plain
     text functions that can be rewritten without touching this engine."""
@@ -235,7 +235,7 @@ def _ctx():
     # lang: the bot's replies are posted into the room for everyone, so
     # they use the node's default language rather than any one reader's.
     return {"bot_name": BOT_NAME, "prefix": prefix(),
-            "triggers": active_triggers(), "lang": lang}
+            "triggers": active_triggers(), "lang": lang, "room": room}
 
 
 def maybe_respond(room, nick, text):
@@ -262,7 +262,7 @@ def maybe_respond(room, nick, text):
     if trig in arg_templates and trig not in _disabled:
         rest = text.split(" ", 1)[1] if " " in text else ""
         try:
-            return arg_templates[trig](_ctx(), rest)
+            return arg_templates[trig](_ctx(room), rest)
         except Exception as e:
             print("[fservbot] template '%s' failed: %s" % (trig, e))
             return None

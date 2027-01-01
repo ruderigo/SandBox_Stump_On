@@ -34,7 +34,7 @@ try:
 except ImportError:
     import json
 
-API_VERSION = 6
+API_VERSION = 7
 
 # In-house plugins: the only ones loaded in safe mode, and the only ones
 # allowed a gate priority below 20 (the access-control band).
@@ -332,6 +332,19 @@ class Api:
         import rrc
         self._seam(rrc.AUTO_OPEN, 0, fn, "the rooms that open by themselves")
 
+    def frontier(self, keeper):
+        """Who is in the tribe (frontier.py, API 7, 1.0.0-beta.172). keeper:
+        an object that answers member(cid) and gatekeeper(cid) -> bool,
+        gatekeepers() -> [(nick, cid or None)], stump(lxmf) -> bool, and is
+        told became(old cid, new cid) and banned(key). card(cid) -> bool:
+        whether this pack's own home-page card shows for them. The settings
+        go up, change and come down with frontier.put()."""
+        import frontier
+        self._seam(frontier.KEEPER, 0, (self.name, keeper), "the frontier")
+        import rrc
+        for room in frontier.lobbies():
+            rrc.create_room(room)            # (after a restart: open before anyone comes)
+
     def ready(self):
         """Whether this Stump has found the other Stumps on its Wi-Fi and its
         chat is open (arrivals.py, API 6). True at the latest 30 s after it
@@ -607,6 +620,9 @@ def _rate_ok(client_id):
 def _run_command(ctx, entry):
     import i18n, rrc
     plugin = entry["plugin"]
+    import frontier
+    if not frontier.offers(ctx.client_id, plugin):
+        return []                      # (a !word in the lobby, of a pack behind the gate)
     if entry["limit"] and not _rate_ok(ctx.client_id):
         return [rrc.tok_rate(i18n.t("plugin_rate", ctx.lang))]
     _bind(ctx, plugin)
@@ -695,6 +711,7 @@ def after(client_id, room, nick, text, lang):
     listeners. Returns the reply lines for the sender."""
     if _nothing_registered():
         return []
+    import frontier
     ctx = Ctx(client_id, room, nick, text, lang)
     out = []
     t = trigger()
@@ -704,7 +721,7 @@ def after(client_id, room, nick, text, lang):
         if entry and entry["trigger"] and _active(entry["plugin"]):
             out = _run_command(ctx, entry)
     for _, _, plugin, fn in list(_listeners):
-        if not _active(plugin):
+        if not _active(plugin) or not frontier.offers(client_id, plugin):
             continue
         _bind(ctx, plugin)
         ok, _ = _call(plugin, "listener", fn, ctx)
@@ -1330,6 +1347,10 @@ def load_all():
     each one guarded. Returns the names that are running."""
     st = _load_state()
     marker = _read_marker()
+    # A tribe's gate is access control too (frontier.py): without the pack
+    # that keeps it nobody is a member, so it starts as stumpid does.
+    import frontier
+    keeper = frontier.settings().get("by") if frontier.on() else None
     if marker is not None and _power_cut():
         # The board was unplugged, lost power, or its reset button was
         # pressed while it started: not a plugin's doing, so no safe mode
@@ -1341,7 +1362,7 @@ def load_all():
     if marker is not None:
         _safe["on"] = True
         culprit = marker.get("plugin")
-        if culprit in PROTECTED:
+        if culprit in PROTECTED or (culprit and culprit == keeper):
             # stumpid is the access control (and checks /admin's password):
             # never switched off for this. A board is reset while it starts
             # often enough on purpose -- Arborist and the Provisioner reset
@@ -1384,7 +1405,7 @@ def load_all():
             if name in st["off"]:
                 rec["state"] = "off"
                 continue
-            if _safe["on"] and name not in CORE_PLUGINS:
+            if _safe["on"] and name not in CORE_PLUGINS and name != keeper:
                 rec["state"] = "off"
                 rec["error"] = "safe mode"
                 continue
@@ -1468,14 +1489,15 @@ def safe_mode():
     return dict(_safe)
 
 
-def public_info():
+def public_info(client_id=None):
     """/plugins.json: what a client can offer its user."""
+    import frontier
     return {
         "api": API_VERSION,
         "trigger": trigger(),
         "plugins": [{"name": p["name"], "version": p["version"], "commands": p["commands"],
                      "pages": p["pages"]}
-                    for p in status() if p["state"] == "on"],
+                    for p in status() if p["state"] == "on" and frontier.offers(client_id, p["name"])],
     }
 
 
