@@ -238,7 +238,9 @@ import re
 names = " ".join(m["body"] for m in json.loads(get("/rrc/poll?room=wifi-mesh&since=0"))["messages"])
 nick = (re.findall(r"~[\w-]+", names) or ["~camroot"])[-1]
 reply = get("/rrc/send", ("/msg %s hello from the laptop" % nick).encode())
-time.sleep(20)
+t0 = time.time()                   # (a Stump sends again after 40 s without a receipt)
+while time.time() - t0 < 90 and "hello from the laptop" not in read_file(cam_log_path, cam_log):
+    time.sleep(2)
 cam.kill()
 cam.wait()
 out = read_file(cam_log_path, cam_log)

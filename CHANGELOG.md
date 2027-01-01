@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-beta.173
+
+**Security: Operation Woodpecker, third pass.** Please update every Stump, computers and boards.
+
+**For apps:** `/hello` takes the app's own code, and both sides sign a little more (`sig2`). The older form still works. See `CLIENT_QUICKSTART.md`, "With the app's own code".
+
+Tests: `tests/mp/urns_fuzz.py`, `tests/mp/identity_matrix.py`.
+
 ## 1.0.0-beta.172
 
 **TribeNet, first step: the gate, on one Stump** (Rodrigo, 1 Jan 2027). A new pack, `tribenet`, makes a Stump a tribe's. It does nothing until you make a tribe in `/admin`, and a Stump without one doesn't change.

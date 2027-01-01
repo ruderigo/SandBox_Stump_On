@@ -1,8 +1,8 @@
 # µReticulum bz2 decompressor
 # Ported from pyflate (pfalcon) — BSD/GPLv2
 #
-# Automatically uses native C module (bz2_fast) if available
-# for the current architecture, otherwise falls back to pure Python.
+# Compressing uses the native C module (bz2_fast) where there is one.
+# Decompressing is done here (1.0.0-beta.173), up to the size a resource may be.
 
 import io
 import sys
@@ -59,15 +59,6 @@ class _Bitfield:
         self.bitfield &= (1 << self.bits) - 1
         return r
 
-    def snoopbits(self, n):
-        while self.bits < n:
-            c = self.f.read(1)
-            if not c:
-                raise ValueError("bz2: unexpected end of data")
-            self.bitfield = (self.bitfield << 8) | c[0]
-            self.bits += 8
-        return (self.bitfield >> (self.bits - n)) & ((1 << n) - 1)
-
     def align(self):
         skip = self.bits & 7
         if skip:
@@ -117,15 +108,6 @@ class _HuffTable:
             d[x.symbol] = x.code
         self._bit_lengths = sorted(self._by_bits.keys())
 
-    def find(self, field):
-        for b in self._bit_lengths:
-            bits_val = field.snoopbits(b)
-            code = self._by_bits[b].get(bits_val)
-            if code is not None:
-                field.readbits(b)
-                return code
-        raise ValueError("bz2: huffman symbol not found")
-
 
 def _mtf(l, c):
     l.insert(0, l.pop(c))
@@ -162,11 +144,19 @@ def _bwt_reverse(data, end):
     return out
 
 
-def decompress(data):
-    """Decompress bz2-compressed bytes. Returns bytes."""
-    if _native:
-        return _native.decompress(data)
-    return _decompress_python(data)
+MOST = 16384             # resource.MAX_RESOURCE_SIZE: nothing bigger is ever taken
+BLOCK = 100000           # the smallest block bzip2 cuts at: less than that is one block
+
+
+def decompress(data, most=MOST):
+    """Decompress bz2-compressed bytes, `most` at most. Returns bytes.
+    ValueError for anything else: bigger, cut short, or not bz2."""
+    try:
+        return _decompress_python(data, most)
+    except ValueError:
+        raise
+    except Exception as e:                 # (junk can trip any step)
+        raise ValueError("bz2: " + type(e).__name__)
 
 
 def compress(data):
@@ -176,8 +166,11 @@ def compress(data):
     return None
 
 
-def _decompress_python(data):
-    """Pure Python fallback decompressor."""
+def _decompress_python(data, most):
+    # Before the last step (runs of 4 to 259 written in 5 bytes), a text is at
+    # most a quarter longer than itself.
+    held = most + most // 4 + 8
+    blocks = 0
     f = io.BytesIO(data)
 
     magic = f.read(2)
@@ -201,6 +194,9 @@ def _decompress_python(data):
         _crc = b.readbits(32)
 
         if blocktype == 0x314159265359:  # data block
+            blocks += 1
+            if blocks > 1 + most // BLOCK:
+                raise ValueError("bz2: more blocks than that much text has")
             if b.readbits(1):
                 raise ValueError("bz2: randomised not supported")
 
@@ -225,6 +221,8 @@ def _decompress_python(data):
             # Read selectors
             n_groups = b.readbits(3)
             n_selectors = b.readbits(15)
+            if not 2 <= n_groups <= 6 or not 1 <= n_selectors <= held // 50 + 2:
+                raise ValueError("bz2: bad table count")
 
             mtf_groups = list(range(n_groups))
             selectors = []
@@ -244,70 +242,105 @@ def _decompress_python(data):
                 for _s in range(n_symbols):
                     while b.readbits(1):
                         length -= (b.readbits(1) * 2) - 1
+                    if not 1 <= length <= 20:
+                        raise ValueError("bz2: bad code length")
                     lengths.append(length)
                 t = _HuffTable(lengths)
                 t.populate()
                 tables.append(t)
 
-            # Decode block
-            favourites = []
-            for i in range(256):
-                if used[i]:
-                    favourites.append(i)
-
-            sel_ptr = 0
-            decoded = 0
-            repeat = 0
-            repeat_power = 0
+            # Decode block. The bits are read right here, not with calls: it's
+            # most of the work, and a board does it in Python (see above).
+            favourites = [i for i in range(256) if used[i]]
+            steps = []
+            for t in tables:
+                # [(bits, {code: symbol})], and the longest code
+                steps.append([(n, t._by_bits[n]) for n in t._bit_lengths])
             buf = bytearray()
-            t = None
-
+            last = n_symbols - 1
+            sel_ptr = left = repeat = repeat_power = 0
+            have, field = b.bits, b.bitfield
+            size = len(data)
+            at = f.tell()
+            step = None
             while True:
-                decoded -= 1
-                if decoded <= 0:
-                    decoded = 50
-                    if sel_ptr < len(selectors):
-                        t = tables[selectors[sel_ptr]]
-                        sel_ptr += 1
-
-                r = t.find(b)
-
+                if not left:
+                    if sel_ptr >= n_selectors:
+                        raise ValueError("bz2: selectors used up")
+                    step = steps[selectors[sel_ptr]]
+                    sel_ptr += 1
+                    left = 50
+                left -= 1
+                for n, codes in step:
+                    while have < n:
+                        if at >= size:
+                            raise ValueError("bz2: unexpected end of data")
+                        field = (field << 8) | data[at]
+                        at += 1
+                        have += 8
+                    r = codes.get(field >> (have - n))
+                    if r is not None:
+                        have -= n
+                        field &= (1 << have) - 1
+                        break
+                else:
+                    raise ValueError("bz2: huffman symbol not found")
                 if r <= 1:
-                    if repeat == 0:
+                    if not repeat:
                         repeat_power = 1
                     repeat += repeat_power << r
                     repeat_power <<= 1
+                    if len(buf) + repeat > held:
+                        raise ValueError("bz2: too big")
                     continue
-                elif repeat > 0:
-                    buf.extend(bytes([favourites[0]]) * repeat)
+                if repeat:
+                    buf.extend(bytes((favourites[0],)) * repeat)
                     repeat = 0
-
-                if r == n_symbols - 1:
+                if r == last:
                     break
-                else:
-                    _mtf(favourites, r - 1)
-                    buf.append(favourites[0])
+                c = favourites.pop(r - 1)
+                favourites.insert(0, c)
+                buf.append(c)
+                if len(buf) > held:
+                    raise ValueError("bz2: too big")
+            b.bits, b.bitfield = have, field
+            f.seek(at)
 
             # Inverse BWT
+            if pointer >= len(buf):
+                raise ValueError("bz2: bad pointer")
             import gc; gc.collect()
             decoded_block = _bwt_reverse(buf, pointer)
             del buf
             gc.collect()
 
-            # Inverse RLE
-            i = 0
+            # Inverse RLE: after four the same, a count of how many more. What
+            # lies between two such runs is copied in one go.
             n = len(decoded_block)
+            i = start = same = 0
+            prev = -1
             while i < n:
-                if i < n - 4 and \
-                   decoded_block[i] == decoded_block[i + 1] == \
-                   decoded_block[i + 2] == decoded_block[i + 3]:
-                    v = decoded_block[i]
-                    count = decoded_block[i + 4] + 4
-                    output.extend(bytes([v]) * count)
-                    i += 5
-                else:
-                    output.append(decoded_block[i])
+                v = decoded_block[i]
+                i += 1
+                if v != prev:
+                    prev = v
+                    same = 1
+                    continue
+                same += 1
+                if same == 4:
+                    if i >= n:
+                        break
+                    count = decoded_block[i]
+                    if len(output) + i - start + count > most:
+                        raise ValueError("bz2: too big")
+                    output.extend(decoded_block[start:i])
+                    output.extend(bytes((v,)) * count)
                     i += 1
+                    start = i
+                    prev = -1
+            if len(output) + n - start > most:
+                raise ValueError("bz2: too big")
+            output.extend(decoded_block[start:])
 
             del decoded_block
             import gc; gc.collect()

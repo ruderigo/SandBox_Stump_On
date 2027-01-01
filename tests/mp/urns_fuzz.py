@@ -241,4 +241,41 @@ check("an announce flood: path and identity tables stay capped", len(Transport.p
       and len(Identity.known_destinations) <= 1024, (len(Transport.path_table), len(Identity.known_destinations)))
 check("... memory bounded", gc.mem_alloc() - m0 < 1024 * 1024, gc.mem_alloc() - m0)
 print("  %d ms for the flood" % time.ticks_diff(time.ticks_ms(), t0))
+
+# ── What comes in compressed ──────────────────────────────
+import ubinascii
+from urns import bz2dec
+hx = ubinascii.unhexlify
+FULL = hx("425a6839314159265359614b2ad50000204800c00000040008200030cc05536a4051c0f177245385090614b2ad50")
+OVER = hx("425a683931415926535952b94e6b0000204800c00000020008200030cc05536a4051c0f17724538509052b94e6b0")
+TEXT = hx("425a6839314159265359caec99050000639580400120002b29dea020009029a64626262052a9a8c4d0c4f5342704e49b93a2609b1382609b9352684d0992764e49e09d1351324c9304ec9a13527d2764c9304f64ec9b1324f82609fc5dc914e142432bb26414")
+SAID = b"A tree keeps its own count of years. " * 20
+
+
+def refused(f, *a):
+    """None, or what went wrong: not a ValueError, or taken."""
+    try:
+        f(*a)
+    except ValueError:
+        return None
+    except Exception as e:
+        return repr(e)
+    return "taken"
+
+
+check("compressed: a text, and the most a resource may be, come out whole",
+      bz2dec.decompress(TEXT) == SAID and bz2dec.decompress(FULL) == bytes(16384))
+check("... one byte more: refused", refused(bz2dec.decompress, OVER) is None, refused(bz2dec.decompress, OVER))
+odd = []
+for raw in (TEXT, FULL, OVER):
+    for m in mutants(raw, 150):
+        try:
+            if len(bz2dec.decompress(m)) > 16384:
+                odd.append(('too much', m))
+        except ValueError:
+            pass
+        except Exception as e:
+            odd.append((repr(e), m))
+check("... 450 damaged ones: taken or refused, nothing else", odd == [], odd[:2])
+
 print('FAILURES:', FAIL)

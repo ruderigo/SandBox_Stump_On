@@ -8,7 +8,7 @@ you hit `AUTH-CHALLENGE` cold and start reverse-engineering source.
 you're looking at (a forwarded zip, an older doc, a snippet someone
 pasted into chat) disagrees with what's there, the repo wins.
 
-**This page matches firmware 1.0.0-beta.172.** A section or rule added
+**This page matches firmware 1.0.0-beta.173.** A section or rule added
 after 1.0.0-beta.21 says which release brought it ("since 1.0.0-beta.N");
 everything in [CHANGELOG.md](../../CHANGELOG.md).
 
@@ -819,6 +819,17 @@ Both sides prove who they are:
    person chose>, "prefer": "wifi" | "lora"}` -> `{"hello": "done", "nick",
    "lxmf", "prefer"}`. A wrong or replayed signature: `403`. A name someone
    else has: `"error": "name"` (pick another, or let the person).
+
+**With the app's own code** (since 1.0.0-beta.173), what an app should use now:
+
+1. `GET /hello?c=<32 to 64 lowercase hex digits, new each time>` -> as above,
+   with `"sig2"` in place of `"sig"`: the Stump's signature over
+   `stump-hello:<nonce>:<lxmf>:<c>` (ASCII), with the `c` you sent.
+2. `POST /hello` with `"sig2"` in place of `"sig"`: your signature over
+   `app-hello:<nonce>:<lxmf>`, `lxmf` being the address you checked in 1.
+
+Once a Stump has answered you with `sig2`, don't take a plain `sig` from it
+any more. A Stump before beta.173 doesn't know `c` and answers with `sig`.
 
 `prefer` is the person's route, a toggle in the app like the Stump's own
 USB / Bluetooth switch: with `"lora"`, DMs to them go over LoRa even while

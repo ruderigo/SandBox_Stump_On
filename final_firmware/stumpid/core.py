@@ -185,6 +185,14 @@ def start_challenge(client_id):
     return nonce.hex()
 
 
+def bind_challenge(client_id, lxmf_hex):
+    """The answer to come is signed over "app-hello:<nonce>:<this Stump's
+    LXMF address>" (/hello's "sig2", 1.0.0-beta.173)."""
+    p = _pending.get(client_id)
+    if p is not None:
+        p["say"] = "app-hello:%s:%s" % (p["nonce"].hex(), lxmf_hex)
+
+
 def complete_challenge(client_id, pubkey_hex, signature_hex):
     """Verifies signature over the pending nonce, using the public key
     supplied HERE (not claimed earlier -- there is no earlier claim).
@@ -218,7 +226,7 @@ def complete_challenge(client_id, pubkey_hex, signature_hex):
     except Exception as e:
         return False, "bad public key: %s" % e
 
-    message = pending["nonce"].hex().encode()
+    message = (pending.get("say") or pending["nonce"].hex()).encode()
     if not check.validate(sig, message):
         return False, "signature does not match"
 

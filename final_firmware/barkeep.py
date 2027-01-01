@@ -3240,13 +3240,26 @@ async def _r_hello(reader, writer, method, path, headers, ip, identifier, secure
                "hello": _greeting(identifier, ip) or "done"}
         if me is not None:
             out["pub"] = ubinascii.hexlify(me.get_public_key()).decode()
-            out["sig"] = ubinascii.hexlify(me.sign((nonce + lx).encode())).decode()
+            # ?c= the app's own fresh code, signed too: "sig2"
+            # (1.0.0-beta.173). Without it, "sig", as older apps check.
+            c = _query(path, "c") or ""
+            if 32 <= len(c) <= 64 and all(ch in "0123456789abcdef" for ch in c):
+                out["sig2"] = ubinascii.hexlify(me.sign(("stump-hello:%s:%s:%s" % (nonce, lx, c)).encode())).decode()
+            else:
+                out["sig"] = ubinascii.hexlify(me.sign((nonce + lx).encode())).decode()
         await _send(writer, "200 OK", json.dumps(out), "application/json")
     else:
         body = await _read_small_body(reader, int(headers.get("content-length", "0")))
         try:
             d = json.loads(_text(body))
-            pub, sig = str(d["pub"]), str(d["sig"])
+            pub = str(d["pub"])
+            # "sig2": signed with this Stump's address in it
+            # (stumpid's bind_challenge).
+            if d.get("sig2"):
+                sig = str(d["sig2"])
+                sid.bind_challenge(identifier, (rrc.NODE or {}).get("lxmf") or "")
+            else:
+                sig = str(d["sig"])
         except (ValueError, KeyError, TypeError, AttributeError):
             await _send(writer, "400 Bad Request", json.dumps({"hello": "required", "error": "bad_request"}),
                         "application/json")
