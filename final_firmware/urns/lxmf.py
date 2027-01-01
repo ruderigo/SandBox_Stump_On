@@ -84,6 +84,9 @@ def _ask_announce(h):
         log("LXMF: couldn't ask for " + h.hex()[:8] + "'s announce: " + str(e), LOG_DEBUG)
 
 
+TRIBE = [None]              # fn(lxmf hex) -> a Stump of this tribe, proven (rrc_mesh)
+
+
 def gate_ok(message):
     """False when a closed Stump doesn't take this message (refused,
     counted, its sender's announce asked for)."""
@@ -92,8 +95,8 @@ def gate_ok(message):
         return True
     from .identity import Identity
     src = message.source_hash
-    if message.signature_validated and Identity.stamped(src):
-        return True
+    if message.signature_validated and (Identity.stamped(src) or TRIBE[0] is not None and TRIBE[0](src.hex())):
+        return True                       # (a tribe's Stumps ask each other no stamp: Rodrigo, 7 Dec)
     stamps.refuse("message", src, getattr(message, "receiving_interface", None))
     log("LXMF message from " + src.hex()[:8] + " refused: closed, and its sender isn't known from a stamped announce", LOG_NOTICE)
     _ask_announce(bytes(src))
@@ -735,7 +738,7 @@ class LXMRouter:
         _doing("sending an LXMF message")
 
         if via is not None:
-            return self._send_via(destination_hash, content, title, fields, via)
+            return self._send_via(destination_hash, content, title, fields, via, again)
 
         have_link = self._find_active_link_for(destination_hash) is not None
 
@@ -773,7 +776,9 @@ class LXMRouter:
 
         # Prefer an already-open link when the caller hasn't forced a method:
         # avoids a redundant path request when we can answer over the link.
-        if have_link and desired_method is None:
+        # (Not for again="sure": a packet of its own has a receipt, and the one
+        # it's for may have started again since, and not know the link.)
+        if have_link and desired_method is None and again != "sure":
             desired_method = LXMessage.DIRECT
 
         msg = LXMessage(
@@ -824,7 +829,11 @@ class LXMRouter:
             if len(rcs) > len(self.AGAIN_S):
                 self._agains.remove(x)
                 continue
-            msg.send()
+            road = getattr(msg, "road", None)          # (tied to one interface: that one again)
+            if road is not None:
+                msg.send(attached_interface=road)
+            else:
+                msg.send()
             r = msg.packet.receipt
             if r is not None and rcs[0] is not None:
                 r.set_timeout(60)
@@ -842,6 +851,8 @@ class LXMRouter:
                 log("LXMF message too big for one packet on " + str(interface), LOG_ERROR)
                 return None
             msg.send(attached_interface=interface)
+            if getattr(msg, "again", False):
+                self._send_again(msg)
         elif msg.method == LXMessage.OPPORTUNISTIC:
             msg.send()
             if getattr(msg, "again", False):
@@ -1012,7 +1023,7 @@ class LXMRouter:
                         and isinstance(v[1], bytes) and len(v[1]) == TICKET_LENGTH):
                     self.tickets[k] = v
 
-    def _send_via(self, destination_hash, content, title, fields, interface):
+    def _send_via(self, destination_hash, content, title, fields, interface, again=False):
         """One packet on one interface (the radio), whatever links or paths
         exist elsewhere: an open link over the Wi-Fi chain would otherwise
         carry it, and the radio would never transmit. Only what fits in a
@@ -1027,6 +1038,7 @@ class LXMRouter:
         source = Destination(self.delivery_identity, Destination.OUT, Destination.SINGLE, APP_NAME, "delivery")
         msg = LXMessage(destination=dest, source=source, content=self._packed(destination_hash, content),
                         title=title, fields=fields, desired_method=LXMessage.OPPORTUNISTIC)
+        msg.again, msg.road = again, interface
         if self._stamp_first(msg, destination_hash, dest, interface):
             return msg
         return self._dispatch(msg, dest, interface)
@@ -1060,7 +1072,8 @@ class LXMRouter:
         def deliver_on(link, owns_link):
             packed = message.packed
             # Single link packet capacity: ~415B after Token encryption
-            if len(packed) <= 415:
+            # again="sure": with a receipt, which one link packet hasn't.
+            if len(packed) <= 415 and getattr(message, "again", False) != "sure":
                 link.send(packed, const.CTX_NONE)
                 message.state = LXMessage.SENT
                 if sl(LOG_VERBOSE):

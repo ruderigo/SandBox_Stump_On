@@ -928,6 +928,8 @@ def _process_command(text, identifier, lang):
 
 def _stump_name():
     """The name given to this Stump, for the home page's title and tab."""
+    if frontier.on() and frontier.settings().get("name"):
+        return frontier.settings()["name"]          # (a tribe's Stumps are one: 1.0.0-beta.173)
     return (rrc.NODE or {}).get("name") or "Stump"
 
 
@@ -2879,7 +2881,7 @@ async def _r_get_rrc_poll(reader, writer, method, path, headers, ip, identifier,
         "hw": _hw_brief(_radio_editor(identifier, headers)),
         # Which node this is -- a client reaching it over Wi-Fi
         # and LoRa matches the two by this LXMF address.
-        "node": rrc.NODE,
+        "node": dict(rrc.NODE or {}, name=_stump_name()) if frontier.on() else rrc.NODE,
         # Its release: a page opened before an update loads itself again.
         "rel": (rrc.NODE_INFO or {}).get("release"),
         # Another one after each restart: message ids start again from 1.

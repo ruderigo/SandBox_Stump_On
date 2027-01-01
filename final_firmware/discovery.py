@@ -541,6 +541,13 @@ def caps():
     except Exception:
         pass
     try:
+        import frontier
+        tr = frontier.beacon()
+        if tr:
+            out["tr"] = tr                # which tribe (1.0.0-beta.174): an app shows its Stumps as one
+    except Exception:
+        pass
+    try:
         import fserv
         if fserv.sd_ok:
             total, free, _ = fserv.get_storage_stats()

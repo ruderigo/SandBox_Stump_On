@@ -1,8 +1,7 @@
 # TribeNet pack
 
-Makes a Stump a tribe's. This is the first step, the gate, on one Stump;
-several Stumps as one come next. Needs firmware 1.0.0-beta.172. It does
-nothing until you make a tribe.
+Makes a Stump a tribe's, and several Stumps one tribe. Needs firmware
+1.0.0-beta.174. It does nothing until you make a tribe.
 
 **Making one.** `/admin` → TribeNet → *Make the tribe*. Everyone is in the
 lobby from then on, except you. Nobody loses anything: profiles, keys,
@@ -35,7 +34,18 @@ The home page is always open.
 **The lobby.** Its name, and where it is: Wi-Fi, apps over the radio, both,
 two separate ones, or none (nobody new; members stay).
 
-**Other Stumps** are outside: while this one is the tribe's, its rooms and
+**Linking another Stump.** On a Stump of the tribe: `/admin` → TribeNet →
+make a code to link another Stump (10, 30 or 60 minutes). On the new one,
+with this pack: `/admin` → TribeNet → *Link to a tribe*, and the code. It
+takes the tribe's settings in place of its own. Its people keep their
+profiles and wait in the lobby, except the admin who linked it.
+
+Then they're one: the same rooms, people, gatekeepers, ops and bans, and
+somebody let in at one is in at all. Any of them can be off. Files and
+billboard stay each Stump's own. Any Stump of the tribe is trusted by the
+others, so link only those you look after.
+
+**Stumps outside the tribe** share nothing with it: while this one is the tribe's, its rooms and
 people aren't shared with them, nor theirs with it. The radio and the roads
 go on working for everyone.
 

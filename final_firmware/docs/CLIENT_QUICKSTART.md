@@ -8,7 +8,7 @@ you hit `AUTH-CHALLENGE` cold and start reverse-engineering source.
 you're looking at (a forwarded zip, an older doc, a snippet someone
 pasted into chat) disagrees with what's there, the repo wins.
 
-**This page matches firmware 1.0.0-beta.173.** A section or rule added
+**This page matches firmware 1.0.0-beta.174.** A section or rule added
 after 1.0.0-beta.21 says which release brought it ("since 1.0.0-beta.N");
 everything in [CHANGELOG.md](../../CHANGELOG.md).
 
@@ -556,6 +556,17 @@ and everything you ask answers as if the lobby were all there is.
 - A gatekeeper's code comes as a private message: `/enter K7Q2-9F3M`, sent
   back as a command. Worth a button. Then `→ #room`, and they're in.
 - Put out: the next answer says the lobby.
+
+**Several Stumps, one tribe** (since 1.0.0-beta.174). Its Stumps have the same
+members, rooms and roles; `people` and `/people` list everyone in the tribe,
+whichever Stump they're at, by their name alone.
+
+- The beacon's capabilities have `"tr"`, the same eight hex digits on every
+  Stump of one tribe: show them as one. It's a label anyone can copy, so
+  never take it as proof.
+- `"node"` in `/rrc/poll` names the tribe; its LXMF address is still that
+  Stump's. Files and billboard are each Stump's own.
+- An app that is a member is one on all of them, with no new code.
 
 ## Saying you're a Stump app (since 1.0.0-beta.53)
 

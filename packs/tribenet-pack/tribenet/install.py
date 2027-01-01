@@ -1,8 +1,8 @@
 # TribeNet: several Stumps, one tribe. Design: Rodrigo (16 Dec 2026, 1 Jan
-# 2027). This is step 1, the gate on one Stump:
+# 2027).
 #
-#   /admin → TribeNet   make the tribe, name the gatekeepers, choose what is
-#                       behind the gate, the lobby
+#   /admin → TribeNet   make the tribe or link this Stump to one, name the
+#                       gatekeepers, choose what is behind the gate, the lobby
 #   /p/tribenet/        a gatekeeper's page: who is in the lobby, the codes
 #                       out, the members
 #   /letin bob 6h       the same, in the chat and over LoRa
@@ -10,15 +10,16 @@
 #   /enter K7Q2-9F3M    what the code's owner types (or taps)
 #   /gate               who the gatekeepers are
 #
-# Who sees what is the core's (frontier.py); who is who, gate.py's.
+# Who sees what is the core's (frontier.py); who is who, gate.py's; what the
+# Stumps of a tribe tell each other, tribe.py's.
 
 import frontier
 import i18n
 import rrc
 
-from . import gate
+from . import gate, tribe
 
-VERSION = "0.1"
+VERSION = "0.2"
 STUMP_API = 7
 
 ABOUT = {
@@ -50,6 +51,8 @@ def setup(stump):
     stump.page("", _page, nav=h("card"), sub=h("card_sub"))
     stump.admin_panel("TribeNet", _panel, _panel_post)
     stump.every(60, gate.tick)
+    stump.every(2, tribe.tick)
+    stump.auto_open(lambda room: room != rrc.CHAIN_ROOM or not frontier.on())
 
 
 def _t(key, lang, **kw):
@@ -81,7 +84,7 @@ def _find(tok):
     isn't; or (None, None)."""
     low = str(tok or "").lstrip("~@").strip().lower()
     cid = rrc.find_client_by_nick(low) if low else None
-    if cid is not None and not str(cid).startswith("@") and not rrc.is_stump(cid):
+    if cid is not None and (not str(cid).startswith("@") or frontier.far_stump(cid)) and not rrc.is_stump(cid):
         return cid, None
     for k in list(gate.load()["m"]):
         if gate.entry(k) and gate.name(k).lower() == low:
@@ -95,6 +98,10 @@ def let_in(cid, by, seconds, lang):
     nick = rrc.nick_of(cid) or "?"
     if frontier.inside(cid):
         return _t("is_in", lang, who=nick)
+    if frontier.far_stump(cid):
+        # At another Stump of the tribe: it's made there, where they are.
+        return ("✓ " + _t("sent", lang, who=nick, time=_for(seconds, lang)) if frontier.event("let", cid, by, seconds)
+                else "✗ " + _t("cant_code", lang, who=nick))
     if mods.total(cid):
         return "✗ " + _t("is_banned", lang, who=nick)
     code = gate.make(cid, by, seconds)
@@ -239,7 +246,7 @@ def _page(req):
         f = req.form
         do, who = f.get("do"), f.get("who") or ""
         if do == "let":
-            who = _by_ref(who, list(rrc._users))
+            who = _by_ref(who, [c for c, _ in _in_lobby()])
             secs = gate.parse_time(f.get("time"))
             if who and secs:
                 note = let_in(who, rrc.get_user(req.client_id)["nick"], secs, lang)
@@ -253,15 +260,13 @@ def _page(req):
         out.append("<p role='status'><b>" + esc(note) + "</b></p>")
     codes = gate.codes()
     out.append("<h2>" + esc(_t("in_lobby", lang)) + "</h2><div class='panel'>")
-    lob, n = frontier.lobbies(), 0
-    for cid, u in sorted(rrc._users.items(), key=lambda kv: kv[1]["nick"].lower()):
-        if u["room"] not in lob or frontier.inside(cid) or rrc.same_web(cid) or cid in rrc._hidden:
-            continue
+    n = 0
+    for cid, u in _in_lobby():
         n += 1
         ks = gate.keys(cid)
         kind = "k_app" if ks and ks[0][:2] == "h:" else "k_profile" if ks and ks[0][:2] == "p:" else "k_guest"
         out.append("<p><b>" + esc(u["nick"]) + "</b> <small>" + esc(_t(kind, lang))
-                   + (" 🌙" if rrc.is_away(cid) else "") + "</small></p>")
+                   + (" 🌙" if (u.get("away") if "away" in u else rrc.is_away(cid)) else "") + "</small></p>")
         out.append(_btn("let", cid, esc(_t("do_let", lang)), _times(lang)))
     out.append(("" if n else "<p class='sub'>" + esc(_t("nobody", lang)) + "</p>") + "</div>")
     if codes:
@@ -275,6 +280,15 @@ def _page(req):
     out.append("<h2>" + esc(_t("members", lang)) + "</h2><div class='panel'>" + _members(
         lang, lambda k: _btn("out", k, esc(_t("do_out", lang))) if gate.may_put_out(k) else "") + "</div>")
     return "".join(out)
+
+
+def _in_lobby():
+    """[(client id, who they are)]: those waiting, here and at the tribe's
+    other Stumps, by name."""
+    lob = frontier.lobbies()
+    out = [(c, u) for c, u in rrc._users.items() if not rrc.same_web(c) and c not in rrc._hidden]
+    out += [(c, u) for c, u in rrc._reachable.items() if frontier.far_stump(c) and not u.get("gone")]
+    return sorted(((c, u) for c, u in out if u.get("room") in lob and not frontier.inside(c)), key=lambda x: x[1]["nick"].lower())
 
 
 def _members(lang, tail):
@@ -314,11 +328,22 @@ def _panel(lang, hidden):
     if not frontier.on():
         return ("<p class='sub'>" + T("intro") + "</p><p class='sub'>" + T("intro_stumps") + "</p>"
                 + _f(hidden, "make", "<label>" + T("tribe_name") + "<br><input name='name' required maxlength='"
-                     + str(NAME_MAX) + "' value='" + esc((rrc.NODE or {}).get("name") or "") + "'></label>", T("make")))
+                     + str(NAME_MAX) + "' value='" + esc((rrc.NODE or {}).get("name") or "") + "'></label>", T("make"))
+                + _link_part(T, hidden))
     s, b = frontier.settings(), frontier.lobby()
     me = frontier.who()
     out = ["<p><b>" + esc(s.get("name") or "") + "</b></p><p class='sub'>" + (
         T("me_in", who=rrc.nick_of(me) or "?") if me and frontier.inside(me) else T("me_out")) + "</p>"]
+    # The Stumps
+    rows = ["<p><b>" + esc((rrc.NODE or {}).get("name") or "?") + "</b> <small>" + T("this_one") + "</small></p>"]
+    for x in tribe.stumps():
+        rows.append("<p><b>" + esc(x["name"]) + "</b> <small>" + (T("linked") if x["here"] else T("not_heard")) + "</small></p>")
+    out.append("<h3>" + T("stumps") + "</h3>" + "".join(rows))
+    for code, left in tribe.codes():
+        out.append("<p>" + T("code_shown") + "<br><b style='font-size:1.3em;letter-spacing:.05em'>" + esc(code) + "</b><br><small>"
+                   + T("left", time=_for(left, lang)) + "</small></p>")
+    out.append(_f(hidden, "newcode", "<label>" + T("link_for") + "<br><select name='min'>" + "".join(
+        "<option value='%d'>%s</option>" % (m, esc(_for(m * 60, lang))) for m in tribe.MINUTES) + "</select></label>", T("newcode")))
     # Gatekeepers
     rows = []
     for k in sorted((k for k, e in gate.load()["m"].items() if e.get("g") and gate.entry(k)),
@@ -357,6 +382,63 @@ def _panel(lang, hidden):
     return "".join(out)
 
 
+def _link_part(T, hidden):
+    now = tribe.linking()
+    return ("<h3>" + T("link") + "</h3><p class='sub'>" + T("link_note") + "</p>"
+            + ("<p role='status'><b>" + T("link_" + now) + "</b></p>" if now else "")
+            + _f(hidden, "link", "<label>" + T("link_code") + "<br><input name='code' required maxlength='20' autocomplete='off' "
+                 "autocapitalize='characters' spellcheck='false' placeholder='XXXX-XXXX-XXXX'></label>", T("link")))
+
+
+def linked(secret, me, h):
+    """Another Stump of the tribe said yes: this one is the tribe's from now on.
+    Its own ops, bans and rooms' levels don't come with it; its profiles do."""
+    import mods
+    for k in ("roles", "bans", "mutes"):
+        mods._load()[k] = {}
+    mods._load()["t"] = []
+    sid, tiers = tribe._tiers()
+    for room in list(tiers):
+        sid.set_room_tier(room, "open")
+    gate.forget()
+    tribe.reset()
+    gate.load()["k"] = secret
+    if me:
+        gate.admit(me, gate.name(me), admin=True)
+    if not frontier.put({"by": _api[0].name, "name": "", "mods": {},
+                         "lobby": {"on": True, "room": _free_room(frontier.LOBBY), "wifi": True, "lora": True, "two": False}}):
+        gate.forget()
+        return False
+    _no_wifi_room()
+    mods._save()
+    gate.load()["st"] = {h: ""}
+    # The tribe's settings win over these, whatever they are.
+    gate.load()["v"] = {"s": [0, "", tribe._sum(tribe._canon(tribe._facts()["s"]), 4)]}
+    gate.save()
+    print("[tribenet] linked to a tribe")
+    tribe.hello(h)
+    return True
+
+
+def _no_wifi_room():
+    """#wifi-mesh is for Stumps that aren't one: a tribe's rooms are all shared."""
+    if not rrc.IN_CHAIN[0] and rrc.room_exists(rrc.CHAIN_ROOM):
+        for c, u in rrc._users.items():
+            if u["room"] == rrc.CHAIN_ROOM:
+                u["room"] = rrc.DEFAULT_ROOM
+        rrc._rooms.pop(rrc.CHAIN_ROOM, None)
+
+
+def features_from(mods_):
+    """What the tribe switched off, or on again, on this Stump as on all."""
+    import features
+    import settings
+    feats = [x for x in features.ALL if features.enabled(x)]
+    new = [x for x in features.ALL if (x in feats and mods_.get(x) != "off") or (x not in feats and mods_.get(x) in ("tribe", "all"))]
+    if new != feats:
+        settings.apply({"FEATURES": new})
+
+
 def _me():
     """The admin, as a person: the profile of the browser they're in, or None."""
     me = frontier.who()
@@ -372,6 +454,7 @@ def _panel_post(f, lang):
         if frontier.on() or not name:
             return T("not_done")
         gate.forget()
+        tribe.reset()
         me = _me()
         if me:
             gate.admit(me, gate.name(me), admin=True)       # (first: never seen in the lobby)
@@ -380,9 +463,22 @@ def _panel_post(f, lang):
         if not ok:
             gate.forget()
             return T("not_saved")
+        _no_wifi_room()
         return T("made", name=name) + " " + (T("made_in") if me else T("made_out"))
+    if do == "link":
+        if frontier.on():
+            return T("not_done")
+        return T("link_asking") if tribe.link(f.get("code"), _me()) else T("link_bad")
     if not frontier.on():
         return T("not_done")
+    if do == "newcode":
+        try:
+            m = int(f.get("min"))
+        except (TypeError, ValueError):
+            m = 0
+        if m not in tribe.MINUTES:
+            return T("not_done")
+        return T("newcode_made", code=tribe.new_code(m))
     if do == "keeper":
         cid, key = _find(f.get("who"))
         if cid is not None:
@@ -412,7 +508,8 @@ def _panel_post(f, lang):
         if not frontier.put(None):
             return T("not_saved")
         gate.forget()
-        return T("left")
+        tribe.leave()
+        return T("left_it")
     return T("not_done")
 
 
@@ -431,11 +528,10 @@ def _save_modules(f, T):
                 feats.remove(m)
             elif o != "off" and m not in feats:
                 feats.append(m)
-            if o == "off":
-                continue
         s["mods"][m] = o
     if not frontier.put(s):
         return T("not_saved")
+    tribe.changed()
     if sorted(feats) != sorted(was):
         settings.apply({"FEATURES": [x for x in features.ALL if x in feats]})
     return T("saved")
@@ -458,4 +554,7 @@ def _save_lobby(f, T):
         return T("room_taken", room=room)
     s["lobby"] = {"on": r != "off", "room": room, "two": r == "two",
                   "wifi": r in ("both", "wifi", "two", "off"), "lora": r in ("both", "lora", "two", "off")}
-    return T("saved") if frontier.put(s) else T("not_saved")
+    if not frontier.put(s):
+        return T("not_saved")
+    tribe.changed()
+    return T("saved")

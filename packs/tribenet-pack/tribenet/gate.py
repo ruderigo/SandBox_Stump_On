@@ -29,7 +29,7 @@ SAVE_S = 600
 LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"      # 32: no 0 or O, no 1 or I
 FILE_NAME = "tribenet.json"
 
-_db = [None]             # {"m": {key: {"n": name, "by", "id", "g": gatekeeper, "a": admin}}, "c": {key: {...}}}
+_db = [None]             # (and "k", "v", "o", "st": tribe.py's) {"m": {key: {"n": name, "by", "id", "g": gatekeeper, "a": admin}}, "c": {key: {...}}}
 _saved = [0]
 _path = [None]
 
@@ -57,7 +57,12 @@ def save():
     for c in d["c"].values():
         c["left"], c["at"] = left(c), now
     _saved[0] = now
-    return store.save_json(_file(), d, "tribenet")
+    ok = store.save_json(_file(), d, "tribenet")
+    HOOK[0]()
+    return ok
+
+
+HOOK = [lambda: None]    # tribe.py: something changed here, for the other Stumps
 
 
 def reset(path=None):
@@ -79,7 +84,10 @@ def forget():
 
 def keys(cid):
     """The identities this person has shown, the surest first."""
-    s, out = str(cid or ""), []
+    s = str(cid or "")
+    if s[:1] == "@":
+        k = far_key(s)
+        return [k] if k else []
     if rrc._is_lxmf(s):
         try:
             import rrc_mesh
@@ -139,10 +147,38 @@ def here(key):
     """Their client id here now (or reachable), or None."""
     if key[:2] == "p:" or key[:2] == "c:":
         cid = key if key[:2] == "p:" else key[2:]
-        return cid if cid in rrc._users else None
+        return cid if cid in rrc._users else _far(key)
     h = key[2:]
     web = rrc.same_web(h)
-    return web or (h if h in rrc._users or h in rrc._reachable else None)
+    return web or (h if h in rrc._users else None) or _far(key) or (h if h in rrc._reachable else None)
+
+
+def _far(key):
+    """Their contact ("@<stump>:<name>") when they're at another Stump of the
+    tribe, or None."""
+    import rrc_mesh
+    for cid, r in rrc_mesh._remote.items():
+        if r.get("gone") or not frontier.tribe(r["h"]):
+            continue
+        if (r["nick"].lower() == key[2:]) if key[:2] == "p:" else (key[:2] == "h:" and r.get("ident") == key[2:10]):
+            return cid
+    return None
+
+
+def far_key(cid):
+    """Who a contact at another Stump of the tribe is: "p:<profile>", or a
+    member's "h:<address>" (their Stump says its first 8), or None."""
+    import profiles, rrc_mesh
+    r = rrc_mesh._remote.get(cid)
+    if r is None:
+        return None
+    if profiles.is_registered(r["nick"]):
+        return "p:" + r["nick"].lower()
+    if r.get("ident"):
+        for k in load()["m"]:
+            if k[:2] == "h:" and k[2:10] == r["ident"]:
+                return k
+    return None
 
 
 # -- what the core asks (frontier.py) -----------------------------------------------
@@ -159,7 +195,26 @@ class Keeper:
         return sorted((name(k), here(k)) for k, e in load()["m"].items() if e.get("g") and entry(k))
 
     def stump(self, h):
-        return False                 # (step 2: several Stumps as one)
+        from . import tribe
+        return tribe.proven(h)
+
+    def far_key(self, cid):
+        return far_key(cid)
+
+    def tribe_id(self):
+        from . import tribe
+        return tribe.tribe_id()
+
+    def changed(self):
+        HOOK[0]()
+
+    def event(self, kind, cid, *args):
+        from . import tribe
+        return tribe.event(kind, cid, *args)
+
+    def mail(self, h, text):
+        from . import tribe
+        tribe.mail(h, text)
 
     def became(self, old, new):
         became(old, new)

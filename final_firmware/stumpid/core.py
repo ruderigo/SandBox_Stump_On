@@ -508,6 +508,8 @@ def _save_state():
         return
     data = {"mode": AUTH_MODE, "rooms": {r: p["tier"] for r, p in _room_policy.items()}}
     store.save_json(STATE_FILE, data, "stumpid")
+    import frontier
+    frontier.changed()
 
 
 def load_state():

@@ -1,7 +1,7 @@
 {
   "plugin": "tribenet",
-  "title": "TribeNet (a tribe's gate: lobby, gatekeepers, codes)",
-  "version": "0.1",
+  "title": "TribeNet (a tribe: its gate, its Stumps)",
+  "version": "0.2",
   "plugin_api": 7,
   "summary": "Makes a Stump a tribe's, from /admin. Everyone starts in the lobby; gatekeepers let people in with a one-time code; what's for the tribe doesn't show from the lobby. Does nothing until a tribe is made.",
   "modifies_core_files": false,
@@ -12,7 +12,8 @@
     "/enter /gate /letin /putout (slash only)",
     "a page, /p/tribenet/, for gatekeepers",
     "a section in /admin",
-    "every 60 s: codes past their time go"
+    "every 60 s: codes past their time go",
+    "every 2 s: what the Stumps of a tribe tell each other, in messages titled #tribe"
   ],
   "runtime_storage": {
     "path": "tribenet.json, beside profiles.json (the SD card, or flash without one); the gate's settings in flash, frontier.json",
@@ -27,12 +28,14 @@
     "tribenet/gate.py",
     "tribenet/install.py",
     "tribenet/strings.py",
+    "tribenet/tribe.py",
     "tribenet/plugin.json"
   ],
   "hashes": {
     "tribenet/__init__.py": "acb4cc828373d259",
-    "tribenet/gate.py": "92e54b57b2ad7a4d",
-    "tribenet/install.py": "6b4e5cdd528e92b6",
-    "tribenet/strings.py": "ee956a0e0290dbe7"
+    "tribenet/gate.py": "a1bd65ed94e84501",
+    "tribenet/install.py": "05db80325b1c49b0",
+    "tribenet/strings.py": "71f122f6c3d88ef8",
+    "tribenet/tribe.py": "9e34b85f51b71b9d"
   }
 }

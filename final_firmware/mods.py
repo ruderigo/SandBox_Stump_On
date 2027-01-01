@@ -84,8 +84,10 @@ def _load():
 
 def _save():
     try:
-        import store
-        return store.save_json(_file(), _load(), "mods")
+        import store, frontier
+        ok = store.save_json(_file(), _load(), "mods")
+        frontier.changed()
+        return ok
     except Exception as e:
         print("[mods] not saved:", e)
         return False
@@ -117,6 +119,9 @@ def holder(cid):
         return "h:" + lx
     if s.startswith("p:") and len(s) > 2:
         return s
+    if s.startswith("@"):
+        import frontier
+        return frontier.far_key(s)          # (at another Stump of the tribe: the same person)
     return None
 
 
@@ -125,7 +130,7 @@ def _key(cid):
     else someone on another Stump ("r:@<stump>:<nick>")."""
     s = str(cid or "")
     if s.startswith("@"):
-        return "r:" + s
+        return holder(s) or "r:" + s
     return holder(s) or ("c:" + s)
 
 
@@ -592,6 +597,8 @@ def _kick(key, label, cid, scope, by, reason, lang):
         now = steady.s()
         for k in [k for k, t in _kicked.items() if t <= now]:
             del _kicked[k]
+    import frontier
+    frontier.event("kick", cid, scope)
     if cid is not None:
         _move_out(cid, scope)
         _tell(cid, i18n.t("mod_you_kicked_by", lang, room=scope, by=by, why=reason or "-"))

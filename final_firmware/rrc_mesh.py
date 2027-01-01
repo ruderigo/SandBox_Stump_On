@@ -168,7 +168,15 @@ def _remote_seen(h, nick, who, ident=None):
     if ident:
         r["ident"] = ident
     was = rrc._reachable.get(cid) or {}
-    rrc.set_reachable(cid, nick + "@" + who)
+    shown = nick + "@" + who
+    if frontier.tribe(h):
+        if "p:" + nick.lower() in rrc._users:
+            _remote.pop(cid)                  # (their profile, open here too: here)
+            rrc.drop_reachable(cid)
+            return None
+        import profiles                       # (a profile's name is its owner's, on every Stump)
+        shown = nick if profiles.is_registered(nick) else was.get("nick") or rrc.free_nick(nick, cid)
+    rrc.set_reachable(cid, shown)
     if "room" in was and not was.get("gone"):
         rrc.set_where(cid, was["room"], was["away"])      # (a line of theirs doesn't say it: their Stump's list does)
     return cid
@@ -338,6 +346,11 @@ def _take_in_chain_stumps(router):
     for h in list(rrc._stumps):
         if not frontier.stump_ok(h):
             continue                 # (not of this tribe)
+        if frontier.on():
+            # Of this tribe: a peer while there's a way to it.
+            if _alive(h, now) and (_has_path(h) or _radio_reachable(h)):
+                _get_peer(h, _known_name(router, h))["last_seen"] = now
+            continue
         if not _alive(h, now):
             # No announce has confirmed its route for STUMP_QUIET_S: gone (a
             # board set up again under a new identity, one switched off).
@@ -485,9 +498,20 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
     #lora-mesh: the radio's room, shared by the Stumps."""
     who = peer["nick"]
     me = (rrc.NODE or {}).get("name") or "?"
+    ours = frontier.tribe(dest_hash_hex)
+
+    def named(nick):
+        # As this Stump's people read it: a tribe's, by their name alone.
+        if not ours:
+            return nick + "@" + who
+        cid = "@" + dest_hash_hex + ":" + nick.lower()
+        return (rrc._reachable.get(cid) or {}).get("nick") or nick
     t = rrc.canon((title or "").lstrip("#"))
     if t in (rrc.MESH_ROOM, rrc.CHAIN_ROOM):
         room = t
+    elif ours:
+        # One set of rooms: one not open here yet opens.
+        room = t if t and rrc.clean_room(t) == t and rrc.create_room(t)[0] else None
     elif t and rrc.clean_room(t):
         # Another room with a scope (1.0.0-beta.62): only if this Stump
         # shares it with that one; else its lines aren't for here.
@@ -577,10 +601,10 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
                 # That Stump itself answering (its BarKeep, its fserv bot, a
                 # "no one by that name"): in the thread with the Stump, not
                 # "who@who" -- also under its name as typed (kit finding 12).
-                frm = who
+                frm = who if not ours else _bot_name()
             else:
                 _remote_seen(dest_hash_hex, nick, who)
-                frm = nick + "@" + who
+                frm = named(nick)
                 _wrote(dest_hash_hex, to)
             if body.startswith(rrc.SEALED_PREFIX):
                 _sealed_in(router, dest_hash_hex, frm, to, body)
@@ -618,14 +642,16 @@ def _from_stump(dest_hash_hex, peer, text, router=None, title=""):
             nick, body = line[1:].split("> ", 1)
             if nick and " " not in nick:
                 _remote_seen(dest_hash_hex, nick, who)
-                rrc.post(room, nick + "@" + who, body, via=dest_hash_hex)
+                rrc.post(room, named(nick), body, via=dest_hash_hex)
                 continue
         if line.startswith("* ") and " " in line[2:]:
             nick, body = line[2:].split(" ", 1)
-            rrc.post(room, nick + "@" + who, body, kind="action", via=dest_hash_hex)
+            rrc.post(room, named(nick), body, kind="action", via=dest_hash_hex)
             continue
         if line[:1] in ("✓", "✗", "✎", "→", "⊖", "⊘", "⧗"):
             continue           # an older Stump's room notices: not chat
+        if ours:
+            continue
         rrc.post(room, who, line, via=dest_hash_hex)
 
 
@@ -739,7 +765,10 @@ def _people_in(h, who, line):
     listed = set()
     for r in rooms:
         for nick, ident, away in rooms[r]:
+            new = "@" + h + ":" + nick.lower() not in _remote
             cid = _remote_seen(h, nick, who, ident)
+            if cid and new and frontier.tribe(h):
+                _tribe_arrival(cid, nick)
             if cid:
                 listed.add(cid)
                 _remote[cid]["rooms"] = set([r])
@@ -750,6 +779,15 @@ def _people_in(h, who, line):
         if not _remote[cid].get("rooms") and now - _remote[cid]["seen"] < NAMES_EVERY:
             continue
         _contact_left(cid)
+
+
+def _tribe_arrival(cid, nick):
+    """Someone of the tribe is at another Stump: what waited for them here
+    goes to them there."""
+    import profiles
+    rec = profiles.get(nick)
+    if rec and rec.get("pub"):
+        rrc._deliver_held(cid, rrc._lxmf_address(bytes.fromhex(rec["pub"])).hex())
 
 
 def _contact_left(cid):
@@ -767,7 +805,7 @@ def _contact_left(cid):
 
 def _one_room_with(room, h):
     """Is this room one with Stump h's (for /names)?"""
-    if room in (rrc.MESH_ROOM, rrc.CHAIN_ROOM):
+    if room in (rrc.MESH_ROOM, rrc.CHAIN_ROOM) or frontier.tribe(h):
         return True
     import rooms
     return rooms.shares(room, h, _room_chain(h))
@@ -991,7 +1029,8 @@ def _prune_peers(now):
             _was[h] = (p["room"], now, p["nick"])   # back there if it comes back (_back_room)
             if len(_was) > MAX_MESH_PEERS:
                 _was.pop(min(_was, key=lambda k: _was[k][1]))
-        rrc.system(p["room"], rrc.ev_leave("~" + p["nick"]))
+        if "tribe" not in p:
+            rrc.system(p["room"], rrc.ev_leave("~" + p["nick"]))
         rrc.drop_user(h)
         if h in _reach:
             # Still announcing: stays reachable by DM, and continues
@@ -1040,6 +1079,13 @@ def _get_peer(dest_hash_hex, display_name, message=None):
         # otherwise land an unqualified peer straight inside a tiered
         # room with no check at all, since they never typed a command
         # stumpid's dispatch layer could intercept.
+        if frontier.tribe(dest_hash_hex):
+            # Another Stump of the tribe: in no room and on no list; its
+            # people are (_flush_tribe).
+            _peers[dest_hash_hex] = {"nick": nick, "room": rrc.DEFAULT_ROOM, "home_room": rrc.DEFAULT_ROOM, "stump": True,
+                                     "last_seen": now, "last_sent_id": _room_now(), "lora_sent_id": _room_now(),
+                                     "last_dm_id": 0, "tribe": _room_now()}
+            return _peers[dest_hash_hex]
         redirected = False
         redirect_reason = None
         ident = plugins.service_lookup("identity")
@@ -1869,10 +1915,16 @@ def on_message(router, message):
         # message whose sender isn't known from a stamped announce: the
         # gate, urns/lxmf.py gate_ok, 1.0.0-beta.94.)
         if not getattr(message, "signature_validated", True) and _strict():
+            if _is_tribe_mail(message):
+                return
             if frontier.on() and _hold_newcomer(router, message, dest_hash_hex):
                 return               # (someone new at a tribe's lobby: their introduction first)
             print("[rrc_mesh] ignored a message from %s: its sender can't be verified yet "
                   "(no announce heard), and this node isn't open" % dest_hash_hex[:8])
+            return
+        if _is_tribe_mail(message):
+            if getattr(message, "signature_validated", False):
+                frontier.mail(dest_hash_hex, message.content_as_string() or "")
             return
         if frontier.on() and not frontier.stump_ok(dest_hash_hex) and _a_stumps(dest_hash_hex, message):
             _not_ours(router, message)
@@ -1925,6 +1977,14 @@ def on_message(router, message):
             except Exception as e:
                 print("[rrc_mesh] kept announce:", e)
 
+        if frontier.tribe(dest_hash_hex):
+            peer = _get_peer(dest_hash_hex, display_name, message)
+            peer["last_seen"] = steady.s()
+            text0 = (message.content_as_string() or "").strip()
+            if text0.startswith("[DM>") and _voice_in(router, dest_hash_hex, peer, message, text0):
+                return
+            _from_stump(dest_hash_hex, peer, text0, router, title0)
+            return
         first_contact = dest_hash_hex not in _peers
         peer = _get_peer(dest_hash_hex, display_name, message)
         _named(router, dest_hash_hex)
@@ -2072,7 +2132,7 @@ def _introduce(h, text):
     try:
         if not frontier.sees_nick(h, bits[1]):
             return
-        k = rrc.key_of(nick=bits[1]) if "@" not in bits[1] else rrc.remote_key(bits[1])[0]
+        k = rrc.key_of(nick=bits[1]) if not rrc.is_far(bits[1]) else rrc.remote_key(bits[1])[0]
         # (Someone on LoRa too, since 1.0.0-beta.158: their own announce,
         # as this Stump heard it.)
         if k and k["addr"] != h:
@@ -2165,6 +2225,131 @@ def _tier_suffix(room):
 # Another Stump that isn't of this tribe: nothing of its rooms or people
 # comes in, and nothing of this one's goes to it.
 
+TRIBE_TITLE = "#tribe"        # (titled as the key lines are: to a Stump without the pack, nobody's words)
+
+
+def _is_tribe_mail(message):
+    try:
+        return (message.title_as_string() or "") == TRIBE_TITLE
+    except Exception:
+        return False
+
+
+def tribe_mail(h, text):
+    """The pack's word to another Stump (frontier.mail there). False: this
+    Stump isn't on the network yet."""
+    if _the_router[0] is None:
+        return False
+    _send_queue.append((_the_router[0], bytes.fromhex(h), text, TRIBE_TITLE))
+    _answer_now()
+    return True
+
+
+def _bot_name():
+    try:
+        import barkeep
+        return barkeep.BOT_NAME
+    except Exception:
+        return "BarKeep"
+
+
+PEOPLE_LORA_S = 120          # the tribe's list by radio: this far apart at least
+
+
+def _flush_tribe(router, h, peer):
+    """Another Stump of this tribe: who is here and where, every room's new
+    lines, and the private messages for its people. Over Wi-Fi when there's a
+    road, else by radio; a room set -wifi never goes by radio."""
+    import rooms
+    try:
+        air = _sibling_iface(bytes.fromhex(h)) is None
+    except Exception:
+        air = True
+    put = _queue_lora if air else _queue_wifi
+    now, last = steady.s(), peer.get("people")
+    if last is None or now - last[1] >= (PEOPLE_LORA_S if air else PEOPLE_MIN_S) or peer.pop("people_now", None):
+        lines = _people_lines(RADIO_CHUNK)
+        if last is None or last[0] != lines or now - last[1] > NAMES_EVERY:
+            peer["people"] = (lines, now)
+            put(router, h, lines, KEY_TITLE)
+            # Once more a little later: the first may come before the other
+            # has this Stump's proof, or be lost. By radio, only that first one.
+            if last is None or not air:
+                peer["again"] = now + NAMES_AGAIN_S / 2
+    if peer.get("again") and now >= peer["again"]:
+        peer["again"] = None
+        put(router, h, peer["people"][0], KEY_TITLE)
+    mark = peer.get("tribe", 0)
+    left, top = POLL_LIMIT, mark
+    waiting = sorted((m["id"], room) for room in list(rrc._rooms) for m in rrc.since(room, mark))
+    for room in rrc._rooms:
+        ids = [i for i, r in waiting[:left] if r == room]
+        if not ids:
+            continue
+        top = max(top, ids[-1])
+        set_to = rooms._load()["r"].get(room)
+        if air and set_to and set_to[0] == "wifi":
+            continue
+        lines = _shared_lines([m for m in rrc.since(room, mark) if m["id"] <= ids[-1]])
+        if lines:
+            put(router, h, lines, "#" + room)
+    peer["tribe"] = top
+    dms = _remote_dm_lines(h)
+    if dms:
+        put(router, h, dms, KEY_TITLE)
+
+
+def tribe_met(h, same=False):
+    """A Stump has just proven it's of this tribe. same: again, since the
+    same start of it -- the rooms go on from where they were. Else what was
+    said before isn't for it, nor what waited for a receipt."""
+    rrc.mark_stump(h)
+    p = _peers.pop(h, None)
+    if p is not None:
+        rrc._users.pop(h, None)
+    _reach.pop(h, None)
+    rrc.drop_reachable(h)
+    new = _get_peer(h, _known_name(_the_router[0], h) if _the_router[0] is not None else None)
+    if same and p is not None and "tribe" in p and new is not None:
+        new["tribe"] = p["tribe"]
+    elif not same and _the_router[0] is not None:
+        # Nor does it know a link made with the start before.
+        from urns.transport import Transport
+        from urns.link import OutgoingLink
+        for l in list(Transport.active_links):
+            if isinstance(l, OutgoingLink) and l.destination.hash.hex() == h:
+                l.teardown()
+        waits = getattr(_the_router[0], "_agains", None)
+        if waits:
+            waits[:] = [x for x in waits if x[0].destination_hash.hex() != h]
+
+
+def _tribe_holder(addr):
+    """Who has this address at the tribe's other Stumps, or None: a profile's
+    own key, or one that was asked for."""
+    import profiles
+    for cid, r in _remote.items():
+        if r.get("gone") or not frontier.tribe(r["h"]):
+            continue
+        rec = profiles.get(r["nick"])
+        for pub in ((rec or {}).get("pub"), (_rkeys.get(cid) or {}).get("pub")):
+            if pub and rrc._lxmf_address(bytes.fromhex(pub)).hex() == addr:
+                return cid
+        if (_rkeys.get(cid) or {}).get("via") and r.get("ident") == addr[:8]:
+            return cid
+    return None
+
+
+rrc.TRIBE_HOLDER[0] = _tribe_holder
+
+
+try:
+    from urns import lxmf as _lxmf
+    _lxmf.TRIBE[0] = frontier.tribe
+except ImportError:
+    pass
+
+
 def _a_stumps(h, message):
     """Did a Stump send this? It's known for one, or shows by what it sends
     (on_message, below)."""
@@ -2202,7 +2387,10 @@ def forget_stumps(ok):
     """The gate went up: the Stumps that aren't of this tribe, and their
     people, off the lists. (Down again, they come back as they're heard.)"""
     for h in [h for h, p in _peers.items() if p.get("stump") and not ok(h)]:
-        _peers.pop(h)
+        if "tribe" not in _peers.pop(h) and _the_router[0] is not None:
+            # The names they have from before: nobody here any more, for them.
+            _send_queue.append((_the_router[0], bytes.fromhex(h), "[PEOPLE] -" if _capable(h, "wl") else "[NAMES] -",
+                                KEY_TITLE if _capable(h, "wl") else "#" + rrc.MESH_ROOM))
         rrc._users.pop(h, None)
         rrc._remote_names.pop(h, None)
     for cid in [c for c, r in _remote.items() if not ok(r["h"])]:
@@ -2458,7 +2646,7 @@ def _who_is(h, nick):
             _key_asked.pop(min(_key_asked, key=lambda k: _key_asked[k]))
         _key_asked[at] = now
     wait = "?" if now - _key_asked[at] <= KEY_ASK_S else "-"
-    k, state = (rrc.key_of(nick=nick), None) if "@" not in nick else rrc.remote_key(nick)
+    k, state = (rrc.key_of(nick=nick), None) if not rrc.is_far(nick) else rrc.remote_key(nick)
     if k is None:
         return say + (wait if state == "asking" else "-")
     a = k["addr"]
@@ -2466,7 +2654,7 @@ def _who_is(h, nick):
         return say + "-"
     raw = bytes.fromhex(a)
     from urns.transport import Transport
-    far = _rkeys.get(rrc.find_client_by_nick(nick)) if "@" in nick else next(
+    far = _rkeys.get(rrc.find_client_by_nick(nick)) if rrc.is_far(nick) else next(
         (e for e in _rkeys.values() if e["pub"] == k["pub"]), None)
     if raw in letters._addrs:
         kind = "page"
@@ -2598,6 +2786,9 @@ def _flush_to_peer(router, dest_hash_hex, peer):
     """Forward any new RRC messages in this peer's room to them."""
     if peer.get("stump") and not frontier.stump_ok(dest_hash_hex):
         return                       # (not of this tribe)
+    if frontier.on() and peer.get("stump"):
+        _flush_tribe(router, dest_hash_hex, peer)
+        return
     if not peer.get("stump"):
         import mods
         if frontier.on():
@@ -3962,7 +4153,9 @@ def _send_item(item):
     try:
         h = dest_hash_bytes.hex()
         if rrc.is_stump(h) or (_peers.get(h) or {}).get("stump"):
-            again = False
+            # Another Stump of this tribe: everything until its receipt.
+            # The others ask for what they miss (POLL_LIMIT).
+            again = "sure" if frontier.tribe(h) else False
     except Exception:
         again = False
     # Each send signs and encrypts without yielding: reset the Heltec
@@ -3991,13 +4184,13 @@ def _send_item(item):
             print("[rrc_mesh] mesh_out:", e)
     try:
         if via is not None:
-            msg = rtr.send_message(dest_hash_bytes, text, title=title, via=via)
+            msg = rtr.send_message(dest_hash_bytes, text, title=title, via=via, **({"again": again} if again else {}))
         elif fields:
             msg = rtr.send_message(dest_hash_bytes, text, title=title, fields=fields)
         elif title:
-            msg = rtr.send_message(dest_hash_bytes, text, title=title, **({"again": True} if again else {}))
+            msg = rtr.send_message(dest_hash_bytes, text, title=title, **({"again": again} if again else {}))
         else:
-            msg = rtr.send_message(dest_hash_bytes, text, **({"again": True} if again else {}))
+            msg = rtr.send_message(dest_hash_bytes, text, **({"again": again} if again else {}))
         _watch_proof(dest_hash_bytes.hex(), msg)
     except Exception as e:
         print("[rrc_mesh] send error:", e)
@@ -4143,6 +4336,8 @@ async def poll_loop(router):
                 if web is not None and (h in _peers or h in _reach):
                     _one_name(h, web)
             for dest_hash_hex, peer in list(_peers.items()):
+                if "tribe" in peer:
+                    continue
                 rrc.touch_user(dest_hash_hex, nick=peer["nick"], room=peer["room"])
                 r = _reach.get(dest_hash_hex)
                 if r is not None and r["nick"] != peer["nick"]:

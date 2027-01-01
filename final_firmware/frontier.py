@@ -17,7 +17,9 @@
 # which has its own password, opens it again.
 #
 # Other Stumps are outside too: nothing is shared with one that isn't of
-# this tribe.
+# this tribe. One that is (it has proven it, the pack says so) is the same
+# place: its rooms, its people and its private messages are this one's, and
+# nobody is told which Stump anyone is at (1.0.0-beta.174).
 
 import os
 
@@ -145,6 +147,10 @@ def gatekeepers():
     import rrc
     out = []
     for nick, cid in (_ask("gatekeepers") or ()) if on() else ():
+        if far_stump(cid):
+            r = rrc._reachable.get(cid) or {}
+            out.append((r.get("nick") or nick, cid, bool(r.get("away", 1))))
+            continue
         u = rrc._users.get(cid) if cid else None
         out.append((u["nick"] if u else nick, cid if u or cid in rrc._reachable else None,
                     u is None or rrc.is_away(cid)))
@@ -166,6 +172,50 @@ def banned(key):
 def stump_ok(h):
     """Another Stump: may anything be shared with it?"""
     return not on() or bool(_ask("stump", str(h)))
+
+
+def tribe(h):
+    """Another Stump of this tribe, proven."""
+    return on() and bool(_ask("stump", str(h)))
+
+
+def far_stump(cid):
+    """Someone at another Stump of this tribe ("@<stump>:<nick>"): which one,
+    or None."""
+    s = str(cid or "")
+    if s[:1] != "@":
+        return None
+    h = s[1:].split(":", 1)[0]
+    return h if tribe(h) else None
+
+
+def far_key(cid):
+    """The identity of someone at another Stump of this tribe, as roles and
+    membership are held ("h:...", "p:..."), or None: a guest there."""
+    return _ask("far_key", str(cid)) if far_stump(cid) else None
+
+
+def changed():
+    """Something every Stump of the tribe has alike changed here (a role, a
+    ban, a room's level or topic): the pack passes it on."""
+    if _st[0]:
+        _ask("changed")
+
+
+def event(kind, cid, *args):
+    """Something to do where that person is. False: they're not at another
+    Stump of this tribe."""
+    return far_stump(cid) is not None and bool(_ask("event", kind, str(cid), *args))
+
+
+def mail(h, text):
+    """What the packs of two Stumps say to each other (signed by h)."""
+    _ask("mail", h, text)
+
+
+def beacon():
+    """What the beacon says of the tribe: its id, which says nothing else."""
+    return _ask("tribe_id") if on() else None
 
 
 # -- the lobby --------------------------------------------------------------------
@@ -287,8 +337,8 @@ def sees(viewer, cid):
         return True
     if cid is None or shut(viewer):
         return False
-    u = rrc._users.get(cid)
-    return bool(u and u["room"] == lobby_of(viewer)) or gatekeeper(cid)
+    u = rrc._users.get(cid) or (rrc._reachable.get(cid) if far_stump(cid) else None)
+    return bool(u and u.get("room") == lobby_of(viewer)) or gatekeeper(cid)
 
 
 def sees_nick(viewer, nick):

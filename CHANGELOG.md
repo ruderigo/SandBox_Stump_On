@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0-beta.174
+
+**TribeNet, second step: several Stumps, one tribe** (Rodrigo, 1 Jan 2027). Link a Stump to a tribe with a code from `/admin`, good for 10, 30 or 60 minutes.
+- **One place:** the same rooms, the same list of people by their names alone, private messages from one Stump to the other, the tribe's name on every home page.
+- **One door:** let in at one Stump, a person is in at all of them. Gatekeepers, ops, bans, mutes, topics, what's behind the gate, and profiles: the same everywhere. A gatekeeper can send a code to someone in another Stump's lobby.
+- **No Stump is in charge.** One can be off: the others go on, and it catches up when it's back.
+- **Over Wi-Fi or LoRa,** whichever there is, encrypted from Stump to Stump, and sent again until received. By radio, the list of people follows within two minutes.
+- **Each Stump's own:** files and billboard. `#wifi-mesh` goes while a Stump is a tribe's.
+- **Linking keeps the tribe's settings,** not the new Stump's. Its people keep their profiles and wait in the lobby, except its admin.
+
+Every Stump of a tribe needs this release. Stumps outside see nothing of it, as before.
+
+**For apps:** nothing to change. The beacon has `"tr"`, to show a tribe's Stumps as one (`CLIENT_QUICKSTART.md`).
+
+Tests: `tests/mp/tribe_stumps.py`; `tests/pc/pc_tribe_test.py`, three real Stumps, by Wi-Fi and by a slower road.
+
 ## 1.0.0-beta.173
 
 **Security: Operation Woodpecker, third pass.** Please update every Stump, computers and boards.

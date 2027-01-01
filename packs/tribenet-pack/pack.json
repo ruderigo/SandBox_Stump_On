@@ -1,16 +1,16 @@
 {
   "name": "tribenet",
-  "version": "0.1",
+  "version": "0.2",
   "author": "Project Stump",
   "license": "MIT",
   "stump_api": 7,
-  "description": "TribeNet, step 1: makes a Stump a tribe's. A lobby where newcomers arrive, gatekeepers who let them in with a one-time code sent by private message, and a choice, module by module, of what only the tribe sees.",
+  "description": "TribeNet: makes a Stump a tribe's, and several Stumps one tribe. A lobby where newcomers arrive, gatekeepers who let them in with a one-time code sent by private message, and a choice, module by module, of what only the tribe sees.",
   "ram_kb": 24,
   "plugins": [
     "tribenet"
   ],
   "hashes": {},
   "plugin_hashes": {
-    "tribenet": "9867aad19c7945fd"
+    "tribenet": "b74d485b5c8f3df2"
   }
 }
