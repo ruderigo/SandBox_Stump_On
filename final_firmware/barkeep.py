@@ -3600,14 +3600,14 @@ async def _r_post_upload(reader, writer, method, path, headers, ip, identifier, 
 
         who = guard._k(identifier)
         fserv.upload_start(who)
-        written = 0
+        written = cost = 0
         try:
-            fserv.make_place(length)
+            cost = fserv.make_place(length)
             ok, written = await fserv.stream_to_file(reader, dest, length)
             if ok:
                 fserv.make_room_fifo(0, but=dest)
         finally:
-            fserv.upload_end(who, written if written >= length else 0)
+            fserv.upload_end(who, written if written >= length else cost)
 
         if not ok:
             await _result(writer, as_json, "500 Internal Server Error", "interrupted",

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.171
+
+**Security: Operation Woodpecker, second pass.** Please update every Stump, computers and boards.
+
+Apps have nothing to change.
+
 ## 1.0.0-beta.170
 
 **Security: Operation Woodpecker.** Please update every Stump, computers and boards.

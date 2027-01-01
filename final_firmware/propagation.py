@@ -262,7 +262,7 @@ def _on_packet(plaintext, packet):
     # the stamp check (see the module docstring).
     try:
         data = umsgpack.unpackb(plaintext)
-        for transient_data in data[1]:
+        for transient_data in data[1][:1]:      # one message each, as in _on_resource
             _park(transient_data)
     except Exception as e:
         print("[pn] bad upload packet:", e)
