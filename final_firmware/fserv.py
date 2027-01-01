@@ -1021,12 +1021,15 @@ def make_room_fifo(incoming_length, but=None):
 def make_place(length):
     """Before an upload's bytes come: the space above MAX_SD_RATIO holds them,
     nearly always. When the card has less than that left, the oldest files make
-    up the difference, and no more."""
+    up the difference, and no more. How many bytes that took: it counts in the
+    visitor's share even if theirs never come."""
     total, free, _ = get_storage_stats()
     if total and free < length:
         files = _oldest_first()
         if length - free <= sum(e[1] for e in files):
             _evict(files, length - free)
+            return length - free
+    return 0
 
 
 def delete_file(filename):

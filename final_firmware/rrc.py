@@ -1166,13 +1166,13 @@ def _prune_users(now=None):
     # Hard ceiling as a second line of defence: if somehow still over
     # the cap, drop the least recently seen.
     # From the address with the most guests first, and profiles last: one
-    # browser making up visitors pushes out its own (1.0.0-beta.170).
+    # browser making up visitors pushes out its own (1.0.0-beta.170). The
+    # address is the one kept with each of them: guard's table is short.
     while len(_users) > MAX_USERS:
-        from guard import _k
         per = {}
-        for cid in _users:
+        for cid, u in _users.items():
             if cid[:2] != "p:":
-                per.setdefault(_k(cid), []).append(cid)
+                per.setdefault(u.get("net") or cid, []).append(cid)
         most = max((len(v) for v in per.values()), default=0)
         of = [c for v in per.values() if len(v) == most for c in v] or list(_users)
         cid = min(of, key=lambda c: _users[c]["last_seen"])
@@ -1226,6 +1226,18 @@ def still_here(client_id):
     if u is not None:
         u["last_seen"] = steady.s()
         _heard_again(u)
+        _from(client_id, u)
+
+
+def _from(client_id, u):
+    """The network address they ask from, kept with them (_prune_users)."""
+    try:
+        import guard
+        a = guard._k(client_id)
+    except ImportError:
+        return
+    if a != client_id:
+        u["net"] = a
 
 
 def _heard_again(u):
@@ -1317,6 +1329,7 @@ def touch_user(client_id, nick=None, room=None):
             u["room"] = room
         u["last_seen"] = now
         _heard_again(u)
+    _from(client_id, u)
     _prune_users(now)
     return u
 

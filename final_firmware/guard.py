@@ -35,12 +35,17 @@ _caller = ["?"]
 # address: the limits count per address, so a new cookie or another
 # profile doesn't reset them (barkeep sets it on each request).
 _net = {}
+_net_at = {}         # ... -> when it last asked for something
 
 
 def net(visitor, address):
     if visitor and address and visitor != address:
         _net[visitor] = address
-        _bound(_net, None)
+        _net_at[visitor] = _clock()
+        while len(_net) > MAX_KEYS:              # the one quiet the longest; never the one asking now
+            old = min((k for k in _net if k != visitor), key=lambda k: _net_at.get(k, 0))
+            _net.pop(old)
+            _net_at.pop(old, None)
 
 
 def _k(key):
