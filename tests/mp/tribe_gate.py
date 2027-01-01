@@ -379,6 +379,36 @@ for text, title in (('<eve> hi from over there', '#' + rrc.MESH_ROOM), ('[NAMES]
 check('another Stump\'s lines, names and rooms stay out', [len(rrc.since(r, 0)) for r in rrc.room_names()] == n and rrc.people() == people and FAR not in rrc_mesh._peers)
 a, b = air(FAR, '[DM>Rod] <eve> hi'), air(FAR, '[DM>nobody] <eve> hi')
 check('... a private message from there: no one by that name, whoever it\'s for', a and a[0].replace('Rod', 'X') == b[0].replace('nobody', 'X'), (a, b))
+from urns.identity import Identity
+from urns import umsgpack
+far = Identity()
+src = rrc._lxmf_address(far.get_public_key())
+_recall = Identity.recall
+Identity.recall = staticmethod(lambda d, *a, **k: far if bytes(d) == src else _recall(d, *a, **k))
+
+
+class Dest:
+    hash = b'0' * 16
+
+
+R.delivery_destination = Dest
+rrc_mesh._lb["router"] = R
+rrc.mark_stump(src.hex())
+
+
+def broadcast(seq):
+    t = '<eve> by radio to all'
+    rrc_mesh._lb_in(umsgpack.packb([b'lb1', src, b'boot', seq, t, far.sign(rrc_mesh._lb_signed(src, b'boot', seq, t))]), None)
+    return any('by radio to all' in m['body'] for m in rrc.since(rrc.MESH_ROOM, 0))
+
+
+check('... nor a broadcast of theirs on the radio', not broadcast(1) and src.hex() not in rrc_mesh._peers)
+_ok, frontier.stump_ok = frontier.stump_ok, lambda h: True
+check('... (which does come in without a gate)', broadcast(2))
+frontier.stump_ok = _ok
+frontier._sweep(())
+Identity.recall, R.delivery_destination = _recall, None
+rrc._stumps.clear()
 check('... and that Stump isn\'t listed', rrc.stump_nicks() == [])
 
 # -- no lobby: nobody new, members stay --------------------------------------------------------------------

@@ -411,7 +411,7 @@ EXPECTED_FILE_HASHES = {
     "radio.py": "58d21d11c83e1807",
     "rooms.py": "7b0188b528a9084d",
     "rrc.py": "49f61ee7995652ff",
-    "rrc_mesh.py": "05e216f79df1abe5",
+    "rrc_mesh.py": "d9f5137f696c6ca1",
     "rrc_ui.py": "62dca33a6e2151a1",
     "settings.py": "530ac2518eb102bb",
     "steady.py": "e6f40196d9b7b8e5",

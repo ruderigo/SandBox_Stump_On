@@ -3884,6 +3884,8 @@ def _lb_in(data, packet):
         if router is None or src == bytes(router.delivery_destination.hash):
             return
         h = src.hex()
+        if not frontier.stump_ok(h):
+            return                    # (not of this tribe)
         if not rrc.is_stump(h):
             # Only a Stump's (by its beacon). One that just started sends
             # its first lines before its beacon reaches this Stump: kept a
