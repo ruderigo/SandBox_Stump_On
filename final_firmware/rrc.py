@@ -1021,6 +1021,12 @@ def app_tag_in(app_data):
     return False
 
 
+def is_far(nick):
+    """Someone at another Stump: "rod@LaBuche", or, in a tribe, by their name
+    alone (frontier.py)."""
+    return "@" in str(nick) or (frontier.on() and str(find_client_by_nick(nick) or "").startswith("@"))
+
+
 def is_stump(client_id):
     return client_id in _stumps
 
@@ -1035,6 +1041,8 @@ def mark_stump(client_id):
 
 def stump_nicks():
     out = []
+    if frontier.on():
+        return out                    # (a tribe is one Stump to everyone)
     for cid in _stumps:
         u = _users.get(cid) or _reachable.get(cid)
         if u is not None and frontier.stump_ok(cid):
@@ -1313,6 +1321,9 @@ def people():
     for cid, r in _reachable.items():
         if "room" in r and not r.get("gone") and r["nick"] not in out and same_web(cid) is None:
             far[r["nick"]] = [r["nick"], r["room"], r["away"]]
+    if frontier.on():
+        out.update(far)
+        far = {}
     return [out[n] for n in sorted(out)] + [far[n] for n in sorted(far)]
 
 
@@ -1496,12 +1507,21 @@ def remote_names(room):
                 continue
             if ident:
                 seen.add(ident)
+            if frontier.tribe(k):
+                if "p:" + n.lower() in _users:
+                    continue              # (their profile, open here too)
+                n = (_reachable.get("@" + k + ":" + n.lower()) or {}).get("nick") or n
+                if n not in out:
+                    out.append(n)
+                continue
             out.append(n + "@" + e["who"])
     return out
 
 
 def names_in_room(room):
     """Who's in a room: here, then on the other Stumps (nick@stump)."""
+    if frontier.on():
+        return sorted(set(users_in_room(room) + remote_names(room)))
     return users_in_room(room) + sorted(remote_names(room))
 
 
@@ -1514,7 +1534,11 @@ def names_marked(room):
     for cid, u in _users.items():
         if u["room"] == room and same_web(cid) is None and cid not in _hidden and not mods.total(cid):
             here[u["nick"]] = mods.mark(cid, room) + u["nick"]
-    frontier.names(room, here)
+    if frontier.on():
+        for n in remote_names(room):
+            here.setdefault(n, mods.mark(find_client_by_nick(n), room) + n)
+        frontier.names(room, here)
+        return [here[n] for n in sorted(here)]
     return [here[n] for n in sorted(here)] + sorted(remote_names(room))
 
 
@@ -1556,6 +1580,7 @@ def set_topic(room, text):
     if room not in _rooms:
         return False
     _topics[room] = _clean(text, 120)
+    frontier.changed()
     return True
 
 
@@ -1751,6 +1776,9 @@ def lora_key(cid):
         return None
 
 
+TRIBE_HOLDER = [None]            # rrc_mesh: who has this address at the tribe's other Stumps
+
+
 def holder_of(addr):
     """The visitor here who holds the key for addr, or None: a browser, an
     app on Wi-Fi, or (1.0.0-beta.156) someone on LoRa -- LoRa first for
@@ -1761,6 +1789,8 @@ def holder_of(addr):
     for cid, u in _users.items():
         if u.get("addr") == addr:
             return cid
+    if not lora and frontier.on() and TRIBE_HOLDER[0] is not None:
+        return TRIBE_HOLDER[0](addr)           # (at another Stump of the tribe)
     return addr if lora else None
 
 

@@ -40,6 +40,7 @@ TESTS = [
     ("mesh_golden", "snapshot", []),
     ("plugin_api", "assert", TEST_PLUGINS),
     ("tribe_gate", "assert", TRIBENET),
+    ("tribe_stumps", "assert", TRIBENET),
     ("plugin_web", "assert", TEST_PLUGINS),
     ("safe_mode", "safe", TEST_PLUGINS),
     ("fservbot_storage", "snapshot", []),
@@ -372,7 +373,8 @@ def main():
                          ("pc_radio_only", "pc_radio_only_test.py"), ("pc_chain_radio", "pc_chain_radio_test.py"), ("pc_lora_client_chain", "pc_lora_client_chain_test.py"),
                          ("pc_three_stumps", "pc_three_stumps_test.py"), ("pc_pack_cards", "pack_cards_test.py"),
                          ("pc_sealed_dm", "pc_sealed_dm_test.py"), ("pc_sealed_across", "pc_sealed_across_test.py"), ("pc_https", "pc_https_test.py"), ("pc_portal", "pc_portal_test.py"), ("pc_own_key", "pc_own_key_test.py"), ("pc_arrivals", "pc_arrivals_test.py"), ("pc_lora_sealed", "pc_lora_sealed_test.py"),
-                         ("pc_lossy", "pc_lossy_test.py"), ("pc_tribe_gate", "pc_tribe_gate_test.py")):
+                         ("pc_lossy", "pc_lossy_test.py"), ("pc_tribe_gate", "pc_tribe_gate_test.py"),
+                         ("pc_tribe", "pc_tribe_test.py"), ("pc_tribe_air", "pc_tribe_test.py air")):
         if only and name not in only:
             continue
         missing = [m for m in ("cryptography", "serial") if importlib.util.find_spec(m) is None]
@@ -383,7 +385,7 @@ def main():
             print("skip  %s (uses a pseudo-terminal: Linux and macOS)" % name)
             continue
         env = dict(os.environ, MICROPYTHON=MP)
-        r = subprocess.run([sys.executable, str(HERE / "pc" / script)], capture_output=True, text=True,
+        r = subprocess.run([sys.executable, str(HERE / "pc" / script.split()[0])] + script.split()[1:], capture_output=True, text=True,
                            env=env, timeout=600)
         ok = r.returncode == 0 and "FAILURES []" in r.stdout
         skipped = ok and r.stdout.startswith("SKIP (")      # the whole test, not a part of it

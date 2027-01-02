@@ -322,7 +322,7 @@ def _arrived(x):
 
 def _writer(x):
     """The address of who wrote it, by the name here; None: not known (yet)."""
-    k = rrc.key_of(nick=x["from"]) if "@" not in x["from"] else rrc.remote_key(x["from"])[0]
+    k = rrc.key_of(nick=x["from"]) if not rrc.is_far(x["from"]) else rrc.remote_key(x["from"])[0]
     return k["addr"] if k else None
 
 
@@ -334,7 +334,7 @@ def _ready(x, now):
         ab = bytes.fromhex(a)
         if ab in _addrs or Transport.path_table.get(ab) is not None:
             return introduce(a, x["to"])
-    if "@" in x["from"] and (x["asked"] == 0 or now - x["asked"] < ASK_S):
+    if rrc.is_far(x["from"]) and (x["asked"] == 0 or now - x["asked"] < ASK_S):
         if x["asked"] == 0:
             x["asked"] = now or 1
         if a is not None:
