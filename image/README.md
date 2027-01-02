@@ -30,6 +30,9 @@ filesystem holds settings, identity and packs instead of the firmware.
 - the built-in plugins (`fservbot/`, `stumpid/`), `web/`, `lib/*.mpy`,
   `themes.json`, `_sd_web/`: data and plugin folders the firmware reads
   from the filesystem;
+- on a WROVER with an SD card, not the voice engines (`web/*.wasm`, 530
+  KB): both tools put them on the card (`tests/room_test.py` checks that
+  the rest and every pack fit in the 1 MB);
 - the packs (`nomadnet/`, `tavern/`...): opt-in, installed and updated as
   before;
 - the node's own state (`rns/`, `*.json`).

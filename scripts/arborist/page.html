@@ -1275,6 +1275,14 @@ async function make() {
     }
     step(3);
   }
+  // A WROVER's voice engines: on its card. First here, for the room; a new
+  // Stump, whose storage is empty, moves them over itself at the end (the
+  // board copies far faster than USB does).
+  if (upd && R.smallBoard(info)) {
+    var ec = await R.enginesToCard(repl, info, files);
+    files = ec.files;
+    log(ec.card ? "the voice engines are on its SD card" : ec.why ? "the voice engines stay on the board: " + ec.why : "no SD card: the voice engines stay on the board");
+  }
   var t0 = Date.now();
   var up = await R.upload(repl, files, function (d, total, path) {
     var sec = (Date.now() - t0) / 1000, left = d > 0 && sec > 5 ? Math.round((total - d) / (d / sec)) : null;
@@ -1291,6 +1299,10 @@ async function make() {
     var tpl = new TextEncoder().encode(P.head.config_template);
     await R.upload(repl, [{ path: "config.py", data: tpl, sha256: await sha256(tpl) }]);
     await R.writeSettings(repl, s.values);
+    if (R.smallBoard(info)) {
+      var en = await R.enginesOver(repl);
+      log(en.moved.length ? "the voice engines are on its SD card" : "no SD card that takes them: the voice engines are on the board");
+    }
     if (rad && !(await R.writeRadio(repl, rad.values))) log("note: the radio settings weren't saved to the board");
   }
   var r = document.createElement("div"), stamped = null;
@@ -1657,7 +1669,13 @@ async function cardPack() {
   step(0); await choosePort();
   step(1); var repl = await readyRepl();
   CURRENT = repl;
-  step(2); await R.installPack(repl, PACK, progressTo("Copying"));
+  step(2);
+  var bi = await R.boardInfo(repl);
+  if (R.smallBoard(bi)) {
+    var eo = await R.enginesOver(repl);
+    if (eo.moved.length) log("moved to its SD card, to make room: " + eo.moved.join(", "));
+  }
+  await R.installPack(repl, PACK, progressTo("Copying"), bi.mpy);
   HAVE = await R.listPacks(repl, (await payload()).head.builtins || []);
   var written = [];
   if (qs) {
@@ -1900,6 +1918,12 @@ async function packRemove(g) {
   step(0); await choosePort();
   step(1); var repl = await readyRepl();
   CURRENT = repl;
+  if (await R.keepsGate(repl, g) &&
+      !confirm("This Stump is a tribe's, and " + g.name + " keeps its gate. Without it nobody is a member: everyone stays in the lobby, you too, until the pack is back.\n\n" +
+               "To take the Stump out of the tribe, use \u201cLeave the tribe\u201d in its /admin first.\n\nRemove it all the same?")) {
+    await R.restart(repl); await closePort(); CURRENT = null;
+    return false;
+  }
   var saved = "";
   if (also) {
     // A backup of its saved data is offered, not made unasked (1.0.0-beta.117):
@@ -1947,11 +1971,18 @@ async function cardWipe() {
   steps(scope === "all" ? "Wiping the whole card" : "Wiping the shared files", ["Choose the board", "Connect", "Wipe", "Restart"]);
   step(0); await choosePort();
   step(1); var repl = await readyRepl();
-  step(2); var n = await R.wipeCard(repl, scope);
+  step(2); var n = await R.wipeCard(repl, scope), eng = "";
+  if (scope === "all" && R.smallBoard(await R.boardInfo(repl))) {
+    // A WROVER's voice engines live there (1.0.0-beta.175): back on it.
+    var P = await payload(), wasm = Object.keys(P.files).filter(function (k) { return k.indexOf("app/") === 0 && R.isEngine(k.slice(4)); })
+      .map(function (k) { return { path: k.slice(4), data: P.files[k].data, sha256: P.files[k].sha256 }; });
+    await R.toCard(repl, wasm, progressTo("The voice engines, back on the card"));
+    eng = " The voice engines are back on the card.";
+  }
   step(3); await R.restart(repl); await closePort();
   $("card-confirm").value = "";
   done("");
-  $("result").appendChild(para(n + " file" + (n === 1 ? "" : "s") + " removed. The Stump restarts."));
+  $("result").appendChild(para(n + " file" + (n === 1 ? "" : "s") + " removed." + eng + " The Stump restarts."));
 }
 
 // -- running an action --------------------------------------------------------------

@@ -396,6 +396,16 @@ def make(name, plugin, tamper=False):
 make("demo", "demo")
 make("bad", "badplug", tamper=True)
 make("clash", "fservbot")
+# As the release makes it, its modules compiled (scripts/build_release.py).
+sys.path.insert(0, str(Path(P.__file__).parent / "scripts"))
+import build_release as BR, tempfile
+if P._mpy_cross_cmd()[0]:
+    for name, hurt in (("comp", ""), ("hurt", "x")):
+        make(name, name)
+        d = out / (name + "-pack")
+        with tempfile.TemporaryDirectory() as t, zipfile.ZipFile(out / (name + "-pack-1.0.zip"), "a") as zf:
+            for f in BR.compiled(d, json.loads((d / "pack.json").read_text()), Path(t)):
+                zf.writestr(d.name + "/" + f.relative_to(t).as_posix(), f.read_bytes() + (hurt.encode() if f.suffix == ".mpy" else b""))
 with zipfile.ZipFile(out / "climb.zip", "w") as zf:
     zf.writestr("../evil.txt", "x")
 `, root], { encoding: "utf8" });
@@ -520,6 +530,40 @@ with zipfile.ZipFile(out / "climb.zip", "w") as zf:
       check("the Tools page filled; the older firmware zip gone", ft.byReader.length === 0
             && fs.readFileSync(path.join(card, "tools/provisioner/Stump-1.0.0-beta.9.zip"), "utf8") === "new zip"
             && !fs.existsSync(path.join(card, "tools/provisioner/Stump-1.0.0-beta.1.zip")) && fs.existsSync(path.join(card, "tools/firefly/README.md")));
+      // A WROVER's voice engines (1.0.0-beta.175): off the board, onto its card.
+      const W = (n) => path.join(root, "web", n), C = (n) => path.join(card, "web", n), E = (d) => ({ data: new Uint8Array(Buffer.from(d)), sha256: sha(Buffer.from(d)) });
+      fs.mkdirSync(path.join(root, "web"), { recursive: true });
+      fs.mkdirSync(path.join(card, "web"), { recursive: true });
+      fs.writeFileSync(W("opus.wasm"), "opus engine ".repeat(900)); fs.writeFileSync(W("codec2.wasm"), "codec2 old"); fs.writeFileSync(W("opus.js"), "js");
+      fs.writeFileSync(C("codec2.wasm"), "something cut short");
+      const ov = await R.enginesOver(repl);
+      check("the voice engines over to the card: whole there, a damaged one there replaced, gone from the board; the rest of web/ stays",
+            ov.card && ov.moved.length === 2 && fs.readFileSync(C("opus.wasm"), "utf8") === "opus engine ".repeat(900) && fs.readFileSync(C("codec2.wasm"), "utf8") === "codec2 old"
+            && !fs.existsSync(W("opus.wasm")) && !fs.existsSync(W("codec2.wasm")) && fs.existsSync(W("opus.js")) && fs.readdirSync(path.join(card, "web")).length === 2, JSON.stringify(ov));
+      const upd = [Object.assign({ path: "web/codec2.wasm" }, E("codec2 new")), Object.assign({ path: "web/opus.js" }, E("js 2"))];
+      fs.writeFileSync(W("codec2.wasm"), "codec2 old");
+      const ec = await R.enginesToCard(repl, { machine: "Generic ESP32 module with SPIRAM with ESP32" }, upd);
+      check("an update: a new engine goes to the card, never to the board; the other files are left to copy",
+            ec.card && ec.files.length === 1 && ec.files[0].path === "web/opus.js" && fs.readFileSync(C("codec2.wasm"), "utf8") === "codec2 new" && !fs.existsSync(W("codec2.wasm")));
+      const s3 = await R.enginesToCard(repl, { machine: "Generic ESP32S3 module with Octal-SPIRAM with ESP32S3" }, upd);
+      check("... an S3-CAM has the room: on the board, as before", s3.files.length === 2 && !s3.card);
+      // The pack's compiled modules, when they're for this board and of these sources.
+      const good = Object.assign({}, demo.plan, { mpy: "6.3", plugins: demo.plan.plugins.map((f) => Object.assign({}, f, { mpy: Object.assign({ path: f.path.replace(/py$/, "mpy") }, E("M")) })) });
+      await R.installPack(repl, good, null, "6.3");
+      check("a pack with compiled modules for this board: those, and no source beside them", fs.existsSync(path.join(root, "demo/install.mpy")) && !fs.existsSync(path.join(root, "demo/install.py")));
+      await R.installPack(repl, good, null, "6.2");
+      check("... for another MicroPython: the source, and no compiled copy beside it", !fs.existsSync(path.join(root, "demo/install.mpy")) && fs.existsSync(path.join(root, "demo/install.py")));
+      if (fs.existsSync(path.join(root, "comp-pack-1.0.zip"))) {
+        const cp = (await R.packFrom(await R.readZip(zipOf("comp-pack-1.0.zip")), known)).plan, hp = (await R.packFrom(await R.readZip(zipOf("hurt-pack-1.0.zip")), known)).plan;
+        check("a release's zip: its compiled modules read, each checked; one that doesn't match isn't used, its source is",
+              cp.mpy === "6.3" && cp.plugins.filter((f) => /\.py$/.test(f.path)).every((f) => f.mpy && /\.mpy$/.test(f.mpy.path)) && hp.plugins.every((f) => !f.mpy), JSON.stringify(cp.plugins.map((f) => [f.path, !!f.mpy])));
+      } else check("mpy-cross here, for a release's zip", false);
+      // TribeNet keeps the gate: said before it's removed.
+      const gate = { name: "tribenet", plugins: ["tribenet"] }, FJ = path.join(root, "frontier.json");
+      const g0 = await R.keepsGate(repl, gate);
+      fs.writeFileSync(FJ, JSON.stringify({ by: "tribenet", lobby: {} }));
+      check("whether a pack keeps this Stump's gate: only in a tribe, only that pack", !g0 && await R.keepsGate(repl, gate) && !(await R.keepsGate(repl, { name: "demo", plugins: ["demo"] })));
+      fs.rmSync(FJ);
       const n1 = await R.wipeCard(repl, "shared");
       check("wipe the shared files: they go, the folder stays, the rest stays", n1 === 2 && fs.existsSync(path.join(card, "shared"))
             && fs.readdirSync(path.join(card, "shared")).length === 0 && fs.existsSync(path.join(card, "tools/demo/thing.bin")), n1);
@@ -528,6 +572,9 @@ with zipfile.ZipFile(out / "climb.zip", "w") as zf:
             && fs.existsSync(path.join(root, "demo/install.py")), n2 + " " + fs.readdirSync(card));
       fs.rmSync(card, { recursive: true, force: true });
       const none = await R.cardStatus(repl);
+      fs.writeFileSync(path.join(root, "web/opus.wasm"), "here");
+      const nc = await R.enginesToCard(repl, { machine: "ESP32" }, [{ path: "web/opus.wasm", data: new Uint8Array(4), sha256: "0" }]);
+      check("no card: the voice engines stay on the board", !nc.card && nc.files.length === 1 && fs.existsSync(path.join(root, "web/opus.wasm")), JSON.stringify(nc.card));
       let nerr = null;
       try { await R.wipeCard(repl, "all"); } catch (e) { nerr = e; }
       check("no card: status says so, a wipe says so", none.present === false && nerr && /No SD card/.test(nerr.message), JSON.stringify(none));
@@ -690,7 +737,7 @@ with zipfile.ZipFile(out / "climb.zip", "w") as zf:
     const have = { files: { "web/opus.wasm": ["1".repeat(64), 333000], "rrc.mpy": ["9".repeat(64), 18000] }, free: 60000 };
     const plan = R.uploadPlan(files, have);
     check("an update's plan: opus.wasm already there and the same is skipped; the room it needs: what it adds + the largest + a margin",
-          plan.skip.length === 1 && plan.write.length === 2 && plan.need === (2000 + 5000) + 20000 + 16384 && !plan.short, JSON.stringify({ need: plan.need, short: plan.short }));
+          plan.skip.length === 1 && plan.write.length === 2 && plan.need === (0 + 8192) + 20480 + 16384 && !plan.short, JSON.stringify({ need: plan.need, short: plan.short }));
     const fresh = R.uploadPlan(files, { files: {}, free: 300000 });
     check("... with nothing there and 300 KB free: short (opus.wasm alone needs 333 KB)", fresh.short && fresh.need > 300000, fresh.need);
     // Not enough room even after the leftovers: said before anything is written.
