@@ -65,11 +65,12 @@ async def main():
     if Identity.recall(target) is None:
         print("CAM FAIL computer's LXMF address never known")
         return
-    router.send_message(target, "hello from the root CAM")
+    router.send_message(target, "hello from the root CAM", again=True)
     print("CAM sent")
     while True:
         router.announce()
         await asyncio.sleep(10)
+        router.resend_due()                    # (as a Stump's own loop does)
 
 
 async def both():

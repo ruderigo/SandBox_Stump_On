@@ -64,7 +64,7 @@ class StreamDataMessage(MessageBase):
         self.stream_id = header & 0x3fff
         self.data = raw[2:]
         if self.compressed and self.data:
-            out = bz2dec.decompress(bytes(self.data))
+            out = bz2dec.decompress(bytes(self.data), self.MAX_CHUNK_LEN)
             if out is None:
                 raise OSError("bz2 decompress failed")
             if len(out) > self.MAX_CHUNK_LEN:

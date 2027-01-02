@@ -293,6 +293,38 @@ send('/msg Mia over wifi', B1)
 check("switched to Wi-Fi: DMs come over Wi-Fi, still one Mia", r['prefer'] == 'wifi' and inbox(APP4)[-1:] == ['over wifi']
       and 'over wifi' not in inbox(H4) and everyone().count('Mia') == 1, (r, inbox(APP4), inbox(H4)))
 
+# ── The app's own code, and an answer for one Stump alone (1.0.0-beta.173) ─
+guard.reset()
+mine, other = 'ab' * 16, 'cd' * 16
+s, g = at(APP4, '/hello?c=' + mine)
+says = lambda c: chk.validate(ubinascii.unhexlify(g['sig2']),
+                              ('stump-hello:%s:%s:%s' % (g['nonce'], g['lxmf'], c)).encode())
+check("/hello?c=: the Stump signs the app's own code too",
+      s == '200' and says(mine) and not says(other) and 'sig' not in g, g)
+
+
+def answer(text, key='sig2'):
+    return at(APP4, '/hello', json.dumps({"pub": hx(phone.get_public_key()), key: hx(phone.sign(text.encode())),
+                                          "prefer": "wifi"}).encode())
+
+
+s, r = answer('app-hello:%s:%s' % (g['nonce'], 'ee' * 16))
+check("... an answer for another address: refused", s == '403', (s, r))
+guard.reset()
+s, g = at(APP4, '/hello?c=' + mine)
+s, r = answer('app-hello:%s:%s' % (g['nonce'], g['lxmf']), 'sig')
+check("... under the older name: refused", s == '403', (s, r))
+guard.reset()
+s, g = at(APP4, '/hello?c=' + mine)
+s, r = answer('app-hello:%s:%s' % (g['nonce'], g['lxmf']))
+check("... for this one: done", s == '200' and r['hello'] == 'done' and r['nick'] == 'Mia', (s, r))
+s, r = answer('app-hello:%s:%s' % (g['nonce'], g['lxmf']))
+check("... sent again: refused", s == '403', (s, r))
+guard.reset()
+s, g = at(APP4, '/hello?c=' + 'zz' * 16)
+check("... a code that isn't one: answered as to an older app", s == '200' and 'sig' in g and 'sig2' not in g, g)
+guard.reset()
+
 codes = [at('192.168.4.77', '/hello')[0] for _ in range(10)]
 check("/hello asked over and over: a few, then 'wait' (nobody keeps the CAM busy signing)",
       codes[:6] == ['200'] * 6 and '429' in codes[6:], codes)

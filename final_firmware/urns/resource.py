@@ -585,7 +585,14 @@ class Resource:
             if sl(LOG_DEBUG):
                 log("Resource decompressing " + self.hash.hex()[:8] + " (" + str(len(self.data)) + "B compressed)", LOG_DEBUG)
             from .bz2dec import decompress as bz2_decompress
-            self.data = bz2_decompress(self.data)
+            try:
+                self.data = bz2_decompress(self.data, MAX_RESOURCE_SIZE)
+            except Exception as e:
+                log("Resource " + self.hash.hex()[:8] + " refused: " + str(e), LOG_ERROR)
+                self.data = None
+                self.status = CORRUPT
+                self._conclude()
+                return
             _gc_collect()
         t2 = time.time()
 
