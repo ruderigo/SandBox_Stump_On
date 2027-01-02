@@ -1,7 +1,8 @@
 # TribeNet pack
 
 Makes a Stump a tribe's, and several Stumps one tribe. Needs firmware
-1.0.0-beta.174. It does nothing until you make a tribe.
+1.0.0-beta.174. It does nothing until you make a tribe. On a WROVER it needs
+an SD card in the board (and Arborist 1.0.0-beta.175 or the Provisioner).
 
 **Making one.** `/admin` → TribeNet → *Make the tribe*. Everyone is in the
 lobby from then on, except you. Nobody loses anything: profiles, keys,

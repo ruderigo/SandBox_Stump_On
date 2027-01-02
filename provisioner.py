@@ -374,7 +374,7 @@ EXPECTED_FILE_HASHES = {
     "discovery.py": "b75b81dd3377b5eb",
     "docs/ARBORIST.md": "a6751cc4b70b73ad",
     "docs/CHAIN.md": "d290425d55b4fe70",
-    "docs/CLIENT_QUICKSTART.md": "05f9c23058591489",
+    "docs/CLIENT_QUICKSTART.md": "78991be40f524a54",
     "docs/COMMANDS.md": "4e34ad5c904ebe1d",
     "docs/ENGINEERING_NOTES.md": "6cea3ccb8b80b17d",
     "docs/FIELD_TEST.md": "7c13a96e77865b34",
@@ -385,7 +385,7 @@ EXPECTED_FILE_HASHES = {
     "docs/PC.md": "1cdf92df3c725e5a",
     "docs/PI.md": "9e9711862e13f9d7",
     "docs/PLUGINS.md": "ecf6cdad9a212f32",
-    "example_node.py": "4e444b90df661c13",
+    "example_node.py": "f2950baaee1c6cfb",
     "features.py": "81e8af361c64a911",
     "frontier.py": "aa5d1dce0aa87664",
     "fserv.py": "cddca1a9b95dde9a",
@@ -826,6 +826,72 @@ def board_is_wrover(port):
         return False
     machine = m.group(1).upper().replace("-", "")
     return "ESP32S3" not in machine and "ESP32" in machine
+
+
+# The voice engines already on the board, over to its card (1.0.0-beta.175;
+# Arborist's enginesOver does the same): copied, read back, and only then off
+# the board, where an old copy would hide the card's.
+_ENGINES_OVER = '''import fserv, os, hashlib
+if not fserv.sd_ok:
+    fserv.mount_sd()
+def sha(p):
+    h = hashlib.sha256()
+    with open(p, 'rb') as f:
+        while 1:
+            b = f.read(4096)
+            if not b:
+                return h.digest()
+            h.update(b)
+def over(n):
+    p, d = 'web/' + n, fserv.SD_MOUNT + '/web'
+    q, w = d + '/' + n, sha(p)
+    try:
+        have = sha(q) == w
+    except OSError:
+        have = False
+    if not have:
+        try:
+            os.mkdir(d)
+        except OSError:
+            pass
+        with open(p, 'rb') as a:
+            with open(q + '.part', 'wb') as b:
+                while 1:
+                    x = a.read(4096)
+                    if not x:
+                        break
+                    b.write(x)
+        if sha(q + '.part') != w:
+            os.remove(q + '.part')
+            return
+        try:
+            os.remove(q)
+        except OSError:
+            pass
+        os.rename(q + '.part', q)
+    os.remove(p)
+    print('OVER' + p)
+if fserv.sd_ok:
+    try:
+        ns = [n for n in os.listdir('web') if n.endswith('.wasm')]
+    except OSError:
+        ns = []
+    for n in ns:
+        try:
+            over(n)
+        except OSError as e:
+            print('KEPT', n, e)
+'''
+
+
+def engines_over(port):
+    """A WROVER's voice engines off its flash and onto its card. The paths
+    moved ([] without a card, or with nothing to move)."""
+    ok, out = run(["mpremote", "connect", port, "exec", _ENGINES_OVER], timeout=300)
+    moved = re.findall(r"OVER(web/\S+)", out or "") if ok else []
+    if moved:
+        print("  Moved to its SD card, to make room: %s" % ", ".join(moved))
+    return moved
 
 
 def discover_plugins(fw_dir):
@@ -1492,6 +1558,8 @@ def install_packs(port, packs):
     if not packs:
         return True
     banner("INSTALLING PACKS")
+    if board_is_wrover(port):
+        engines_over(port)
     ok_all, themes = True, []
     for pack in packs:
         spec, d = pack["spec"], pack["dir"]
@@ -1965,6 +2033,21 @@ def ask_stump_target(question="Which Stump's packs?"):
     return ask("Its folder", str(pc))
 
 
+def keeps_gate(where, plugins, is_pc):
+    """Whether one of these plugins keeps this Stump's gate (TribeNet,
+    frontier.json): without it, nobody is a member."""
+    try:
+        if is_pc:
+            text = (Path(where) / "frontier.json").read_text(encoding="utf-8")
+        else:
+            ok, text = run(["mpremote", "connect", where, "fs", "cat", ":frontier.json"], timeout=20)
+            if not ok:
+                return False
+        return (json.loads(text) or {}).get("by") in plugins
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def packs_screen(target, packs=None):
     """The packs of one Stump, a board (its port) or a computer Stump (its
     folder): each pack here and each one it has, with install, update and
@@ -2017,6 +2100,10 @@ def packs_screen(target, packs=None):
                           else yellow("%s: something didn't arrive (above). Try again." % r["name"])))
             changed = changed or ok
         elif what == "r":
+            if keeps_gate(where, r["plugins"], is_pc):
+                print("  " + yellow("This Stump is a tribe's, and %s keeps its gate. Without it nobody is a member:" % r["name"]))
+                print("  " + yellow("everyone stays in the lobby, you too, until the pack is back. To take the Stump out"))
+                print("  " + yellow("of the tribe, use \"Leave the tribe\" in its /admin first."))
             if not ask_yes_no("Remove %s (%s) from this Stump?" % (r["name"], ", ".join(r["plugins"])), False):
                 continue
             data, tools, home, theme = _pack_leftovers(r, board=not is_pc)
@@ -5103,6 +5190,8 @@ def upload_stump_app(port, app_dir=None):
         to_sd = [f for f in present if f.startswith("web/") and f.endswith(".wasm")]
         present = [f for f in present if f not in to_sd]
         print("  A WROVER board (4 MB flash): the voice engines go on its SD card.")
+        if image:
+            engines_over(port)            # (room first: fserv is in the image)
         if not ensure_mpy_cross():
             print(yellow("  Its flash is tight without compiled modules: it may not all fit."))
 
@@ -5205,6 +5294,10 @@ def upload_stump_app(port, app_dir=None):
         if not ok:
             print("    (voice notes won't play until it's there: insert an SD card and run the upload again)")
             all_ok = False
+        else:
+            # An old copy on the board would be served in its place.
+            run(["mpremote", "connect", port, "exec",
+                 "import os\ntry:\n os.remove(%r)\nexcept OSError:\n pass\n" % f], timeout=30)
 
     return all_ok
 

@@ -226,15 +226,18 @@
   // 15): a file already there and the same is skipped; each one written goes
   // next to the old one before the swap, so the largest needs its room on
   // top of what the update adds. have: haveOnBoard()'s.
-  var SPACE_MARGIN = 16384;
+  // Counted as the board's storage gives it out, in blocks of 4 KB (1.0.0-
+  // beta.175): many small files take far more than their bytes.
+  var SPACE_MARGIN = 16384, BLOCK = 4096;
+  function blocks(n) { return Math.ceil(n / BLOCK) * BLOCK; }
   function uploadPlan(files, have) {
     var write = [], skip = [], grow = 0, biggest = 0;
     files.forEach(function (f) {
       var h = have.files[f.path];
       if (h && h[0] === f.sha256 && h[1] === f.data.length) { skip.push(f); return; }
       write.push(f);
-      grow += f.data.length - (h ? h[1] : 0);
-      biggest = Math.max(biggest, f.data.length);
+      grow += blocks(f.data.length) - (h ? blocks(h[1]) : 0);
+      biggest = Math.max(biggest, blocks(f.data.length));
     });
     var need = write.length ? Math.max(0, grow) + biggest + SPACE_MARGIN : 0;
     return { write: write, skip: skip, need: need, free: have.free, short: have.free !== null && need > have.free };
@@ -254,13 +257,14 @@
     return m ? +m[1] : 0;
   }
 
-  // What takes the room on the board: [[folder, bytes]], the biggest first.
+  // What takes the room on the board: [[folder, bytes]], the biggest first;
+  // in blocks of 4 KB, and two of them for each folder, as it's really used.
   async function flashUse(repl) {
     var out = await repl.run(
-      "import os,json\ndef size(p):\n t=0\n try:\n  es=list(os.ilistdir(p))\n except OSError:\n  return 0\n" +
-      " for e in es:\n  q=p+'/'+e[0]\n  if e[1]==0x4000:\n   t+=size(q)\n  else:\n   try:\n    t+=os.stat(q)[6]\n   except OSError:\n    pass\n return t\n" +
+      "import os,json\nB=4096\ndef up(n):\n return (n+B-1)//B*B\ndef size(p):\n t=2*B\n try:\n  es=list(os.ilistdir(p))\n except OSError:\n  return 0\n" +
+      " for e in es:\n  q=p+'/'+e[0]\n  if e[1]==0x4000:\n   t+=size(q)\n  else:\n   try:\n    t+=up(os.stat(q)[6])\n   except OSError:\n    pass\n return t\n" +
       "d={}\nfor e in os.ilistdir('.'):\n if e[0]=='sd':\n  continue\n q=e[0]\n" +
-      " d[e[0]+('/' if e[1]==0x4000 else '')]=size(q) if e[1]==0x4000 else os.stat(q)[6]\nprint('USE'+json.dumps(d))\n", 60000);
+      " d[e[0]+('/' if e[1]==0x4000 else '')]=size(q) if e[1]==0x4000 else up(os.stat(q)[6])\nprint('USE'+json.dumps(d))\n", 60000);
     var m = /USE(\{.*\})/.exec(out), d = m ? JSON.parse(m[1]) : {}, files = 0, list = [];
     Object.keys(d).forEach(function (k) { if (/\/$/.test(k)) list.push([k, d[k]]); else files += d[k]; });
     if (files) list.push(["(files at the top)", files]);
@@ -282,7 +286,9 @@
         var use = files[0] && files[0].path.indexOf(CARD.root + "/") === 0 ? [] : await flashUse(repl);
         throw new Error("The board's storage is full: this needs about " + kb(plan.need) + " free, it has " + kb(plan.free) +
                         (gone ? " (after removing " + gone + " leftovers)" : "") + ". Nothing was written." +
-                        (use.length ? " What takes the room: " + use.slice(0, 6).map(function (u) { return u[0] + " " + kb(u[1]); }).join(", ") + "." : "") +
+                        (use.length ? " What takes the room: " + use.slice(0, 6).map(function (u) { return u[0] + " " + kb(u[1]); }).join(", ") +
+                                       (use.length > 6 ? ", the rest " + kb(use.slice(6).reduce(function (a, u) { return a + u[1]; }, 0)) : "") + "." : "") +
+                        (use.some(function (u) { return u[0] === "web/" && u[1] > 400000; }) ? " With an SD card in an ESP32-WROVER, its voice engines go there: about 530 KB." : "") +
                         " An installed pack can be removed to make room, or the Stump made again as new (it erases the board).");
       }
     }
@@ -1230,8 +1236,19 @@
     if (miss.length) return no("Its pack.json has no " + miss.join(", ") + ".");
     if (!/^[a-z][a-z0-9_-]{0,31}$/.test(spec.name)) return no("The pack's name isn't a plain name.");
     known = known || {};
+    // Its modules already compiled, as a release's zips carry them (1.0.0-
+    // beta.175): compiled.json says for which .mpy version, and for each
+    // source (by its hash) which copy. Anything that doesn't match: the source.
+    var comp = null;
+    try { comp = zip[base + "compiled.json"] ? JSON.parse(dec.decode(zip[base + "compiled.json"])) : null; } catch (e) {}
+    async function compiledOf(path, hash) {
+      var c = comp && comp.files && comp.files[path], d = zip[base + "compiled/" + path.replace(/\.py$/, ".mpy")];
+      if (!c || !d || !/\.py$/.test(path) || c[0] !== hash) return null;
+      var s = await shaHex(d);
+      return s === c[1] ? { path: path.replace(/\.py$/, ".mpy"), data: d, sha256: s } : null;
+    }
     var plugins = spec.plugins || [];
-    var plan = { name: spec.name, version: spec.version, plugins: [], card: [], byReader: [], theme: spec.theme || null,
+    var plan = { mpy: comp && comp.mpy || null, name: spec.name, version: spec.version, plugins: [], card: [], byReader: [], theme: spec.theme || null,
                  questions: [], refused: [], names: plugins.slice() };
     for (var i = 0; i < plugins.length; i++) {
       var pn = plugins[i];
@@ -1265,7 +1282,7 @@
         f = files[j];
         if (/(^|\/)plugin\.json$/.test(f) || /\.md$/.test(f)) continue;       // not for the board (BOARD_EXCLUDE_*)
         var d = zip[base + f];
-        plan.plugins.push({ path: f, data: d, sha256: await shaHex(d) });
+        plan.plugins.push({ path: f, data: d, sha256: await shaHex(d), mpy: await compiledOf(f, hashes[f]) });
       }
     }
     var packHashes = spec.hashes || {};
@@ -1286,8 +1303,9 @@
     return { plan: plan };
   }
 
-  // A checked pack onto the board: its plugins on the flash (as source;
-  // a compiled copy left from before goes), its tools and home files on the
+  // A checked pack onto the board: its plugins on the flash (compiled when
+  // the pack has that for this board's MicroPython, mpy; as source
+  // otherwise; the other kind goes), its tools and home files on the
   // card, its theme into themes.json. It starts at the next restart.
   // What a pack installs is recorded in each of its plugin folders
   // (.from_pack, as the Provisioner writes it, 1.0.0-beta.75): which pack,
@@ -1308,8 +1326,9 @@
     return { pack: plan.name, version: String(plan.version), plugins: plan.names || [],
              theme: plan.theme && plan.theme.name || null, tools: Object.keys(tools).sort(), home: home.sort(), settings: settings };
   }
-  async function installPack(repl, plan, progress) {
-    if (plan.plugins.length) await upload(repl, plan.plugins, progress);
+  async function installPack(repl, plan, progress, mpy) {
+    var use = !!mpy && plan.mpy === mpy;
+    if (plan.plugins.length) await upload(repl, plan.plugins.map(function (f) { return use && f.mpy || f; }), progress);
     if (plan.card.length) await toCard(repl, plan.card, progress);
     var rec = enc.encode(JSON.stringify(packRecord(plan)));
     for (var i = 0; i < (plan.names || []).length; i++)
@@ -1321,6 +1340,48 @@
       var data = enc.encode(JSON.stringify(cur));
       await upload(repl, [{ path: "themes.json", data: data, sha256: await shaHex(data) }]);
     }
+  }
+
+  // -- the voice engines (1.0.0-beta.175) ------------------------------------
+  // web/*.wasm, 530 KB: on a 4 MB board (a WROVER) that's half the room for
+  // files, so they go on its SD card, where the Stump finds them too, as
+  // the Provisioner does. Without a card they stay on the board.
+  function isEngine(p) { return /^web\/[^\/]+\.wasm$/.test(p); }
+  function smallBoard(info) { return !/ESP32-?S3/i.test((info && info.machine) || ""); }
+  // Those on the board, over to its card: copied there, read back, and only
+  // then off the board (the Stump looks on the board first: an old copy
+  // left there would hide the card's). -> {card: is there one, moved: [paths]}
+  async function enginesOver(repl) {
+    var out = await repl.run("import os\ntry:\n exec(" + py(CARD.mount) + ")\nexcept Exception as e:\n print(e)\n" +
+      "try:\n os.stat(" + py(CARD.root) + ")\n ok=True\nexcept OSError:\n ok=False\nprint('ENG%d' % ok)\n" +
+      "def sha(p):\n import hashlib,binascii\n h=hashlib.sha256()\n f=open(p,'rb')\n while 1:\n  b=f.read(4096)\n  if not b:\n   break\n  h.update(b)\n f.close()\n return binascii.hexlify(h.digest())\n" +
+      "def over(n):\n p='web/'+n\n d=" + py(CARD.root) + "+'/web'\n q=d+'/'+n\n w=sha(p)\n try:\n  have=sha(q)==w\n except OSError:\n  have=False\n" +
+      " if not have:\n  try:\n   os.mkdir(d)\n  except OSError:\n   pass\n  a=open(p,'rb')\n  b=open(q+'.part','wb')\n" +
+      "  while 1:\n   x=a.read(4096)\n   if not x:\n    break\n   b.write(x)\n  a.close()\n  b.close()\n" +
+      "  if sha(q+'.part')!=w:\n   os.remove(q+'.part')\n   return\n  try:\n   os.remove(q)\n  except OSError:\n   pass\n  os.rename(q+'.part',q)\n" +
+      " os.remove(p)\n print('OVER'+p)\n" +
+      "if ok:\n try:\n  ns=[n for n in os.listdir('web') if n.endswith('.wasm')]\n except OSError:\n  ns=[]\n" +
+      " for n in ns:\n  try:\n   over(n)\n  except OSError as e:\n   print('KEPT',n,e)\n", 300000);
+    return { card: /ENG1/.test(out), moved: (out.match(/OVERweb\/\S+/g) || []).map(function (l) { return l.slice(4); }) };
+  }
+  // The engines among files, onto the card. Returns the files still to go on
+  // the board: the others, and the engines too if the card won't take them.
+  async function enginesToCard(repl, info, files, progress) {
+    var eng = files.filter(function (f) { return isEngine(f.path); });
+    if (!eng.length || !smallBoard(info)) return { files: files, card: false };
+    var o = await enginesOver(repl);
+    if (!o.card) return { files: files, card: false };
+    try { await toCard(repl, eng, progress); } catch (e) { return { files: files, card: false, why: e.message }; }
+    await repl.run("import os\nfor p in " + JSON.stringify(eng.map(function (f) { return f.path; })) + ":\n try:\n  os.remove(p)\n except OSError:\n  pass\n");
+    return { files: files.filter(function (f) { return !isEngine(f.path); }), card: true };
+  }
+
+  // Whether a pack keeps this Stump's gate (TribeNet): without it, nobody
+  // is a member (frontier.py).
+  async function keepsGate(repl, pack) {
+    var out = await repl.run("import json\ntry:\n print('GATE'+json.dumps((json.load(open('frontier.json')) or {}).get('by')))\nexcept Exception:\n pass\n");
+    var m = /GATE("[^"]*")/.exec(out);
+    return !!m && pack.plugins.indexOf(JSON.parse(m[1])) >= 0;
   }
 
   // The Tools page from what the page carries (bundle entries "sd/tools/...":
@@ -1802,7 +1863,7 @@
               scanWifi: scanWifi, lookAround: lookAround, offers: offers, chainIdOf: chainIdOf, wifiPass: wifiPass,
               IMAGE_FOR: IMAGE_FOR, imageForChip: imageForChip, imageInfo: imageInfo, notFrozen: notFrozen,
               removeFrozenCopies: removeFrozenCopies, removeRetired: removeRetired, listPacks: listPacks, removePack: removePack, readPackData: readPackData, listPackData: listPackData, packLeftovers: packLeftovers, PACK_MARK: PACK_MARK, readIdentity: readIdentity, sameIdentity: sameIdentity, putIdentity: putIdentity, keepsake: keepsake, readKeepsake: readKeepsake, keepsakeName: keepsakeName, identityFingerprint: identityFingerprint, HELTEC_ON_HOTSPOT: HELTEC_ON_HOTSPOT, HELTEC_FIRST: HELTEC_FIRST,
-              CARD: CARD, USB_MAX: USB_MAX, cardStatus: cardStatus, wipeCard: wipeCard, toCard: toCard,
+              CARD: CARD, USB_MAX: USB_MAX, cardStatus: cardStatus, wipeCard: wipeCard, toCard: toCard, isEngine: isEngine, smallBoard: smallBoard, enginesOver: enginesOver, enginesToCard: enginesToCard, keepsGate: keepsGate,
               readZip: readZip, packFrom: packFrom, installPack: installPack, fillTools: fillTools, shaHex: shaHex,
               readSettings: readSettings, writeSettings: writeSettings,
               STAMP_COST: STAMP_COST, STAMP_WAY: STAMP_WAY, Searcher: Searcher, stampOk: stampOk, readStamps: readStamps, stampsMissing: stampsMissing, findStamp: findStamp, makeStamps: makeStamps,

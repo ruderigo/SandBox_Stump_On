@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0-beta.175
+
+**Room on a WROVER** (Rodrigo, 2 Jan 2027: TribeNet didn't fit, with no other pack on the board). Its flash leaves 1 MB for files, and Arborist put the two voice engines there, 530 KB. The Provisioner has put them on the SD card since beta.56, and the Stump reads them from there.
+- **Arborist, on a WROVER with a card:** a new Stump, an update, or a pack installed puts the voice engines on the card, reads them back, and only then takes them off the board. Every pack then fits, all of them together. An S3-CAM has the room, and doesn't change.
+- **Without a card** they stay on the board, as before. There's too little room for TribeNet then, and Arborist says so before it writes anything.
+- **Take the card out of a WROVER** and voice notes stop until it's back; the chat goes on.
+- **Wiping the whole card** puts the voice engines back on it.
+- **The Provisioner** takes an old copy off the board too. Before, the old one was served in place of the card's.
+- **Packs are smaller on the board,** by about 40%: a release's pack zips also carry their modules compiled, each checked, and Arborist uses them when they're for that board's MicroPython. Older zips still install, as source.
+- **Room is counted as the board gives it out,** in blocks of 4 KB, and "what takes the room" adds up.
+- **Removing the pack that keeps a tribe's gate:** Arborist and the Provisioner say first that everyone will stay in the lobby without it.
+
+The Stump itself doesn't change. For apps: nothing to change.
+
+Tests: `tests/room_test.py` fills a WROVER's storage with the release and every pack, each time; `tests/arborist/repl_test.js`. On a real WROVER with a real card: to try.
+
 ## 1.0.0-beta.174
 
 **TribeNet, second step: several Stumps, one tribe** (Rodrigo, 1 Jan 2027). Link a Stump to a tribe with a code from `/admin`, good for 10, 30 or 60 minutes.

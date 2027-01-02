@@ -333,6 +333,15 @@ def main():
             failed.append("provisioner_mpy")
             annotate("provisioner_mpy", "\n".join(l for l in (r.stdout + r.stderr).splitlines()
                                                   if l.startswith("FAIL") or "Error" in l)[-3000:])
+    if not only or "room" in only:                  # does it all fit on a WROVER?
+        r = subprocess.run([sys.executable, str(HERE / "room_test.py")], capture_output=True, text=True,
+                           env=dict(os.environ, MICROPYTHON=MP))
+        ok = "FAILURES []" in r.stdout
+        print(("ok    " if ok else "FAIL  ") + "room")
+        if not ok:
+            print((r.stdout + r.stderr)[-3000:])
+            failed.append("room")
+            annotate("room", "\n".join(l for l in (r.stdout + r.stderr).splitlines() if "FAIL" in l or "Error" in l)[-3000:])
     if not only or "arborist" in only:
         r = subprocess.run([sys.executable, str(HERE / "arborist_test.py")], capture_output=True, text=True,
                            env=dict(os.environ, MICROPYTHON=MP))

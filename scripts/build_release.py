@@ -20,7 +20,7 @@ Reproducible: files sorted, timestamps fixed (SOURCE_DATE_EPOCH, else the
 last commit's time), permissions normalised. The same commit gives
 byte-identical zips, so anyone can rebuild a release and compare hashes.
 """
-import hashlib, json, os, subprocess, sys, time, zipfile
+import hashlib, json, os, subprocess, sys, tempfile, time, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -73,6 +73,34 @@ def write_zip(dest, entries, stamp, manifest):
     manifest[dest.name] = listing
 
 
+def compiled(pack, spec, tmp):
+    """A pack's modules compiled (.mpy), for Arborist, which can't compile:
+    about 40% smaller, which is what a WROVER's 1 MB needs (1.0.0-beta.175).
+    compiled.json: {"mpy": "6.3", "files": {source: [its hash in
+    plugin.json, the SHA-256 of the copy]}}. [] without an mpy-cross."""
+    sys.path.insert(0, str(ROOT))
+    import provisioner as P
+    cmd, ver = P._mpy_cross_cmd()
+    if not cmd:
+        print("  %s: no compiled modules (no mpy-cross: pip install mpy-cross==1.28.0.post2)" % spec["name"])
+        return []
+    out, files = [], {}
+    for name in spec.get("plugins", []):
+        hashes = json.loads((pack / name / "plugin.json").read_text(encoding="utf-8")).get("hashes") or {}
+        for rel in sorted(hashes):
+            if not rel.endswith(".py") or rel.split("/")[-1] in P.MPY_SOURCE_ONLY:
+                continue
+            dest = tmp / "compiled" / (rel[:-3] + ".mpy")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            r = subprocess.run(cmd + ["-o", str(dest), "-s", rel, str(pack / rel)], capture_output=True, text=True)
+            if r.returncode:
+                sys.exit("%s didn't compile: %s" % (rel, r.stderr.strip()[-300:]))
+            files[rel] = [hashes[rel], sha256(dest)]
+            out.append(dest)
+    (tmp / "compiled.json").write_text(json.dumps({"mpy": ver, "files": files}, indent=1, sort_keys=True) + "\n")
+    return out + [tmp / "compiled.json"]
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -110,8 +138,11 @@ def main():
             continue
         spec = json.loads(spec_file.read_text())
         name = "%s-pack-%s.zip" % (spec["name"], spec["version"])
-        write_zip(out / name, [(p, pack.name + "/" + p.relative_to(pack).as_posix()) for p in files_under(pack)],
-                  stamp, manifest)
+        with tempfile.TemporaryDirectory() as tmp:
+            write_zip(out / name,
+                      [(p, pack.name + "/" + p.relative_to(pack).as_posix()) for p in files_under(pack)]
+                      + [(p, pack.name + "/" + p.relative_to(tmp).as_posix()) for p in compiled(pack, spec, Path(tmp))],
+                      stamp, manifest)
 
     (out / "MANIFEST.json").write_text(json.dumps({"version": version, "source_date_epoch": stamp,
                                                    "files": manifest}, indent=1, sort_keys=True) + "\n")
