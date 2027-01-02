@@ -52,6 +52,9 @@ async def main():
     while target is None:
         try:
             target = bytes.fromhex(open(lxmf_file).read().strip())
+            if len(target) != 16:
+                target = None                  # (read while it was being written)
+                await asyncio.sleep(1)
         except (OSError, ValueError):
             await asyncio.sleep(1)
     router.announce()

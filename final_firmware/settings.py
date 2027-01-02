@@ -86,7 +86,11 @@ def _config():
 
 
 def has_access_modes():
-    """Is stumpid (who may enter) on this Stump?"""
+    """Is stumpid (who may enter) on this Stump? (A tribe's gate takes its
+    place, and gives it back: frontier.py.)"""
+    import frontier
+    if frontier.on():
+        return False
     try:
         import stumpid.core  # noqa: F401
         return True

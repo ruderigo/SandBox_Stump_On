@@ -120,6 +120,9 @@ def _nodes_page(req):
     try:
         import rrc
         people = rrc.reachable_nicks()
+        import frontier
+        if not frontier.inside(req.client_id):
+            people = []
     except Exception:
         people = []
     out.append("<h2>" + _esc(_t(req, "people_title")) + "</h2>")

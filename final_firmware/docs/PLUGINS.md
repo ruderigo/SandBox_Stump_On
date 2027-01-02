@@ -2,7 +2,7 @@
 
 A plugin is a folder on the board with an `install.py`. Drop it in, and
 at the next boot the node loads it: no core file to edit. This page is
-the plugin API, version **1** (`plugins.py`).
+the plugin API, version **7** (`plugins.py`; each call says since which).
 
 ```python
 # tavern/install.py
@@ -95,6 +95,7 @@ only install plugins you trust.
 | `stump.hello(prove, check)` | **API 5.** The hello between Stumps (the door, a computer's road to the boards). `prove()` returns up to 64 bytes this Stump shows when it knocks on another Stump's door or answers its knock; `check(ip, proof)` says whether a Stump that showed a proof is taken: `False` refuses it at this door (not learned, its packets dropped) until it passes. Apps, and Stumps from before API 5, say a plain hello and are taken as apps, as before. One pack only |
 | `stump.knock_filter(fn)` | **API 5.** `fn(card)`: whether to knock on the Stump whose `STUMP?` answer is `card` (`name`, `lxmf`, `release`, `door`...). One pack only |
 | `stump.ready()` | **API 6.** Whether this Stump has met the others on its Wi-Fi and its chat is open; `True` 30 s after a start at the latest. A bot that speaks by itself should wait for it |
+| `stump.frontier(keeper)` | **API 7.** Who is in the tribe (`frontier.py`). `keeper` answers `member(cid)`, `gatekeeper(cid)`, `gatekeepers()` (`[(nick, cid or None)]`), `stump(lxmf)`, and is told `became(old, new)` and `banned(key)`; `card(cid)`: whether the pack's own home card shows. The settings (the lobby, what's behind the gate) go up with `frontier.put({...})` and come down with `frontier.put(None)`. While they're up and the pack isn't running, nobody is a member. One pack only |
 | `stump.stumps()` | **API 6.** The other Stumps known: `[{"name", "lxmf", "tag", "arriving"}]`. `tag` ends their bots' names (`Bavard-k7q2`); `arriving`: seen on this Wi-Fi, not connected yet |
 | `stump.auto_open(fn)` | **API 5.** `fn(room)`: whether `#wifi-mesh` (a Stump in no chain, with Stumps on its Wi-Fi) and `#lora-mesh` (a radio reachable) open by themselves. One pack only |
 | `stump.mesh_out(fn, priority=50)` | **API 2.** `fn(dest_hex, text, title)` for each LXMF message the Stump sends to a person's app (never to another Stump); return `None`, or a new `(text, title)` |
@@ -123,6 +124,14 @@ only install plugins you trust.
 
 Gates see everything, including `/msg` (they need to, to gate it).
 Listeners only see plain room lines: never DMs, never voice notes.
+
+**On a tribe's Stump** (1.0.0-beta.172) the admin chooses, for each pack with
+pages or commands: off, the tribe, or everyone. Your pack does nothing for
+it: from the lobby, one that's for the tribe has no card, its pages answer
+404, its commands are refused and its listeners don't hear the lobby. If it
+sends rooms or people out another way (a link of its own, as the nomadnet
+pack does), ask `frontier.inside(cid)`, `frontier.room_ok(cid, room)` and
+`frontier.offers(cid, module)` first.
 
 **Priorities:** 0–19 are reserved for access control (stumpid only);
 20–39 for protection (flood guards, filters); 50 is the default.

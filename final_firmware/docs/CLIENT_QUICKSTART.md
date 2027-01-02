@@ -8,7 +8,7 @@ you hit `AUTH-CHALLENGE` cold and start reverse-engineering source.
 you're looking at (a forwarded zip, an older doc, a snippet someone
 pasted into chat) disagrees with what's there, the repo wins.
 
-**This page matches firmware 1.0.0-beta.171.** A section or rule added
+**This page matches firmware 1.0.0-beta.172.** A section or rule added
 after 1.0.0-beta.21 says which release brought it ("since 1.0.0-beta.N");
 everything in [CHANGELOG.md](../../CHANGELOG.md).
 
@@ -537,6 +537,25 @@ file sharing, about. The addresses of one that's off answer
 a 404 there as "this node doesn't do that", not as an error. With chat
 off, the node also stops bridging chat over the mesh — LXMF messages to
 it aren't answered — though its `stump.node` beacon still announces.
+
+## A tribe's gate (since 1.0.0-beta.172)
+
+A Stump can be a tribe's (the TribeNet pack). **An app has nothing to
+change**: whoever isn't a member is in the lobby, a room like any other,
+and everything you ask answers as if the lobby were all there is.
+
+- `/rrc/poll` has `"gate"`: `{"in": a member, "me": a gatekeeper,
+  "keepers": [names]}`. No `"gate"`: the Stump isn't a tribe's. Over LoRa
+  the landing says the room (`→ #lobby`) and who the gatekeepers are.
+- From the lobby, `rooms`, `people`, `/rooms`, `/people`, `/sync` and
+  `/key` name the lobby, who is in it, and the gatekeepers, always there
+  (away: `1`, or `*`). Anyone else is `⊖ name`, as nobody would be.
+- `/node.json` `"features"` lists what this person may open; the rest
+  answers 404. It changes when they're let in: ask again when the room
+  changes from the lobby to another.
+- A gatekeeper's code comes as a private message: `/enter K7Q2-9F3M`, sent
+  back as a command. Worth a button. Then `→ #room`, and they're in.
+- Put out: the next answer says the lobby.
 
 ## Saying you're a Stump app (since 1.0.0-beta.53)
 

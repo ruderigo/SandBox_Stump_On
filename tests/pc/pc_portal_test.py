@@ -108,6 +108,21 @@ const [S, H, PW, PW2] = process.argv.slice(2);
     await page.fill("#login input[name=pw]", pw);
     await page.click("#login button");
   }
+  // 0. Pressed before the page's script is there: nothing goes, the address least of all.
+  const early = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage();
+  const gone = [];
+  early.on("request", (r) => gone.push(r.url() + " " + (r.postData() || "")));
+  await early.route("**/e2e.js", () => {});              // (never comes)
+  await early.goto(S + "/rrc", { waitUntil: "commit" });
+  await early.waitForSelector("#register button", { state: "attached" });
+  for (const f of ["register", "login"]) {
+    await early.evaluate(([f, pw]) => { const e = document.getElementById(f).elements; e.nick.value = "Lune"; e.pw.value = pw; if (e.pw2) e.pw2.value = pw; }, [f, PW]);
+    await early.focus("#" + f + " input[name=pw]");
+    await early.keyboard.press("Enter");
+    await early.evaluate((f) => { const b = document.querySelector("#" + f + " button[type=submit]"); b.disabled = false; b.click(); }, f);
+    await early.waitForTimeout(500);
+  }
+  out.early = { url: early.url(), gone };
   // 1. Lune registers in her first browser.
   const a = await open("a", S);
   out.portal = await a.page.evaluate(() => ({ guest: !!document.querySelector("form[action='/portal/guest']"),
@@ -198,6 +213,8 @@ const [S, H, PW, PW2] = process.argv.slice(2);
     check("the browsers ran", "crash" not in out, out.get("crash"))
     check("/rrc opens on the portal: guest, log in, register", out.get("portal") == {"guest": True, "login": True,
           "register": True, "chat": False}, out.get("portal"))
+    early = out.get("early") or {"url": "?", "gone": [PW]}
+    check("pressed before the page was ready: the password goes nowhere", "?" not in early["url"] and not any(PW in x for x in early["gone"]), early)
     check("registered: in the chat as Lune, with an identity", out.get("a_nick") == "Lune" and out.get("a_me"),
           (out.get("a_nick"), out.get("a_me")))
     check("the password never left the browser", not any(PW in d or PW2 in d for d in out.get("sent", [])),

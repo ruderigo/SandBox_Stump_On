@@ -18,6 +18,7 @@ import guard
 import i18n
 import plugins
 import letters
+import frontier
 
 MAX_MESH_PEERS = 20
 # How long a mesh peer counts as present -- in the room, reachable by
@@ -330,11 +331,13 @@ def _take_in_chain_stumps(router):
         # Wi-Fi (1.0.0-beta.123, M1.4); the loop below then takes it in
         # there, as a chain Stump.
         for h in list(rrc._stumps):
-            if _alive(h, now) and _wifi_sibling(h):
+            if _alive(h, now) and _wifi_sibling(h) and frontier.stump_ok(h):
                 rrc.open_wifi_room()
                 print("[rrc_mesh] #wifi-mesh open: a Stump on this Wi-Fi (%s)" % h[:8])
                 break
     for h in list(rrc._stumps):
+        if not frontier.stump_ok(h):
+            continue                 # (not of this tribe)
         if not _alive(h, now):
             # No announce has confirmed its route for STUMP_QUIET_S: gone (a
             # board set up again under a new identity, one switched off).
@@ -1054,6 +1057,8 @@ def _get_peer(dest_hash_hex, display_name, message=None):
             # network (AutoInterface, TCP) isn't on LoRa, and #lora-mesh
             # lets no one in -- #main, where the web chat reads it.
             room = rrc.DEFAULT_ROOM
+        elif frontier.on() and not frontier.inside(dest_hash_hex):
+            room = frontier.place(dest_hash_hex, None)        # the tribe's lobby
         elif ident is not None:
             room, allowed, redirect_reason = ident.mesh_landing_room(dest_hash_hex)
             redirected = not allowed
@@ -1676,7 +1681,7 @@ def _strict():
     """True when the node's access mode (stumpid) isn't 'open'."""
     try:
         ident = plugins.service_lookup("identity")
-        return ident is not None and getattr(ident, "AUTH_MODE", "open") != "open"
+        return frontier.on() or (ident is not None and getattr(ident, "AUTH_MODE", "open") != "open")
     except Exception:
         return False
 
@@ -1864,8 +1869,13 @@ def on_message(router, message):
         # message whose sender isn't known from a stamped announce: the
         # gate, urns/lxmf.py gate_ok, 1.0.0-beta.94.)
         if not getattr(message, "signature_validated", True) and _strict():
+            if frontier.on() and _hold_newcomer(router, message, dest_hash_hex):
+                return               # (someone new at a tribe's lobby: their introduction first)
             print("[rrc_mesh] ignored a message from %s: its sender can't be verified yet "
                   "(no announce heard), and this node isn't open" % dest_hash_hex[:8])
+            return
+        if frontier.on() and not frontier.stump_ok(dest_hash_hex) and _a_stumps(dest_hash_hex, message):
+            _not_ours(router, message)
             return
         if _hold_newcomer(router, message, dest_hash_hex):
             return
@@ -1893,7 +1903,7 @@ def on_message(router, message):
         if (len(ask) == 2 and ask[0].lower() == "/key" and not rrc.is_stump(dest_hash_hex)
                 and not (_peers.get(dest_hash_hex) or {}).get("stump")):
             import mods
-            if not mods.total(dest_hash_hex):
+            if not mods.total(dest_hash_hex) and not frontier.shut(dest_hash_hex):
                 _answer(router, message.source_hash, [], [_who_is(dest_hash_hex, ask[1][:60])])
                 return
         # Display names live on the ROUTER, learned from announces --
@@ -1920,6 +1930,8 @@ def on_message(router, message):
         _named(router, dest_hash_hex)
         # For plugins (ctx.via_propagation): this line was collected from a
         # propagation node rather than heard live.
+        if frontier.on():
+            frontier.move(dest_hash_hex)       # (put out since, or let in: where they belong)
         peer["via_propagation"] = bool(getattr(message, "via_propagation", False))
 
         # Register with rrc's own user table on ANY inbound message.
@@ -2006,8 +2018,10 @@ def on_message(router, message):
         # packet and its proof, and they're in.
         head = []
         if first_contact:
-            if peer["room"] != rrc.MESH_ROOM:
+            if peer["room"] != rrc.MESH_ROOM and not frontier.shut(dest_hash_hex):
                 head.append(rrc.moved(peer["room"]))
+                if peer["room"] in frontier.lobbies():
+                    head.append(rrc.topic(peer["room"], i18n.get_lang(dest_hash_hex)))
             peer["last_sent_id"] = _room_now()
 
         text = (message.content_as_string() or "").strip()
@@ -2056,6 +2070,8 @@ def _introduce(h, text):
     if len(bits) < 3 or bits[0].lower() not in ("/msg", "/m", "/w"):
         return
     try:
+        if not frontier.sees_nick(h, bits[1]):
+            return
         k = rrc.key_of(nick=bits[1]) if "@" not in bits[1] else rrc.remote_key(bits[1])[0]
         # (Someone on LoRa too, since 1.0.0-beta.158: their own announce,
         # as this Stump heard it.)
@@ -2113,6 +2129,8 @@ def _tier_refusal(dest_hash_hex, room, lang):
     if rrc.canon(room) == rrc.MESH_ROOM and rrc.LORA_LOCKED[0] and _on_chain(dest_hash_hex):
         # The radio's room stays off the Wi-Fi chain.
         return rrc.tok_refused(rrc.MESH_ROOM, "LoRa", i18n.t("lora_room_locked", lang))
+    if not frontier.room_ok(dest_hash_hex, room):
+        return frontier.refusal(lang)
     sid = plugins.service_lookup("identity")
     if sid is None:
         return None
@@ -2143,6 +2161,55 @@ def _tier_suffix(room):
         return ""
 
 
+# ── A tribe's gate (frontier.py, 1.0.0-beta.172) ──
+# Another Stump that isn't of this tribe: nothing of its rooms or people
+# comes in, and nothing of this one's goes to it.
+
+def _a_stumps(h, message):
+    """Did a Stump send this? It's known for one, or shows by what it sends
+    (on_message, below)."""
+    if rrc.is_stump(h) or (_peers.get(h) or {}).get("stump"):
+        return True
+    try:
+        t = message.title_as_string() or ""
+        text = (message.content_as_string() or "").lstrip()
+    except Exception:
+        return False
+    if t in (PROFILES_TITLE, "#" + rrc.MESH_ROOM, "#" + rrc.CHAIN_ROOM) or text.startswith("[DM>") or (
+            t.startswith("#") and text.startswith(("[ROOM", "[NAMES", "[PEOPLE"))):
+        return True
+    try:
+        from urns.identity import Identity
+        from urns.lxmf import says_stump
+        kept = Identity.recall_app_data(bytes(message.source_hash))
+        return bool(kept and says_stump(kept))
+    except Exception:
+        return False
+
+
+def _not_ours(router, message):
+    """A private message from someone over there: no one by that name here,
+    whoever they asked for. The rest: nothing."""
+    me, h = (rrc.NODE or {}).get("name") or "?", message.source_hash.hex()
+    for line in (message.content_as_string() or "").split("\n"):
+        if line.startswith("[DM>") and "] <" in line and "> " in line and guard.allow("notours", h, every=10, burst=5):
+            to, rest = line[4:].split("] <", 1)
+            _send_queue.append((router, message.source_hash, "[DM>%s] <%s> %s" % (
+                rest.split("> ", 1)[0], me, rrc.no_such(to))))
+
+
+def forget_stumps(ok):
+    """The gate went up: the Stumps that aren't of this tribe, and their
+    people, off the lists. (Down again, they come back as they're heard.)"""
+    for h in [h for h, p in _peers.items() if p.get("stump") and not ok(h)]:
+        _peers.pop(h)
+        rrc._users.pop(h, None)
+        rrc._remote_names.pop(h, None)
+    for cid in [c for c, r in _remote.items() if not ok(r["h"])]:
+        _remote.pop(cid)
+        rrc.drop_reachable(cid)
+
+
 BANNED_TELL_S = 600
 _banned_told = {}
 
@@ -2163,7 +2230,21 @@ def _handle(dest_hash_hex, peer, text):
         if len(_banned_told) > 64:
             _banned_told.pop(min(_banned_told, key=_banned_told.get))
         return ["✗ " + mods.total_refusal(dest_hash_hex, lang)], None
-    if text.startswith(ROOM_PREFIX) and not text.startswith("/#"):
+    if frontier.on() and not frontier.inside(dest_hash_hex):
+        # In the lobby: what they type is for it, whatever room it names.
+        if frontier.shut(dest_hash_hex) and not text.lower().startswith("/admin "):
+            now = steady.s()
+            if now - _banned_told.get(dest_hash_hex, -BANNED_TELL_S) < BANNED_TELL_S:
+                return [], None
+            _banned_told[dest_hash_hex] = now
+            if len(_banned_told) > 64:
+                _banned_told.pop(min(_banned_told, key=_banned_told.get))
+            return [frontier.shut_text(lang)], None
+        room = peer["room"]
+        no = None if mods.is_command(text) else frontier.line(dest_hash_hex, room, text, lang)
+        if no is not None:
+            return no, None
+    elif text.startswith(ROOM_PREFIX) and not text.startswith("/#"):
         parts = text.split(None, 1)
         candidate = parts[0][1:]   # strip leading #
         if len(parts) > 1 and rrc.room_exists(candidate):
@@ -2214,14 +2295,14 @@ def _handle(dest_hash_hex, peer, text):
 
     if text.lower() == "/rooms":
         return [rrc.rooms_line(r, len(rrc.names_in_room(r)), rrc.topic(r, lang)) + _tier_suffix(r)
-                for r in rrc.room_names()], None
+                for r in rrc.room_names(dest_hash_hex)], None
 
     if text.lower() in ("/names", "/who"):
         names = rrc.names_marked(room)
         return [rrc.names_line(room, names)], None
 
     if text.lower() == "/people":
-        return _people_answer(), None
+        return _people_answer(viewer=dest_hash_hex), None
 
     if text.lower() == "/sync" or text.lower().startswith("/sync "):
         return _sync_answer(dest_hash_hex, room, text.split()[1:4]), None
@@ -2262,12 +2343,12 @@ KEY_ASK_S = 30             # /key: how long "being asked" is answered
 _key_asked = {}            # (app, nick) -> when it first asked
 
 
-def _people_answer(most=PEOPLE_BYTES):
+def _people_answer(most=PEOPLE_BYTES, viewer=None):
     """/people: everyone on this Stump, whatever their room, then those on
     others: "[PEOPLE] #main: ann, bob*" (*: away), a line per room, all in one
     message. More than fits: "[PEOPLE] +12" last, how many aren't listed."""
     stumps, rooms, size, left = rrc.stump_nicks(), [], 0, 0
-    for nick, room, away in rrc.people():
+    for nick, room, away in rrc.people() if viewer is None else frontier.people(viewer, rrc.people()):
         if nick in stumps:
             continue
         line = next((r for r in rooms if r[0] == room), None)
@@ -2308,9 +2389,9 @@ def _part_hash(text):
     return "".join("%02x" % b for b in hashlib.sha256(text.encode()).digest()[:3])
 
 
-def _rooms_part():
+def _rooms_part(h=None):
     out, size = [], 0
-    names = rrc.room_names()
+    names = rrc.room_names(h)
     for i, r in enumerate(names):
         one = "#%s%s %d" % (r, _tier_suffix(r).strip(), len(rrc.names_in_room(r)))
         size += len(one.encode()) + 2
@@ -2321,10 +2402,10 @@ def _rooms_part():
     return ", ".join(out)
 
 
-def _board_part():
+def _board_part(h=None):
     """"12 #123456 Title"; None: no billboard on this Stump."""
     import features
-    if not features.enabled("billboard"):
+    if not features.enabled("billboard") or (h is not None and not frontier.offers(h, "billboard")):
         return None
     import billboard
     posts = [p for p in billboard.search_entries(None, billboard.MAX_ENTRIES_STORED) if p.get("id")]
@@ -2345,8 +2426,8 @@ def _sync_answer(h, room, has):
         return ["[SYNC] ?"]                  # (asked too often: later)
     has = (has + ["-"] * 3)[:3]
     top = "[SYNC] #%s %s p=%%s r=%%s b=%%s" % (room, rrc.VOICE_LORA[0])
-    people = _people_answer(PEOPLE_BYTES - len((top % (("......",) * 3)).encode()) - 1)
-    rooms, board = _rooms_part(), _board_part()
+    people = _people_answer(PEOPLE_BYTES - len((top % (("......",) * 3)).encode()) - 1, h)
+    rooms, board = _rooms_part(h), _board_part(h)
     p, r = _part_hash("\n".join(people)), _part_hash(rooms)
     b = _part_hash(board) if board is not None else "-"
     out = [top % (p, r, b)]
@@ -2369,6 +2450,8 @@ def _who_is(h, nick):
     say = "[KEY] %s " % nick
     if not guard.allow("whois", h, every=2, burst=10):
         return say + "?"
+    if not frontier.sees_nick(h, nick):
+        return say + "-"
     now, at = steady.s(), (h, nick.lower())
     if at not in _key_asked or now - _key_asked[at] > 2 * KEY_ASK_S:
         while len(_key_asked) >= 64:
@@ -2513,9 +2596,13 @@ def _take_profiles(message):
 
 def _flush_to_peer(router, dest_hash_hex, peer):
     """Forward any new RRC messages in this peer's room to them."""
+    if peer.get("stump") and not frontier.stump_ok(dest_hash_hex):
+        return                       # (not of this tribe)
     if not peer.get("stump"):
         import mods
-        if mods.total(dest_hash_hex):
+        if frontier.on():
+            frontier.move(dest_hash_hex)
+        if mods.total(dest_hash_hex) or frontier.shut(dest_hash_hex):
             # Banned from the chat altogether: nothing goes to them (their
             # marks move on, so an unban doesn't send what they missed).
             m = rrc.since(peer["room"], peer["last_sent_id"])
@@ -2926,7 +3013,7 @@ def _wrote(h, nick):
 
 def _tell_rename(old, new):
     low = old.lower()
-    for h in [h for h, n in _writes_with if n == low]:
+    for h in [h for h, n in _writes_with if n == low and frontier.stump_ok(h)]:
         _writes_with.pop((h, low))
         _wrote(h, new)
         if old != new and _the_router[0] is not None:
@@ -3683,7 +3770,7 @@ def _lb_peers():
         return []
     out = []
     for h, p in _peers.items():
-        if not p.get("stump") or not _lb_capable(h) or _no_radio(h):
+        if not p.get("stump") or not _lb_capable(h) or _no_radio(h) or not frontier.stump_ok(h):
             continue
         try:
             if _sibling_iface(bytes.fromhex(h)) is not None:
@@ -3797,6 +3884,8 @@ def _lb_in(data, packet):
         if router is None or src == bytes(router.delivery_destination.hash):
             return
         h = src.hex()
+        if not frontier.stump_ok(h):
+            return                    # (not of this tribe)
         if not rrc.is_stump(h):
             # Only a Stump's (by its beacon). One that just started sends
             # its first lines before its beacon reaches this Stump: kept a

@@ -357,6 +357,9 @@ def hybrid_free(room):
 def can_read(client_id):
     """May this client read the rooms and its private messages? Everyone,
     except in mandatory mode, where it takes a verified identity."""
+    import frontier
+    if frontier.on():
+        return not frontier.shut(client_id)      # a tribe's gate, in place of the modes
     return AUTH_MODE != "mandatory" or _identified(client_id)
 
 
@@ -402,8 +405,9 @@ def requires_verification(client_id, text, room=None):
     Plain messages (no leading '/') are always writes -- posting to a
     room is the paradigm case hybrid mode exists to gate.
     """
-    if AUTH_MODE == "open":
-        return False
+    import frontier
+    if AUTH_MODE == "open" or frontier.on():
+        return False                  # (a tribe's gate, in place of the modes: frontier.line)
     if _identified(client_id):
         return False
     if AUTH_MODE == "hybrid":

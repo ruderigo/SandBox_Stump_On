@@ -23,6 +23,7 @@ import ujson as json
 import rrc
 import theme
 import features
+import frontier
 import i18n
 import radio
 
@@ -138,6 +139,7 @@ main{flex:1; display:flex; min-height:0;}
 .nick{color:var(--ember);}
 #log .held{color:var(--dim); font-size:.85em;}
 #rooms .where{color:var(--dim); font-size:.8em;}
+#log button.act{font:inherit; padding:2px 8px; cursor:pointer;}
 #rooms .dm-entry.left{opacity:.6;}
 #log .t{color:var(--dim); font-size:.85em; margin-right:.4em; font-variant-numeric:tabular-nums;}
 .self .nick{color:var(--ember-bright);}
@@ -647,6 +649,19 @@ function e2eByAddr(h){
   })).then(function(r){ return r.filter(function(x){ return x; })[0]||null; });
 }
 
+// A tribe's gate (the poll's "gate", 1.0.0-beta.172): {in: a member, me: a
+// gatekeeper, keepers: [names], page: where a gatekeeper lets people in}.
+var gate=null, GATE_IN=GATE_INIT;
+function keeperTag(el, name){
+  if(!gate || gate.keepers.indexOf(name)<0) return;
+  var w=document.createElement('span');
+  w.className='where'; w.textContent=' '+I18N_GATE.keeper;
+  el.appendChild(w);
+}
+// A code a gatekeeper sent: tapped, it's used. (It works for that person only.)
+function acts(h){
+  return h.replace(/[/]enter ([A-Z0-9]{4}-[A-Z0-9]{4})/g, '<button type="button" class="act" data-go="/enter $1">/enter $1</button>');
+}
 // Nicks the server knows are other Stump nodes (their stump.node beacons).
 var stumps={};
 // Ids of DMs already placed in a thread (see the poll handler).
@@ -727,6 +742,10 @@ function renderProfile(force){
       fetch('/portal/leave',{method:'POST',credentials:'same-origin'}).then(function(){ location.href='/rrc'; }); };
   }
   p.appendChild(pl);
+  if(gate && gate.page){
+    var gl=document.createElement('a'); gl.className='pv'; gl.href=gate.page; gl.textContent=I18N_GATE.page;
+    p.appendChild(gl);
+  }
   if(nodeInfo){
     head(PROF.stump);
     val(nodeInfo.name||'?');
@@ -1198,7 +1217,7 @@ function render(m){
     // "[DM] <author>: text", always naming who wrote it -- the thread
     // reads as a conversation (rrc.dm_line builds the same line).
     var mine=(m.nick===nick);
-    var p=labelled(line(when(m)+'[DM] <span class="nick">&lt;'+esc(m.nick)+'&gt;</span>: '+esc(m.body),'dm'+(mine?' self':'')), '[DM]');
+    var p=labelled(line(when(m)+'[DM] <span class="nick">&lt;'+esc(m.nick)+'&gt;</span>: '+(mine ? esc(m.body) : acts(esc(m.body))),'dm'+(mine?' self':'')), '[DM]');
     if(m.voice||m.local) addPlay(p, m);
     if(m.id){ p.dataset.mid=m.id; heldMark(p, m.id, m.to||viewingDM); }
     return;
@@ -1290,7 +1309,7 @@ function renderUserList(users){
   lastUsers=users||[];
   // Your room first, then the Stump's other rooms, then the other Stumps.
   // (Someone on another Stump, "nick@stump", is in no room of this one.)
-  function rank(u){ return !people[u] || u.indexOf('@')>=0 ? 2 : people[u][0]===room ? 0 : 1; }
+  function rank(u){ return gate && !gate.in && gate.keepers.indexOf(u)>=0 ? 0 : !people[u] || u.indexOf('@')>=0 ? 2 : people[u][0]===room ? 0 : 1; }
   var others=knownUsers.filter(function(u){ return u!==nick && !dmThreads[u] && !stumps[u]; });
   others.sort(function(a,b){ return rank(a)-rank(b) || (a.toLowerCase()<b.toLowerCase() ? -1 : 1); });
   if(others.length===0) return;
@@ -1310,6 +1329,7 @@ function renderUserList(users){
       w.className='where'; w.textContent=' #'+people[u][0];
       d.appendChild(w);
     }
+    keeperTag(d, u);
     if(presence(u)==='away') moon(d);
     d.onclick=function(){ openDM(u); };
     sec.appendChild(d);
@@ -1339,6 +1359,7 @@ function renderDMSidebar(){
     d.className='dm-entry'+(viewingDM===s?' active':'')+(unread>0?' unread':'');
     d.textContent=s+(unread>0?' ('+unread+')':'');
     stumpTag(d, s);
+    keeperTag(d, s);
     if(presence(s)==='away') moon(d);
     if(presence(s)==='left') d.className+=' left';
     d.onclick=function(){ openDM(s); };
@@ -1409,6 +1430,8 @@ function poll(){
      // still processed in its own arrival order, id-guarded exactly
      // as before against a re-delivered or overlapping response.
      var maxId=lastId;
+     // In a tribe's lobby, first thing: whom to talk to (a phone cuts the topic above).
+     if(d.gate && !d.gate.in && !viewingDM && !log.firstChild && d.topic) line(esc(d.topic),'system');
      (d.messages||[]).forEach(function(m){
        if(m.id>maxId) maxId=m.id;
        if(m.id<=lastId) return;
@@ -1442,10 +1465,11 @@ function poll(){
      setHeld(d.held);
      syncScreen(d.sync);
      arriving=d.arriving||[];
+     gate=d.gate||null;
      if(d.stumps){ stumps={}; d.stumps.forEach(function(n){ stumps[n]=1; }); }
      if(d.hw) setHw(d.hw);
      if(d.node) nodeInfo=d.node;
-     if(newRelease(d.rel)) return;
+     if(newRelease(d.rel) || newGate()) return;
      registered=!!d.registered;
      // Logged in elsewhere since (one session per profile, 1.0.0-beta.145):
      // this browser's copy of the identity goes, back to the portal.
@@ -1489,6 +1513,14 @@ function newRelease(rel){
   leaving=true; location.reload();
   return true;
 }
+// Let in, or put out, since this page was made: it's made again, with the
+// links that are theirs now (a tribe's gate, 1.0.0-beta.172).
+function newGate(){
+  var inn=!gate || gate.in;
+  if(inn===GATE_IN || leaving || (inn && (inp.value || voiceRec || sending))) return false;
+  leaving=true; location.reload();
+  return true;
+}
 var sending=false;
 function setBusy(b){
   sending=b;
@@ -1498,6 +1530,10 @@ function setBusy(b){
   if(!b) inp.focus();
 }
 
+log.addEventListener('click', function(e){
+  var b=e.target.closest('button.act');
+  if(b) send(b.dataset.go);
+});
 function send(text){
   if(!text) return;
   // Holding Enter repeats the keydown event, which without this fires a
@@ -1767,7 +1803,7 @@ def _nav_links(lang):
             "<a href='" + href + "' title='" + _attr(i18n.t(key, lang)) + "' aria-label='" + _attr(i18n.t(key, lang)) + "'>" + icon
             + "</a>"
             for feat, href, title, icon, key in items
-            if feat is None or features.enabled(feat)
+            if (feat is None or features.enabled(feat)) and frontier.here("tools" if href == "/tools" else feat)
         )
         + "</nav>"
     )
@@ -1776,7 +1812,7 @@ def _nav_links(lang):
 _esc = webtext.esc
 
 
-def render_page(room, nick, lang=None, rec_url=None, insecure=False, profile=""):
+def render_page(room, nick, lang=None, rec_url=None, insecure=False, profile="", inside=True):
     """The whole client, one self-contained page.
 
     room/nick go through json.dumps, not hand-written quotes: clean_nick
@@ -1803,6 +1839,8 @@ def render_page(room, nick, lang=None, rec_url=None, insecure=False, profile="")
               .replace("NICK_INIT", _js(nick))
               .replace("I18N_MESSAGE_SOMEONE", _js(i18n.t("rrc_message_someone", lang)))
               .replace("I18N_DIRECT_MESSAGES", _js(i18n.t("rrc_direct_messages", lang)))
+              .replace("GATE_INIT", "true" if inside else "false")
+              .replace("I18N_GATE", _js({k: i18n.t("gate_" + k, lang) for k in ("keeper", "page")}))
               .replace("I18N_STUMPS", _js(i18n.t("rrc_stumps", lang)))
               .replace("I18N_PROFILE", _js({k: i18n.t("rrc_profile_" + k, lang)
                                             for k in ("you", "nick", "set", "stump", "radio", "reg", "mine", "own")}))
@@ -1973,6 +2011,7 @@ function ready(ok){
      .then(function(){ location.href='/rrc'; })
      .catch(function(err){ busy(rf,false); say('rsay', typeof err==='string'?err:'?'); });
   };
+  [lf,rf].forEach(function(f){ if(f) busy(f,false); });       // (their buttons, off until now)
 }
 if(PORTAL_SECURE && window.E2E) E2E.supported().then(ready, function(){ ready(false); });
 """
@@ -2032,6 +2071,12 @@ syncFill(el, SYNC_ROWS);
             + "</p></div></div><script>" + script + "</script></body></html>")
 
 
+# A form with a password or a key in it is this page's script's to send, sealed
+# or derived. Until the script is there, or if it never comes, the browser
+# must not send it by itself (1.0.0-beta.172): no submit, and its button off.
+HELD = " method='POST' onsubmit='return false'"
+
+
 def render_portal(lang=None, secure=True, https_url=None):
     """The welcome portal, before the chat."""
     import profiles
@@ -2044,15 +2089,15 @@ def render_portal(lang=None, secure=True, https_url=None):
     if secure:
         nickin = ("<label>" + T("rrc_profile_nick") + "<br><input name='nick' required maxlength='"
                   + str(profiles.NICK_MAX) + "' autocomplete='username' autocapitalize='none' spellcheck='false'></label>")
-        more = ("<form id='login' class='panel setup' autocomplete='on'><h2 class='sub'>" + T("profile_login") + "</h2>"
+        more = ("<form id='login'" + HELD + " class='panel setup' autocomplete='on'><h2 class='sub'>" + T("profile_login") + "</h2>"
                 + nickin + "<label>" + T("profile_password")
                 + "<br><input type='password' name='pw' required autocomplete='current-password'></label>"
                 "<p class='sub' id='lsay' role='status'></p>"
-                "<button type='submit'>" + T("profile_login_go") + "</button></form>"
+                "<button type='submit' disabled>" + T("profile_login_go") + "</button></form>"
                 # Your own key (web/key.js shows it once it runs): kept out of
                 # password managers and spell checkers, so a masked textarea.
                 "<details id='own' class='panel' hidden><summary>" + T("own_title") + "</summary>"
-                "<form id='ownf' class='setup' autocomplete='off'><p class='sub'>" + T("own_note") + "</p>"
+                "<form id='ownf'" + HELD + " class='setup' autocomplete='off'><p class='sub'>" + T("own_note") + "</p>"
                 "<button type='button' id='scan' hidden>" + T("own_scan") + "</button>"
                 "<p class='sub' id='noscan' hidden><small>" + T("own_no_scan") + "</small></p>"
                 "<video id='cam' playsinline muted hidden></video>"
@@ -2063,7 +2108,7 @@ def render_portal(lang=None, secure=True, https_url=None):
                 "<div id='ownok' class='setup' hidden><label>" + T("own_nick") + "<br><input name='nick' maxlength='"
                 + str(profiles.NICK_MAX) + "' autocomplete='off' autocapitalize='none' spellcheck='false'></label>"
                 "<button type='submit'>" + T("own_go") + "</button></div></form></details>"
-                "<form id='register' class='panel setup' autocomplete='off'><h2 class='sub'>" + T("portal_register") + "</h2>"
+                "<form id='register'" + HELD + " class='panel setup' autocomplete='off'><h2 class='sub'>" + T("portal_register") + "</h2>"
                 "<p class='sub'>" + T("portal_register_note") + "</p>"
                 + nickin + "<label>" + T("profile_password") + " " + T("profile_pw_rule", n=profiles.PW_MIN)
                 + "<br><input type='password' name='pw' required minlength='" + str(profiles.PW_MIN)
@@ -2072,7 +2117,7 @@ def render_portal(lang=None, secure=True, https_url=None):
                 "<p class='sub'><small>" + T("profile_no_email") + "</small></p>"
                 "<p class='sub' id='rkey' role='status'></p>"
                 "<p class='sub' id='rsay' role='status'></p>"
-                "<button type='submit'>" + T("profile_create_go") + "</button></form>"
+                "<button type='submit' disabled>" + T("profile_create_go") + "</button></form>"
                 "<p class='sub' id='psay' role='status'></p>")
     else:
         more = "<p class='sub'>" + T("portal_secure_only") + "</p>"
@@ -2180,7 +2225,7 @@ def take_key(lang, nick):
         "#keysheet{display:none}</style>"
         "<details class='inner' id='take'><summary>" + T("take_title") + "</summary>"
         "<p>" + T("take_note") + "</p><p class='danger'><b>" + T("take_warn") + "</b></p>"
-        "<form id='takef' class='post-form setup'><label>" + T("take_password")
+        "<form id='takef'" + HELD + " class='post-form setup'><label>" + T("take_password")
         + "<br><input type='password' name='pw' required autocomplete='current-password'></label>"
         "<button type='submit'>" + T("take_open") + "</button></form>"
         "<div id='keytools' hidden><label>" + T("take_size") + "<br><select id='ksize'>"

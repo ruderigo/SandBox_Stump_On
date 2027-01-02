@@ -168,7 +168,7 @@ def _hello(hs, env):
 def _join(hs, room):
     import rrc
     from . import install as nn
-    if not nn._on("chat") or room not in nn._room_list() or not nn._may_read(hs.cid):
+    if not nn._on("chat") or room not in nn._room_list(hs.cid) or not nn._may_read(hs.cid):
         hs.error(_t("no_room"), room)
         return
     try:
@@ -191,6 +191,17 @@ def _join(hs, room):
     hs.send(T_JOINED, room=room, body=[hs.src], src=hs.hub_src)
     if first:
         rrc.system(room, rrc.ev_join("~" + hs.nick))
+
+
+def _allowed(hs):
+    from . import install as nn
+    try:
+        import frontier
+        if frontier.on():
+            return nn._room_list(hs.cid)
+    except ImportError:
+        pass
+    return hs.rooms
 
 
 def _part(hs, room):
@@ -216,7 +227,7 @@ def _command(hs, room, body):
     word = body.split(" ", 1)[0].lower()
     if word == "/list":
         lines = []
-        for r in nn._room_list():
+        for r in nn._room_list(hs.cid):
             topic = ""
             try:
                 topic = rrc.topic(r, None) or ""
@@ -227,7 +238,7 @@ def _command(hs, room, body):
         return
     if word in ("/who", "/names"):
         r = nn._canon(body.split(" ", 1)[1]) if " " in body else room
-        if not r or r not in nn._room_list():
+        if not r or r not in nn._room_list(hs.cid):
             hs.error(_t("no_room"), r)
             return
         names = [n + " (" + _pseudo(n).hex()[:12] + ")" for n in rrc.names_in_room(r)]
@@ -282,6 +293,8 @@ def tick():
         if now - hs.seen > 30 and hs.rooms:
             rrc.touch_user(hs.cid, nick=hs.nick)       # still here: kept on the roster
             hs.seen = now
+        for room in [r for r in hs.rooms if r not in _allowed(hs)]:
+            _part(hs, room)                      # (put out of the tribe since)
         for room, last in list(hs.rooms.items()):
             sent = 0
             for m in rrc.since(room, last):

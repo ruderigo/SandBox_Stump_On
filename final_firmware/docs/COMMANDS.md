@@ -602,6 +602,25 @@ Stump (`-stump`).
 - **Kept** across a restart (mods.json, on the card if there is one).
 - Not shared across a chain: each Stump's own (`-chain` is pinned).
 
+### A tribe's gate (1.0.0-beta.172, the TribeNet pack)
+
+The tribe is made in `/admin`, under TribeNet; its admin names the
+gatekeepers there.
+
+```
+/gate                    anyone: who the gatekeepers are
+/letin <name> [6h]       a gatekeeper: send a code (30m, 6h, 3d; a day
+                         unless you say, 5 minutes to 7 days)
+/putout <name>           a gatekeeper: back to the lobby, or an unused
+                         code cancelled
+/enter K7Q2-9F3M         the one the code was sent to: in
+```
+
+A gatekeeper has the same on a page, in their name's menu in the chat.
+A browser guest who uses a code makes a profile, and is in as soon as
+it's made. Not in the tribe: you're in the lobby, and every other command
+answers as if the lobby were all there is.
+
 ## Part 4 — BarKeep, the librarian (`/chat` — separate from RRC)
 
 BarKeep answers questions about what's on the node: files on the shelf,
